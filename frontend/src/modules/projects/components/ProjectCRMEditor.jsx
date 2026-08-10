@@ -111,7 +111,7 @@ function ProjectCRMEditor({ project, onClose, onUpdated }) {
             <p className="text-sm font-bold text-stone-800">Property options shown on public CRM</p>
             <p className="mt-1 text-xs text-stone-400">Select options, then drag the grip to arrange their public-form order.</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              {[...new Set([...standardOptions, ...form.propertyOptions])].map((option) => (
+              {[...new Set([...form.propertyOptions, ...standardOptions])].map((option) => (
                 form.propertyOptions.includes(option) ? (
                   <div className={`flex items-center rounded-full border border-amber-400 bg-amber-100 text-amber-900 transition ${draggedOption === option ? 'scale-95 opacity-50' : ''}`} draggable key={option} onDragEnd={() => setDraggedOption('')} onDragOver={(event) => event.preventDefault()} onDragStart={() => setDraggedOption(option)} onDrop={() => dropOption(option)}>
                     <span aria-label={`Drag ${option} to reorder`} className="cursor-grab select-none py-2 pl-3 text-stone-400 active:cursor-grabbing" role="img">⋮⋮</span>
