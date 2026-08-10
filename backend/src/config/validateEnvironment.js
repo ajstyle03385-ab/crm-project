@@ -5,7 +5,7 @@ function validateEnvironment() {
     throw new Error('JWT_SECRET must contain at least 32 characters in production')
   }
   if (process.env.NODE_ENV === 'production') {
-    const productionRequired = ['FRONTEND_URL', 'PUBLIC_API_URL', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'ADMIN_EMAIL', 'RESEND_API_KEY', 'EMAIL_FROM']
+    const productionRequired = ['FRONTEND_URL', 'PUBLIC_API_URL', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'ADMIN_EMAIL']
     const productionMissing = productionRequired.filter((name) => !process.env[name])
     if (productionMissing.length) throw new Error(`Missing production environment variables: ${productionMissing.join(', ')}`)
     if (process.env.ADMIN_PASSWORD.length < 12) throw new Error('ADMIN_PASSWORD must contain at least 12 characters in production')
@@ -13,6 +13,9 @@ function validateEnvironment() {
       const urls = process.env[name].split(',').map((value) => value.trim()).filter(Boolean)
       if (urls.some((value) => !value.startsWith('https://'))) throw new Error(`${name} must use HTTPS in production`)
     }
+  }
+  if (Boolean(process.env.RESEND_API_KEY) !== Boolean(process.env.EMAIL_FROM)) {
+    throw new Error('RESEND_API_KEY and EMAIL_FROM must be configured together')
   }
   const metaNames = ['META_APP_ID', 'META_APP_SECRET', 'META_VERIFY_TOKEN', 'META_TOKEN_ENCRYPTION_KEY']
   const metaValues = metaNames.filter((name) => process.env[name])
