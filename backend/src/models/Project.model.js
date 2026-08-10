@@ -1,0 +1,28 @@
+const mongoose = require('mongoose')
+const crypto = require('crypto')
+
+const projectSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true },
+  slug: { type: String, required: true, unique: true, trim: true, lowercase: true },
+  location: { type: String, required: true, trim: true },
+  type: { type: String, required: true, trim: true },
+  description: { type: String, trim: true, default: '' },
+  propertyOptions: {
+    type: [String],
+    default: ['Residential Plot', 'Commercial Plot', 'Apartment', 'Villa', 'Shop / Office'],
+  },
+  status: { type: String, enum: ['active', 'inactive'], default: 'active' },
+  integrationToken: { type: String, unique: true, select: false, default: () => crypto.randomBytes(24).toString('hex') },
+}, {
+  timestamps: true,
+  versionKey: false,
+  toJSON: {
+    transform: (_document, result) => {
+      result.id = result._id.toString()
+      delete result._id
+      return result
+    },
+  },
+})
+
+module.exports = mongoose.model('Project', projectSchema)

@@ -1,0 +1,183 @@
+const crypto = require('crypto')
+const MetaConnection = require('../../models/MetaConnection.model')
+const MetaLeadDelivery = require('../../models/MetaLeadDelivery.model')
+const Project = require('../../models/Project.model')
+const { createLead } = require('../leads/lead.controller')
+const { decryptToken, encryptToken } = require('./meta.crypto')
+
+const graphVersion = () => process.env.META_GRAPH_API_VERSION || 'v23.0'
+
+function publicBaseUrl(request) {
+  return String(process.env.PUBLIC_API_URL || `${request.protocol}://${request.get('host')}`).replace(/\/$/, '')
+}
+
+async function graphRequest(path, accessToken, options = {}) {
+  const separator = path.includes('?') ? '&' : '?'
+  const response = await fetch(`https://graph.facebook.com/${graphVersion()}/${path}${separator}access_token=${encodeURIComponent(accessToken)}`, options)
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.error?.message || 'Meta Graph API request failed')
+  return data
+}
+
+function verifyWebhook(request) {
+  const secret = String(process.env.META_APP_SECRET || '')
+  const signature = String(request.get('x-hub-signature-256') || '')
+  if (!secret || !signature || !request.rawBody) return false
+  const expected = `sha256=${crypto.createHmac('sha256', secret).update(request.rawBody).digest('hex')}`
+  return signature.length === expected.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
+}
+
+function fieldDataToPayload(fieldData) {
+  const payload = {}
+  for (const field of fieldData || []) {
+    const value = Array.isArray(field.values) ? field.values.join(', ') : field.values
+    if (value !== undefined && value !== null) payload[field.name] = value
+  }
+  return payload
+}
+
+async function getMetaConnection(request, response, next) {
+  try {
+    const connection = await MetaConnection.findOne({ projectId: request.params.projectId })
+    return response.json({ success: true, connection: connection ? {
+      id: connection.id, pageId: connection.pageId, pageName: connection.pageName,
+      formId: connection.formId, formName: connection.formName, status: connection.status,
+      lastLeadAt: connection.lastLeadAt, lastError: connection.lastError,
+    } : null, webhookUrl: `${publicBaseUrl(request)}/api/integrations/meta/webhook`, configured: Boolean(process.env.META_APP_SECRET && process.env.META_VERIFY_TOKEN && process.env.META_TOKEN_ENCRYPTION_KEY) })
+  } catch (error) { return next(error) }
+}
+
+async function saveMetaConnection(request, response, next) {
+  try {
+    const { pageId, pageName = '', formId = '', formName = '', pageAccessToken } = request.body || {}
+    if (!pageId || !pageAccessToken) return response.status(400).json({ success: false, message: 'Facebook Page ID and Page Access Token are required' })
+    const project = await Project.findOne({ _id: request.params.projectId, status: 'active' })
+    if (!project) return response.status(404).json({ success: false, message: 'Project not found' })
+    const page = await graphRequest(`${encodeURIComponent(pageId)}?fields=id,name`, pageAccessToken)
+    const encryptedAccessToken = encryptToken(pageAccessToken)
+    const connection = await MetaConnection.findOneAndUpdate(
+      { pageId: String(page.id), formId: String(formId || '') },
+      { projectId: project._id, pageId: String(page.id), pageName: pageName || page.name || '', formId: String(formId || ''), formName, encryptedAccessToken, status: 'active', lastError: '' },
+      { upsert: true, new: true, runValidators: true },
+    )
+    await graphRequest(`${encodeURIComponent(page.id)}/subscribed_apps?subscribed_fields=leadgen`, pageAccessToken, { method: 'POST' })
+    return response.json({ success: true, message: 'Facebook Page connected and subscribed to lead ads', connection: { id: connection.id, pageId: connection.pageId, pageName: connection.pageName, formId: connection.formId, formName: connection.formName, status: connection.status } })
+  } catch (error) {
+    if (error.code === 11000) return response.status(409).json({ success: false, message: 'This Facebook Page/Form is already connected' })
+    return next(error)
+  }
+}
+
+async function removeMetaConnection(request, response, next) {
+  try {
+    await MetaConnection.deleteOne({ projectId: request.params.projectId })
+    return response.json({ success: true, message: 'Meta connection removed' })
+  } catch (error) { return next(error) }
+}
+
+function verifyMetaWebhook(request, response) {
+  if (request.query['hub.mode'] === 'subscribe' && request.query['hub.verify_token'] === process.env.META_VERIFY_TOKEN) return response.status(200).send(request.query['hub.challenge'])
+  return response.sendStatus(403)
+}
+
+async function receiveMetaWebhook(request, response, next) {
+  try {
+    if (!verifyWebhook(request)) return response.status(401).json({ success: false, message: 'Invalid Meta webhook signature' })
+    const changes = (request.body.entry || []).flatMap((entry) => entry.changes || []).filter((change) => change.field === 'leadgen')
+    if (!changes.length) return response.status(200).json({ success: true, ignored: true })
+    const deliveries = []
+    for (const change of changes) {
+      const value = change.value || {}
+      if (!value.leadgen_id || !value.page_id) continue
+      const delivery = await MetaLeadDelivery.findOneAndUpdate(
+        { metaLeadId: String(value.leadgen_id) },
+        { $setOnInsert: { metaLeadId: String(value.leadgen_id), pageId: String(value.page_id), formId: String(value.form_id || ''), adId: String(value.ad_id || ''), webhookValue: value, status: 'pending', nextRetryAt: new Date() } },
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
+      )
+      deliveries.push(delivery)
+    }
+    const results = await Promise.allSettled(deliveries.map((delivery) => processMetaDelivery(delivery.id)))
+    return response.status(200).json({ success: true, received: deliveries.length, processed: results.filter((result) => result.status === 'fulfilled' && result.value?.status === 'completed').length, queuedForRetry: results.filter((result) => result.status === 'rejected').length })
+  } catch (error) { return next(error) }
+}
+
+function createMetaLead(payload, project) {
+  return new Promise((resolve, reject) => {
+    let statusCode = 200
+    const fakeResponse = {
+      status(code) { statusCode = code; return this },
+      json(data) {
+        if (statusCode >= 400) {
+          const error = new Error(data.message || 'Unable to create CRM lead')
+          error.status = statusCode
+          return reject(error)
+        }
+        return resolve(data)
+      },
+    }
+    const fakeRequest = { body: payload, params: {}, integrationProject: project, externalIntegration: true, leadSource: 'Meta Lead Ads', is: () => false }
+    void createLead(fakeRequest, fakeResponse, reject)
+  })
+}
+
+async function processMetaDelivery(deliveryId) {
+  const now = new Date()
+  const delivery = await MetaLeadDelivery.findOneAndUpdate(
+    { _id: deliveryId, status: { $in: ['pending', 'retry'] }, nextRetryAt: { $lte: now } },
+    { $set: { status: 'processing' }, $inc: { attempts: 1 } },
+    { returnDocument: 'after' },
+  )
+  if (!delivery) return MetaLeadDelivery.findById(deliveryId)
+  let connection
+  try {
+    connection = await MetaConnection.findOne({ pageId: delivery.pageId, $or: [{ formId: delivery.formId }, { formId: '' }], status: 'active' }).select('+encryptedAccessToken').populate('projectId')
+    if (!connection?.projectId) throw new Error('No active CRM project mapping exists for this Meta Page/Form')
+    const accessToken = decryptToken(connection.encryptedAccessToken)
+    const metaLead = await graphRequest(`${encodeURIComponent(delivery.metaLeadId)}?fields=id,created_time,ad_id,form_id,field_data`, accessToken)
+    const payload = { ...fieldDataToPayload(metaLead.field_data), metaLeadId: metaLead.id, metaFormId: metaLead.form_id || delivery.formId, metaAdId: metaLead.ad_id || delivery.adId }
+    const result = await createMetaLead(payload, connection.projectId)
+    delivery.status = 'completed'
+    delivery.leadId = result.leadId
+    delivery.completedAt = new Date()
+    delivery.lastError = ''
+    delivery.nextRetryAt = null
+    connection.lastLeadAt = new Date()
+    connection.lastError = ''
+    await Promise.all([delivery.save(), connection.save()])
+    return delivery
+  } catch (error) {
+    const maximumAttempts = Number(process.env.META_MAX_RETRY_ATTEMPTS || 10)
+    const delayMinutes = Math.min(2 ** Math.max(delivery.attempts - 1, 0), 60)
+    delivery.status = delivery.attempts >= maximumAttempts ? 'failed' : 'retry'
+    delivery.nextRetryAt = delivery.status === 'retry' ? new Date(Date.now() + delayMinutes * 60 * 1000) : null
+    delivery.lastError = String(error.message || 'Unknown Meta delivery error').slice(0, 1000)
+    await delivery.save()
+    if (connection) await MetaConnection.updateOne({ _id: connection._id }, { $set: { lastError: delivery.lastError } })
+    throw error
+  }
+}
+
+async function processDueMetaDeliveries() {
+  const staleBefore = new Date(Date.now() - 10 * 60 * 1000)
+  await MetaLeadDelivery.updateMany(
+    { status: 'processing', updatedAt: { $lt: staleBefore } },
+    { $set: { status: 'retry', nextRetryAt: new Date(), lastError: 'Previous processing attempt was interrupted; safely queued again' } },
+  )
+  const deliveries = await MetaLeadDelivery.find({ status: { $in: ['pending', 'retry'] }, nextRetryAt: { $lte: new Date() } }).select('_id').sort({ nextRetryAt: 1 }).limit(20)
+  const results = await Promise.allSettled(deliveries.map((delivery) => processMetaDelivery(delivery.id)))
+  const failed = results.filter((result) => result.status === 'rejected')
+  if (failed.length) console.error(`Meta retry worker: ${failed.length} delivery attempt(s) failed and remain queued`)
+  return { attempted: results.length, failed: failed.length }
+}
+
+function startMetaRetryWorker() {
+  const intervalMs = Math.max(Number(process.env.META_RETRY_INTERVAL_MS || 60000), 10000)
+  const run = () => processDueMetaDeliveries().catch((error) => console.error('Meta retry worker failed:', error.message))
+  const initialTimeout = setTimeout(run, 5000)
+  const interval = setInterval(run, intervalMs)
+  initialTimeout.unref?.()
+  interval.unref?.()
+  return () => { clearTimeout(initialTimeout); clearInterval(interval) }
+}
+
+module.exports = { getMetaConnection, processDueMetaDeliveries, receiveMetaWebhook, removeMetaConnection, saveMetaConnection, startMetaRetryWorker, verifyMetaWebhook }

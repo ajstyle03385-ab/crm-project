@@ -1,0 +1,150 @@
+import { useEffect, useState } from 'react'
+import { getSettings, saveSettings } from '../../../services/crmApi'
+import { useBranding } from '../../../context/BrandingContext'
+
+const taskOptions = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
+
+function SwitchField({ checked, description, label, onChange }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-5 rounded-xl border border-stone-200 bg-white p-4">
+      <span><span className="block text-sm font-bold text-stone-900">{label}</span><span className="mt-1 block text-xs leading-5 text-stone-500">{description}</span></span>
+      <input checked={checked} className="h-5 w-5 shrink-0 accent-amber-500" onChange={(event) => onChange(event.target.checked)} type="checkbox" />
+    </label>
+  )
+}
+
+function SettingsPage({ onSaved }) {
+  const { updateBranding } = useBranding()
+  const [form, setForm] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [dirty, setDirty] = useState(false)
+
+  useEffect(() => {
+    getSettings().then((result) => {
+      setForm(result.settings)
+    }).catch((requestError) => setError(requestError.message))
+  }, [])
+
+  if (!form) return <p className="text-sm text-stone-500">Loading CRM settings...</p>
+
+  const update = (field, value) => {
+    setForm((current) => ({ ...current, [field]: value }))
+    setDirty(true)
+    setMessage('')
+  }
+  const uploadLogo = (event) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setError('Please select a PNG, JPG or WebP image.')
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Logo image must be smaller than 5 MB.')
+      return
+    }
+    const image = new Image()
+    image.onload = () => {
+      const scale = Math.min(1, 512 / Math.max(image.width, image.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(image.width * scale))
+      canvas.height = Math.max(1, Math.round(image.height * scale))
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
+      update('companyLogo', canvas.toDataURL('image/webp', 0.86))
+      setError('')
+      URL.revokeObjectURL(image.src)
+    }
+    image.onerror = () => setError('Could not read this image. Please choose another logo.')
+    image.src = URL.createObjectURL(file)
+    event.target.value = ''
+  }
+  const submit = async (event) => {
+    event.preventDefault()
+    setSaving(true)
+    setError('')
+    setMessage('')
+    try {
+      const result = await saveSettings(form)
+      setForm(result.settings)
+      updateBranding(result.settings)
+      onSaved?.(result.settings)
+      setDirty(false)
+      setMessage(result.message)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="mx-auto max-w-5xl" onSubmit={submit}>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700">Administration</p><h2 className="mt-1 text-3xl font-bold text-stone-950">CRM Settings</h2><p className="mt-1 text-sm text-stone-500">Configure company information, assignment rules, alerts and sale defaults.</p></div>
+        <div className="flex flex-col items-stretch gap-2 sm:items-end">
+          <button className="rounded-xl bg-stone-950 px-6 py-3 text-sm font-bold text-white disabled:opacity-50" disabled={saving || !dirty} type="submit">{saving ? 'Saving...' : dirty ? 'Save Settings' : 'Settings Saved'}</button>
+          {message && <p className="max-w-sm rounded-lg bg-emerald-50 px-3 py-2 text-center text-xs font-bold text-emerald-700" role="status">✓ {message}</p>}
+        </div>
+      </div>
+      {error && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
+
+      <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+        <h3 className="text-lg font-bold text-stone-950">Company Profile</h3>
+        <div className="mt-5 flex flex-col gap-4 rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-4 sm:flex-row sm:items-center">
+          <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl border border-stone-200 bg-white text-3xl font-black text-stone-400">
+            {form.companyLogo ? <img alt="Company logo preview" className="h-full w-full object-contain p-2" src={form.companyLogo} /> : (form.companyName || 'C').charAt(0).toUpperCase()}
+          </div>
+          <div className="flex-1">
+            <p className="text-sm font-bold text-stone-900">Company logo</p>
+            <p className="mt-1 text-xs leading-5 text-stone-500">This logo appears in the browser tab, admin panel and assistant panel. PNG, JPG or WebP; up to 5 MB.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <label className="cursor-pointer rounded-xl bg-stone-950 px-4 py-2.5 text-xs font-bold text-white">{form.companyLogo ? 'Change logo' : 'Upload logo'}<input accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={uploadLogo} type="file" /></label>
+              {form.companyLogo && <button className="rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-bold text-stone-700" onClick={() => update('companyLogo', '')} type="button">Remove logo</button>}
+            </div>
+          </div>
+        </div>
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          {[['companyName', 'Company name', 'Nexora Estates'], ['companyPhone', 'Phone', '0300 0000000'], ['companyEmail', 'Email', 'info@company.com'], ['companyAddress', 'Office address', 'Office address']].map(([field, label, placeholder]) => <label className="text-sm font-semibold text-stone-700" key={field}>{label}<input className="mt-2 w-full rounded-xl border border-stone-200 px-4 py-3 font-normal outline-none focus:border-amber-500" onChange={(event) => update(field, event.target.value)} placeholder={placeholder} value={form[field] || ''} /></label>)}
+          <label className="text-sm font-semibold text-stone-700">Currency<select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 outline-none" onChange={(event) => update('currency', event.target.value)} value={form.currency}><option>PKR</option></select></label>
+          <label className="text-sm font-semibold text-stone-700">Timezone<select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 outline-none" onChange={(event) => update('timezone', event.target.value)} value={form.timezone}><option value="Asia/Karachi">Asia/Karachi</option></select></label>
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+        <h3 className="text-lg font-bold text-stone-950">Lead Assignment</h3>
+        <div className="mt-5 space-y-3">
+          <SwitchField checked={form.autoAssignment} description="Assign each new lead to the active assistant with the lowest open workload." label="Automatic lead assignment" onChange={(value) => update('autoAssignment', value)} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="text-sm font-semibold text-stone-700">Maximum open leads per assistant<input className="mt-2 w-full rounded-xl border border-stone-200 px-4 py-3 font-normal outline-none focus:border-amber-500" min="0" onChange={(event) => update('maxOpenLeadsPerAssistant', Number(event.target.value))} type="number" value={form.maxOpenLeadsPerAssistant} /><span className="mt-1 block text-xs font-normal text-stone-400">Use 0 for no limit.</span></label>
+            <label className="text-sm font-semibold text-stone-700">Default task for new leads<select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 outline-none" onChange={(event) => update('defaultTask', event.target.value)} value={form.defaultTask}>{taskOptions.map((task) => <option key={task}>{task}</option>)}</select></label>
+          </div>
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+        <h3 className="text-lg font-bold text-stone-950">Notifications &amp; Follow-ups</h3>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <SwitchField checked={form.notifyNewLead} description="Alert the assigned assistant when a new lead arrives." label="New lead alerts" onChange={(value) => update('notifyNewLead', value)} />
+          <SwitchField checked={form.notifyFollowUpDue} description="Notify assistants when a scheduled follow-up is approaching." label="Follow-up due alerts" onChange={(value) => update('notifyFollowUpDue', value)} />
+          <SwitchField checked={form.notifyOverdue} description="Highlight missed follow-ups as overdue." label="Overdue alerts" onChange={(value) => update('notifyOverdue', value)} />
+          <SwitchField checked={form.notifySaleClosed} description="Notify admin when an assistant closes a sale." label="Sale closed alerts" onChange={(value) => update('notifySaleClosed', value)} />
+          <label className="text-sm font-semibold text-stone-700 sm:col-span-2">Follow-up reminder hours<input className="mt-2 w-full rounded-xl border border-stone-200 px-4 py-3 font-normal outline-none focus:border-amber-500" max="168" min="1" onChange={(event) => update('followUpReminderHours', Number(event.target.value))} type="number" value={form.followUpReminderHours} /></label>
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+        <h3 className="text-lg font-bold text-stone-950">Sale Defaults</h3>
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <label className="text-sm font-semibold text-stone-700">Default commission percentage<div className="relative mt-2"><input className="w-full rounded-xl border border-stone-200 px-4 py-3 pr-10 font-normal outline-none focus:border-amber-500" max="100" min="0" onChange={(event) => update('defaultCommissionPercent', Number(event.target.value))} step="0.01" type="number" value={form.defaultCommissionPercent} /><span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-stone-500">%</span></div></label>
+          <SwitchField checked={form.requirePaymentStatus} description="Require Pending, Partial or Paid when closing a sale." label="Require payment status" onChange={(value) => update('requirePaymentStatus', value)} />
+        </div>
+      </section>
+
+      <button className="mt-6 w-full rounded-xl bg-amber-400 px-6 py-4 text-sm font-bold text-stone-950 disabled:opacity-50" disabled={saving} type="submit">{saving ? 'Saving settings...' : 'Save All Settings'}</button>
+    </form>
+  )
+}
+
+export default SettingsPage

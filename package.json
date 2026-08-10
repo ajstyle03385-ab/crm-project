@@ -1,0 +1,9 @@
+{
+  "name": "crm-production-app",
+  "private": true,
+  "scripts": {
+    "build": "npm --prefix frontend ci && npm --prefix frontend run build && npm --prefix backend ci --omit=dev",
+    "start": "npm --prefix backend start",
+    "check": "npm --prefix frontend run lint && npm --prefix frontend run build"
+  }
+}

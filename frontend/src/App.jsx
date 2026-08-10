@@ -1,0 +1,130 @@
+import { useEffect, useState } from 'react'
+import {
+  BrowserRouter,
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+  useNavigate,
+} from 'react-router-dom'
+import AdminDashboard from './modules/dashboard/pages/AdminDashboard'
+import AdminLoginPage from './modules/auth/pages/AdminLoginPage'
+import AdminSetupPage from './modules/auth/pages/AdminSetupPage'
+import Loginpage from './Components/Loginpage/Loginpage'
+import { adminLogout, getCurrentAdmin } from './services/authApi'
+import PublicCRMForm from './modules/leads/pages/PublicCRMForm'
+import AssistantLoginPage from './modules/assistant/pages/AssistantLoginPage'
+import AssistantDashboard from './modules/assistant/pages/AssistantDashboard'
+import { assistantLogout, getCurrentAssistant } from './services/authApi'
+import { BrandingProvider } from './context/BrandingContext'
+
+function ProtectedAdminRoute({ admin }) {
+  if (!admin) return <Navigate to="/admin/login" replace />
+  return admin.accountSetupCompleted ? <Outlet /> : <Navigate to="/admin/setup" replace />
+}
+
+function ProtectedAssistantRoute({ isAuthenticated }) {
+  return isAuthenticated ? <Outlet /> : <Navigate to="/assistant/login" replace />
+}
+
+function AppRoutes() {
+  const navigate = useNavigate()
+  const [admin, setAdmin] = useState(null)
+  const [isCheckingSession, setIsCheckingSession] = useState(true)
+  const [assistant, setAssistant] = useState(null)
+
+  useEffect(() => {
+    let active = true
+    Promise.allSettled([getCurrentAdmin(), getCurrentAssistant()])
+      .then(([adminResult, assistantResult]) => {
+        if (!active) return
+        setAdmin(adminResult.status === 'fulfilled' ? adminResult.value.user : null)
+        setAssistant(assistantResult.status === 'fulfilled' ? assistantResult.value.user : null)
+      }).finally(() => {
+        if (active) setIsCheckingSession(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const handleAdminLogin = (user) => {
+    setAdmin(user)
+    navigate(user.accountSetupCompleted ? '/' : '/admin/setup', { replace: true })
+  }
+
+  const handleAdminSetupComplete = (user) => {
+    setAdmin(user)
+    navigate('/settings', { replace: true })
+  }
+
+  const handleAssistantLogin = (user) => {
+    setAssistant(user)
+    navigate('/assistant', { replace: true })
+  }
+
+  const handleAssistantLogout = async () => {
+    try {
+      await assistantLogout()
+    } finally {
+      setAssistant(null)
+      navigate('/assistant/login', { replace: true })
+    }
+  }
+
+  const handleAdminLogout = async () => {
+    try {
+      await adminLogout()
+    } finally {
+      setAdmin(null)
+      navigate('/admin/login', { replace: true })
+    }
+  }
+
+  if (isCheckingSession) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[#11110f] text-sm font-semibold text-amber-400">
+        Verifying secure session...
+      </div>
+    )
+  }
+
+  return (
+    <Routes>
+      <Route
+        path="/admin/login"
+        element={
+          admin
+            ? <Navigate to={admin.accountSetupCompleted ? '/' : '/admin/setup'} replace />
+            : <AdminLoginPage onLogin={handleAdminLogin} />
+        }
+      />
+      <Route path="/admin/setup" element={!admin ? <Navigate to="/admin/login" replace /> : admin.accountSetupCompleted ? <Navigate to="/settings" replace /> : <AdminSetupPage admin={admin} onComplete={handleAdminSetupComplete} onLogout={handleAdminLogout} />} />
+      <Route path="/login" element={<Loginpage />} />
+      <Route path="/crm-form/:projectSlug" element={<PublicCRMForm />} />
+      <Route path="/assistant/login" element={assistant ? <Navigate to="/assistant" replace /> : <AssistantLoginPage onLogin={handleAssistantLogin} />} />
+      <Route element={<ProtectedAssistantRoute isAuthenticated={Boolean(assistant)} />}>
+        <Route path="/assistant" element={<AssistantDashboard onLogout={handleAssistantLogout} user={assistant} />} />
+      </Route>
+
+      <Route element={<ProtectedAdminRoute admin={admin} />}>
+        <Route path="/*" element={<AdminDashboard onLogout={handleAdminLogout} />} />
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}
+
+function App() {
+  return (
+    <BrandingProvider>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </BrandingProvider>
+  )
+}
+
+export default App

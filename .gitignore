@@ -1,0 +1,25 @@
+# Dependencies and production output
+node_modules/
+frontend/node_modules/
+backend/node_modules/
+frontend/dist/
+
+# Secrets (keep examples only)
+.env
+.env.*
+!.env.example
+
+# Local databases, installers and logs
+.mongodb/
+*.msi
+*.log
+
+# Local editor and OS files
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+coverage/

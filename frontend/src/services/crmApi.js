@@ -1,0 +1,90 @@
+const API_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || (/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) ? `${window.location.protocol}//${window.location.hostname}:5000/api` : `${window.location.origin}/api`)
+
+async function request(path, options = {}) {
+  const response = await fetch(`${API_URL}${path}`, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+    ...options,
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.message || 'Request failed')
+  return data
+}
+
+export const getProjects = () => request('/projects')
+export const getProject = (slug) => request(`/projects/${slug}`)
+export const getProjectIntegration = (projectId) => request(`/projects/${projectId}/integration`)
+export const getMetaConnection = (projectId) => request(`/integrations/meta/projects/${projectId}`)
+export const saveMetaConnection = (projectId, connection) => request(`/integrations/meta/projects/${projectId}`, { method: 'PUT', body: JSON.stringify(connection) })
+export const removeMetaConnection = (projectId) => request(`/integrations/meta/projects/${projectId}`, { method: 'DELETE' })
+export const createProject = (project) => request('/projects', {
+  method: 'POST',
+  body: JSON.stringify(project),
+})
+export const updateProject = (projectId, project) => request(`/projects/${projectId}`, {
+  method: 'PUT',
+  body: JSON.stringify(project),
+})
+export const deleteProject = (projectId) => request(`/projects/${projectId}`, {
+  method: 'DELETE',
+})
+export const getLeads = () => request('/leads')
+export const createLead = (lead) => request('/leads', {
+  method: 'POST',
+  body: JSON.stringify(lead),
+})
+export const updateLeadStatus = (leadId, status) => request(`/leads/${leadId}/status`, {
+  method: 'POST',
+  body: JSON.stringify({ status }),
+})
+export const updateLeadFollowUp = (leadId, followUp) => request(`/leads/${leadId}/follow-up`, {
+  method: 'PATCH',
+  body: JSON.stringify(followUp),
+})
+export const updateLeadActivity = (leadId, activity) => request(`/leads/${leadId}/activity`, {
+  method: 'PATCH',
+  body: JSON.stringify(activity),
+})
+export const getAssistants = () => request('/users')
+export const createAssistant = (assistant) => request('/users', {
+  method: 'POST',
+  body: JSON.stringify(assistant),
+})
+export const updateAssistant = (assistantId, update) => request(`/users/${assistantId}`, {
+  method: 'PATCH',
+  body: JSON.stringify(update),
+})
+export const deleteAssistant = (assistantId) => request(`/users/${assistantId}`, {
+  method: 'DELETE',
+})
+export const assignLead = (leadId, assignedTo) => request(`/leads/${leadId}/assign`, {
+  method: 'PATCH',
+  body: JSON.stringify({ assignedTo }),
+})
+export const getAssignedLeads = () => request('/assistant/leads')
+export const updateAssignedLeadActivity = (leadId, activity) => request(`/assistant/leads/${leadId}/activity`, {
+  method: 'PATCH',
+  body: JSON.stringify(activity),
+})
+export const updateAssignedLeadTask = (leadId, task) => request(`/assistant/leads/${leadId}/task`, {
+  method: 'PATCH',
+  body: JSON.stringify({ task }),
+})
+export const getSettings = () => request('/settings')
+export const getPublicSettings = () => request('/settings/public')
+export const saveSettings = (settings) => request('/settings', {
+  method: 'PUT',
+  body: JSON.stringify(settings),
+})
+export const getAssistantSettings = () => request('/assistant/settings')
+export const getSecurityEvents = () => request('/security/events')
+export const archiveLead = (leadId, archiveReason) => request(`/leads/${leadId}/archive`, {
+  method: 'PATCH',
+  body: JSON.stringify({ archiveReason }),
+})
+export const getArchivedLeads = () => request('/leads/archived/list')
+export const restoreLead = (leadId) => request(`/leads/${leadId}/restore`, { method: 'PATCH' })
+export const permanentlyDeleteLead = (leadId) => request(`/leads/${leadId}/permanent`, { method: 'DELETE' })

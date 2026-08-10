@@ -1,0 +1,51 @@
+const API_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || (/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) ? `${window.location.protocol}//${window.location.hostname}:5000/api` : `${window.location.origin}/api`)
+
+async function apiRequest(path, options = {}) {
+  const response = await fetch(`${API_URL}${path}`, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+    ...options,
+  })
+
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(data.message || 'Something went wrong')
+  }
+  return data
+}
+
+export function adminLogin(username, password) {
+  return apiRequest('/auth/admin/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  })
+}
+
+export function getCurrentAdmin() {
+  return apiRequest('/auth/me')
+}
+
+export function adminLogout() {
+  return apiRequest('/auth/logout', { method: 'POST' })
+}
+
+export function changeAdminPassword(payload) {
+  return apiRequest('/auth/admin/change-password', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export const requestAdminPasswordReset = (username) => apiRequest('/auth/admin/forgot-password', { method: 'POST', body: JSON.stringify({ username }) })
+export const resetAdminPassword = (token, newPassword) => apiRequest('/auth/admin/reset-password', { method: 'POST', body: JSON.stringify({ token, newPassword }) })
+export const completeAdminSetup = (setup) => apiRequest('/auth/admin/complete-setup', { method: 'POST', body: JSON.stringify(setup) })
+
+export const assistantLogin = (username, password) => apiRequest('/assistant/login', {
+  method: 'POST',
+  body: JSON.stringify({ username, password }),
+})
+export const getCurrentAssistant = () => apiRequest('/assistant/me')
+export const assistantLogout = () => apiRequest('/assistant/logout', { method: 'POST' })

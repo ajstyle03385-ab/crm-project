@@ -1,0 +1,69 @@
+const mongoose = require('mongoose')
+
+const leadSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true },
+  phone: { type: String, required: true, trim: true },
+  email: { type: String, required: true, trim: true, lowercase: true },
+  projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
+  projectName: { type: String, required: true },
+  projectSlug: { type: String, required: true },
+  budget: { type: String, trim: true, default: '' },
+  propertyType: { type: String, trim: true, default: '' },
+  message: { type: String, trim: true, default: '' },
+  customFields: { type: mongoose.Schema.Types.Mixed, default: {} },
+  metaLeadId: { type: String, trim: true, unique: true, sparse: true, index: true },
+  source: { type: String, default: 'CRM Form' },
+  task: {
+    type: String,
+    enum: ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task'],
+    default: 'Contact Lead',
+  },
+  status: {
+    type: String,
+    enum: ['New', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Closed', 'Sale Closed', 'Lost'],
+    default: 'New',
+    index: true,
+  },
+  rating: { type: Number, min: 0, max: 5, default: 0 },
+  followUpAt: { type: Date, default: null, index: true },
+  followUpNote: { type: String, trim: true, default: '' },
+  closeReason: { type: String, trim: true, default: '' },
+  saleProperty: { type: String, trim: true, default: '' },
+  saleAmount: { type: String, trim: true, default: '' },
+  saleDate: { type: Date, default: null },
+  salePaymentStatus: { type: String, enum: ['', 'Pending', 'Partial', 'Paid'], default: '' },
+  saleCommission: { type: String, trim: true, default: '' },
+  saleClosedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  saleClosedByName: { type: String, trim: true, default: '' },
+  lastContactMethod: { type: String, enum: ['', 'Call', 'Email', 'Update'], default: '' },
+  lastContactNote: { type: String, trim: true, default: '' },
+  lastContactAt: { type: Date, default: null },
+  interactionHistory: [{
+    method: { type: String, enum: ['Call', 'Email', 'Update'], required: true },
+    note: { type: String, trim: true, required: true },
+    status: { type: String, required: true },
+    rating: { type: Number, min: 0, max: 5, default: 0 },
+    contactedAt: { type: Date, default: Date.now },
+    updatedById: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    updatedByName: { type: String, trim: true, default: 'Admin' },
+  }],
+  assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  archivedAt: { type: Date, default: null, index: true },
+  archiveReason: { type: String, trim: true, default: '' },
+  archivedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  archivedByName: { type: String, trim: true, default: '' },
+}, {
+  timestamps: true,
+  versionKey: false,
+  toJSON: {
+    transform: (_document, result) => {
+      result.id = result._id.toString()
+      result.projectId = result.projectId.toString()
+      if (result.assignedTo) result.assignedTo = result.assignedTo.toString()
+      delete result._id
+      return result
+    },
+  },
+})
+
+module.exports = mongoose.model('Lead', leadSchema)

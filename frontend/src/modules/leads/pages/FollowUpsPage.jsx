@@ -1,0 +1,90 @@
+import { useEffect, useMemo, useState } from 'react'
+import { getAssistants, getLeads } from '../../../services/crmApi'
+import LeadDetailsModal from '../components/LeadDetailsModal'
+
+function FollowUpsPage({ onLeadUpdated }) {
+  const [leads, setLeads] = useState([])
+  const [selectedLead, setSelectedLead] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [assistants, setAssistants] = useState([])
+
+  useEffect(() => {
+    const loadLeads = () => getLeads()
+      .then((result) => setLeads(result.leads))
+      .catch((requestError) => setError(requestError.message))
+      .finally(() => setLoading(false))
+    loadLeads()
+    getAssistants().then((result) => setAssistants(result.users)).catch(() => {})
+    const interval = window.setInterval(loadLeads, 10000)
+    return () => window.clearInterval(interval)
+  }, [])
+
+  const followUps = useMemo(
+    () => leads
+      .filter((lead) => lead.followUpAt)
+      .sort((first, second) => new Date(first.followUpAt) - new Date(second.followUpAt)),
+    [leads],
+  )
+
+  const updateLead = (updatedLead) => {
+    setLeads((current) => current.map((lead) => lead.id === updatedLead.id ? updatedLead : lead))
+    setSelectedLead(updatedLead)
+    onLeadUpdated?.(updatedLead)
+  }
+
+  const now = new Date()
+  const today = now.toDateString()
+  const assistantNames = Object.fromEntries(assistants.map((assistant) => [assistant.id, assistant.name]))
+
+  return (
+    <section>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-stone-950">Follow-ups</h2>
+          <p className="mt-1 text-sm text-stone-500">Scheduled lead calls, ratings and sales notes in one place.</p>
+        </div>
+        <span className="w-fit rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{followUps.length} scheduled</span>
+      </div>
+
+      {error && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
+      {loading ? (
+        <p className="mt-6 text-sm text-stone-500">Loading follow-ups...</p>
+      ) : followUps.length === 0 ? (
+        <div className="mt-6 grid min-h-80 place-items-center rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center">
+          <div><p className="text-lg font-bold text-stone-950">No follow-ups scheduled</p><p className="mt-2 text-sm text-stone-500">Open any lead, set its rating and follow-up date, then it will appear here automatically.</p></div>
+        </div>
+      ) : (
+        <div className="mt-6 grid gap-4 xl:grid-cols-2">
+          {followUps.map((lead) => {
+            const date = new Date(lead.followUpAt)
+            const overdue = date < now
+            const dueToday = date.toDateString() === today
+            return (
+              <button className="rounded-2xl border border-stone-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md" key={lead.id} onClick={() => setSelectedLead(lead)} type="button">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-lg font-bold text-stone-950">{lead.name}</p>
+                    <p className="mt-1 text-xs font-semibold text-amber-700">{lead.projectName} · {lead.phone}</p>
+                  </div>
+                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${overdue ? 'bg-rose-100 text-rose-700' : dueToday ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}`}>
+                    {overdue ? 'Overdue' : dueToday ? 'Today' : 'Upcoming'}
+                  </span>
+                </div>
+                <div className="mt-4 flex items-center justify-between rounded-xl bg-stone-50 p-3">
+                  <span className="text-sm font-bold text-stone-700">{date.toLocaleString()}</span>
+                  <span className="text-amber-500">{'★'.repeat(lead.rating || 0)}<span className="text-stone-300">{'★'.repeat(5 - (lead.rating || 0))}</span></span>
+                </div>
+                <p className="mt-3 text-sm text-stone-500">{lead.followUpNote || 'No follow-up note added.'}</p>
+                <p className="mt-3 border-t border-stone-100 pt-3 text-xs font-bold text-stone-600">Assigned to: <span className="text-amber-700">{assistantNames[lead.assignedTo] || 'Unassigned'}</span></p>
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <LeadDetailsModal lead={selectedLead} onClose={() => setSelectedLead(null)} onUpdated={updateLead} />
+    </section>
+  )
+}
+
+export default FollowUpsPage

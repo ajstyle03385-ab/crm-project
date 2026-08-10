@@ -1,0 +1,68 @@
+const bcrypt = require('bcryptjs')
+const User = require('../../models/User.model')
+const Lead = require('../../models/Lead.model')
+
+async function listAssistants(_request, response, next) {
+  try {
+    const users = await User.find({ role: 'agent' }).sort({ createdAt: -1 })
+    return response.json({ success: true, users })
+  } catch (error) {
+    return next(error)
+  }
+}
+
+async function createAssistant(request, response, next) {
+  try {
+    const name = String(request.body.name || '').trim()
+    const username = String(request.body.username || '').trim().toLowerCase()
+    const password = String(request.body.password || '')
+    if (!name || !username || password.length < 8) {
+      return response.status(400).json({ success: false, message: 'Name, username and an 8-character password are required' })
+    }
+    if (await User.exists({ username })) {
+      return response.status(409).json({ success: false, message: 'This username is already in use' })
+    }
+    const user = await User.create({
+      name,
+      username,
+      passwordHash: await bcrypt.hash(password, 12),
+      role: 'agent',
+      isActive: true,
+    })
+    return response.status(201).json({ success: true, message: 'Assistant account created', user })
+  } catch (error) {
+    return next(error)
+  }
+}
+
+async function updateAssistant(request, response, next) {
+  try {
+    const set = {}
+    if (typeof request.body.isActive === 'boolean') set.isActive = request.body.isActive
+    if (request.body.password) {
+      if (String(request.body.password).length < 8) return response.status(400).json({ success: false, message: 'Password must contain at least 8 characters' })
+      set.passwordHash = await bcrypt.hash(String(request.body.password), 12)
+    }
+    const update = { $set: set }
+    if (request.body.password) update.$inc = { tokenVersion: 1 }
+    const user = await User.findOneAndUpdate({ _id: request.params.id, role: 'agent' }, update, { returnDocument: 'after' })
+    if (!user) return response.status(404).json({ success: false, message: 'Assistant not found' })
+    return response.json({ success: true, message: 'Assistant updated', user })
+  } catch (error) {
+    return next(error)
+  }
+}
+
+async function deleteAssistant(request, response, next) {
+  try {
+    const user = await User.findOne({ _id: request.params.id, role: 'agent' })
+    if (!user) return response.status(404).json({ success: false, message: 'Assistant not found' })
+    await Lead.updateMany({ assignedTo: user._id }, { $set: { assignedTo: null } })
+    await User.deleteOne({ _id: user._id })
+    return response.json({ success: true, message: 'Assistant deleted; assigned leads are now unassigned' })
+  } catch (error) {
+    return next(error)
+  }
+}
+
+module.exports = { createAssistant, deleteAssistant, listAssistants, updateAssistant }
