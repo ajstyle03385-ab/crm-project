@@ -35,11 +35,11 @@ const leadSchema = new mongoose.Schema({
   saleCommission: { type: String, trim: true, default: '' },
   saleClosedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   saleClosedByName: { type: String, trim: true, default: '' },
-  lastContactMethod: { type: String, enum: ['', 'Call', 'Email', 'Update'], default: '' },
+  lastContactMethod: { type: String, enum: ['', 'Call', 'Email', 'WhatsApp', 'Update'], default: '' },
   lastContactNote: { type: String, trim: true, default: '' },
   lastContactAt: { type: Date, default: null },
   interactionHistory: [{
-    method: { type: String, enum: ['Call', 'Email', 'Update'], required: true },
+    method: { type: String, enum: ['Call', 'Email', 'WhatsApp', 'Update'], required: true },
     note: { type: String, trim: true, required: true },
     status: { type: String, required: true },
     rating: { type: Number, min: 0, max: 5, default: 0 },

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { archiveLead, assignLead, getAssistants, updateAssignedLeadActivity, updateLeadActivity } from '../../../services/crmApi'
+import { archiveLead, assignLead, getAssistants, markAssignedLeadWhatsAppContact, markLeadWhatsAppContact, updateAssignedLeadActivity, updateLeadActivity } from '../../../services/crmApi'
 
 const leadStatuses = ['New', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
 
@@ -136,6 +136,24 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
     }
   }
 
+  const openWhatsApp = async () => {
+    const digits = String(lead.phone || '').replace(/\D/g, '')
+    const whatsappNumber = digits.startsWith('0') ? `92${digits.slice(1)}` : digits
+    const whatsappWindow = window.open(`https://wa.me/${whatsappNumber}`, '_blank')
+    if (whatsappWindow) whatsappWindow.opener = null
+    setSaving(true)
+    setError('')
+    try {
+      const result = await (assistantMode ? markAssignedLeadWhatsAppContact(lead.id) : markLeadWhatsAppContact(lead.id))
+      onUpdated?.(result.lead)
+      if (!whatsappWindow) setError('WhatsApp popup was blocked. Please allow popups and try again.')
+    } catch (requestError) {
+      setError(`WhatsApp opened, but CRM could not record the contact: ${requestError.message}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const confirmArchive = async () => {
     if (!archiveReason.trim()) {
       setError('Please write why this lead is being archived')
@@ -219,8 +237,24 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
 
           )}
 
+          {(lead.interactionHistory || []).length > 0 && (
+            <section className="mt-5 rounded-xl border border-stone-200 p-4">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500">Complete activity timeline</h3>
+              <div className="mt-4 max-h-64 space-y-3 overflow-y-auto pr-1">
+                {[...(lead.interactionHistory || [])].sort((first, second) => new Date(second.contactedAt) - new Date(first.contactedAt)).map((activity, index) => (
+                  <article className="border-l-2 border-amber-300 pl-3" key={`${activity.contactedAt}-${index}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-bold text-stone-900">{activity.method} · {activity.status}</p><time className="text-[10px] font-semibold text-stone-400">{new Date(activity.contactedAt).toLocaleString()}</time></div>
+                    <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-stone-600">{activity.note}</p>
+                    <p className="mt-1 text-[10px] font-bold text-amber-700">By {activity.updatedByName || 'Admin'}</p>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
           <div className="mt-5 flex flex-col gap-3 sm:flex-row">
             <a className="flex-1 rounded-xl bg-stone-950 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-amber-500 hover:text-stone-950" href={`tel:${lead.phone}`}>Call client</a>
+            <button className="flex-1 rounded-xl bg-emerald-600 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50" disabled={saving} onClick={openWhatsApp} type="button">WhatsApp · Share details</button>
             {lead.email && <a className="flex-1 rounded-xl border border-stone-200 px-4 py-3 text-center text-sm font-bold text-stone-700 transition hover:border-amber-400" href={`mailto:${lead.email}`}>Send email</a>}
           </div>
 

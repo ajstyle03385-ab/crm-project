@@ -48,6 +48,7 @@ export const updateLeadActivity = (leadId, activity) => request(`/leads/${leadId
   method: 'PATCH',
   body: JSON.stringify(activity),
 })
+export const markLeadWhatsAppContact = (leadId) => request(`/leads/${leadId}/whatsapp`, { method: 'PATCH' })
 export const getAssistants = () => request('/users')
 export const createAssistant = (assistant) => request('/users', {
   method: 'POST',
@@ -73,6 +74,7 @@ export const updateAssignedLeadTask = (leadId, task) => request(`/assistant/lead
   method: 'PATCH',
   body: JSON.stringify({ task }),
 })
+export const markAssignedLeadWhatsAppContact = (leadId) => request(`/assistant/leads/${leadId}/whatsapp`, { method: 'PATCH' })
 export const getSettings = () => request('/settings')
 export const getPublicSettings = () => request('/settings/public')
 export const saveSettings = (settings) => request('/settings', {

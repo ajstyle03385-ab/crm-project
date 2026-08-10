@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { getLeads } from '../../../services/crmApi'
+import { getAssistants, getLeads } from '../../../services/crmApi'
 import LeadDetailsModal from '../components/LeadDetailsModal'
 import LeadTableRow from '../components/LeadTableRow'
 
@@ -9,6 +9,8 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selectedLead, setSelectedLead] = useState(null)
+  const [assistants, setAssistants] = useState([])
+  const [filters, setFilters] = useState({ query: '', status: '', source: '', assistant: '' })
   const [searchParams, setSearchParams] = useSearchParams()
   const projectFilter = searchParams.get('project') || ''
   const dateFilter = searchParams.get('date') || ''
@@ -19,8 +21,15 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
       const receivedDate = `${received.getFullYear()}-${String(received.getMonth() + 1).padStart(2, '0')}-${String(received.getDate()).padStart(2, '0')}`
       if (receivedDate !== dateFilter) return false
     }
+    const query = filters.query.trim().toLowerCase()
+    if (query && ![lead.name, lead.phone, lead.email, lead.projectName].some((value) => String(value || '').toLowerCase().includes(query))) return false
+    if (filters.status && lead.status !== filters.status) return false
+    if (filters.source && lead.source !== filters.source) return false
+    if (filters.assistant === 'unassigned' && lead.assignedTo) return false
+    if (filters.assistant && filters.assistant !== 'unassigned' && lead.assignedTo !== filters.assistant) return false
     return true
   })
+  const sources = [...new Set(leads.map((lead) => lead.source).filter(Boolean))].sort()
   const filteredProjectName = leads.find((lead) => lead.projectId === projectFilter)?.projectName || ''
   const selectedDateLabel = dateFilter ? new Date(`${dateFilter}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
 
@@ -46,6 +55,7 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
       .catch((requestError) => setError(requestError.message))
       .finally(() => setLoading(false))
     loadLeads()
+    getAssistants().then((result) => setAssistants(result.users)).catch(() => {})
     const interval = window.setInterval(loadLeads, 10000)
     window.addEventListener('focus', loadLeads)
     return () => {
@@ -59,6 +69,12 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
       <div className="flex items-center justify-between border-b border-stone-100 p-6">
         <div><h2 className="text-2xl font-bold text-stone-950">CRM Leads</h2><p className="mt-1 text-sm text-stone-500">Every public project form submission appears here.</p></div>
         <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{filteredLeads.length} leads</span>
+      </div>
+      <div className="grid gap-3 border-b border-stone-100 bg-stone-50/60 p-4 sm:grid-cols-2 xl:grid-cols-5">
+        <input aria-label="Search leads" className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm outline-none focus:border-amber-500 xl:col-span-2" onChange={(event) => setFilters((current) => ({ ...current, query: event.target.value }))} placeholder="Search name, phone, email or project..." value={filters.query} />
+        <select aria-label="Filter by status" className="rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm outline-none focus:border-amber-500" onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))} value={filters.status}><option value="">All statuses</option>{['New', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost'].map((status) => <option key={status}>{status}</option>)}</select>
+        <select aria-label="Filter by source" className="rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm outline-none focus:border-amber-500" onChange={(event) => setFilters((current) => ({ ...current, source: event.target.value }))} value={filters.source}><option value="">All sources</option>{sources.map((source) => <option key={source}>{source}</option>)}</select>
+        <select aria-label="Filter by assistant" className="rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm outline-none focus:border-amber-500" onChange={(event) => setFilters((current) => ({ ...current, assistant: event.target.value }))} value={filters.assistant}><option value="">All assistants</option><option value="unassigned">Unassigned</option>{assistants.map((assistant) => <option key={assistant.id} value={assistant.id}>{assistant.name}</option>)}</select>
       </div>
       {projectFilter && (
         <div className="m-5 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
