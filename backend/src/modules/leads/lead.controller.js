@@ -342,22 +342,6 @@ async function assignLead(request, response, next) {
   }
 }
 
-async function markWhatsAppContact(request, response, next) {
-  try {
-    const actor = request.assistant || request.admin
-    const contactedAt = new Date()
-    const existingLead = await Lead.findById(request.params.id)
-    if (!existingLead) return response.status(404).json({ success: false, message: 'Lead not found' })
-    const nextStatus = existingLead.status === 'New' ? 'Contacted' : existingLead.status
-    const note = 'WhatsApp opened from CRM; connection/details sharing initiated.'
-    const lead = await Lead.findByIdAndUpdate(request.params.id, {
-      $set: { status: nextStatus, lastContactMethod: 'WhatsApp', lastContactNote: note, lastContactAt: contactedAt },
-      $push: { interactionHistory: { method: 'WhatsApp', note, status: nextStatus, rating: existingLead.rating || 0, contactedAt, updatedById: actor?.id || null, updatedByName: actor?.name || 'Admin' } },
-    }, { returnDocument: 'after', runValidators: true })
-    return response.json({ success: true, message: 'WhatsApp contact recorded', lead })
-  } catch (error) { return next(error) }
-}
-
 async function updateLeadTask(request, response, next) {
   try {
     const allowedTasks = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
@@ -429,4 +413,4 @@ async function permanentlyDeleteLead(request, response, next) {
   }
 }
 
-module.exports = { archiveLead, assignLead, createLead, listArchivedLeads, listLeads, markWhatsAppContact, permanentlyDeleteLead, restoreLead, updateLeadStatus, updateLeadFollowUp, updateLeadActivity, updateLeadTask }
+module.exports = { archiveLead, assignLead, createLead, listArchivedLeads, listLeads, permanentlyDeleteLead, restoreLead, updateLeadStatus, updateLeadFollowUp, updateLeadActivity, updateLeadTask }
