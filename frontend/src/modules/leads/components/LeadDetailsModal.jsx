@@ -254,7 +254,9 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
 
           <div className="mt-5 flex flex-col gap-3 sm:flex-row">
             <a className="flex-1 rounded-xl bg-stone-950 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-amber-500 hover:text-stone-950" href={`tel:${lead.phone}`}>Call client</a>
-            <button className="flex-1 rounded-xl bg-emerald-600 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50" disabled={saving} onClick={openWhatsApp} type="button">WhatsApp · Share details</button>
+            <button aria-label="Open WhatsApp and record contact" className="grid h-12 w-12 shrink-0 place-items-center self-center rounded-full bg-[#25D366] text-white shadow-md transition hover:scale-105 hover:bg-[#1ebe5d] disabled:opacity-50" disabled={saving} onClick={openWhatsApp} title="Open WhatsApp · Share details" type="button">
+              <svg aria-hidden="true" className="h-7 w-7" fill="currentColor" viewBox="0 0 32 32"><path d="M16.04 3C9.4 3 4 8.35 4 14.94c0 2.32.67 4.58 1.95 6.51L4 28.55l7.29-1.9a12.1 12.1 0 0 0 4.75.96h.01C22.68 27.61 28 22.25 28 15.66 28 9.08 22.67 3 16.04 3Zm0 22.6c-1.46 0-2.9-.39-4.15-1.13l-.3-.18-4.33 1.13 1.16-4.2-.2-.32a9.9 9.9 0 0 1-1.53-5.26c0-5.46 4.47-9.9 9.96-9.9 5.48 0 9.95 4.44 9.95 9.9 0 5.45-4.47 9.96-9.96 9.96h-.6Zm5.46-7.44c-.3-.15-1.77-.87-2.04-.97-.28-.1-.48-.15-.68.15-.2.3-.77.97-.95 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48a8.94 8.94 0 0 1-1.66-2.06c-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.38-.03-.53-.07-.15-.67-1.62-.92-2.21-.24-.58-.49-.5-.68-.51h-.58c-.2 0-.53.07-.8.37-.28.3-1.05 1.02-1.05 2.49 0 1.47 1.07 2.89 1.22 3.09.15.2 2.1 3.19 5.08 4.47.71.3 1.27.49 1.7.63.72.22 1.37.19 1.88.11.58-.08 1.77-.72 2.02-1.42.25-.7.25-1.32.18-1.44-.08-.13-.28-.2-.58-.35Z" /></svg>
+            </button>
             {lead.email && <a className="flex-1 rounded-xl border border-stone-200 px-4 py-3 text-center text-sm font-bold text-stone-700 transition hover:border-amber-400" href={`mailto:${lead.email}`}>Send email</a>}
           </div>
 
