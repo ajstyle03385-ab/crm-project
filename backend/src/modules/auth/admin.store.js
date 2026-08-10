@@ -1,6 +1,9 @@
 const bcrypt = require('bcryptjs')
 const User = require('../../models/User.model')
 
+const initialUsername = 'admin1'
+const initialPassword = 'admin@123'
+
 async function getAdmin() {
   return User.findOne({
     role: { $in: ['super_admin', 'admin'] },
@@ -32,25 +35,27 @@ async function saveAdmin(admin) {
 async function ensureAdminExists() {
   const existingAdmin = await getAdmin()
   if (existingAdmin) {
+    if (!existingAdmin.accountSetupCompleted) {
+      existingAdmin.username = initialUsername
+      existingAdmin.passwordHash = await bcrypt.hash(initialPassword, 12)
+    }
     if (!existingAdmin.email && process.env.ADMIN_EMAIL) {
       existingAdmin.email = String(process.env.ADMIN_EMAIL).trim().toLowerCase()
-      await existingAdmin.save()
     }
+    if (existingAdmin.isModified()) await existingAdmin.save()
     return existingAdmin
   }
 
-  const username = process.env.ADMIN_USERNAME.toLowerCase()
-  const password = process.env.ADMIN_PASSWORD
   const admin = await User.create({
     name: 'Main Admin',
-    username,
+    username: initialUsername,
     email: String(process.env.ADMIN_EMAIL || '').trim().toLowerCase(),
-    passwordHash: await bcrypt.hash(password, 12),
+    passwordHash: await bcrypt.hash(initialPassword, 12),
     role: 'super_admin',
     isActive: true,
     tokenVersion: 1,
   })
-  console.log(`Initial MongoDB admin created: ${username}`)
+  console.log(`Initial MongoDB admin created: ${initialUsername}`)
   return admin
 }
 
