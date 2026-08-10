@@ -8,6 +8,7 @@ function ProjectCRMEditor({ project, onClose, onUpdated }) {
   const [customOption, setCustomOption] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [draggedOption, setDraggedOption] = useState('')
 
   useEffect(() => {
     if (!project) return
@@ -38,6 +39,33 @@ function ProjectCRMEditor({ project, onClose, onUpdated }) {
     if (!value || form.propertyOptions.includes(value)) return
     setForm((current) => ({ ...current, propertyOptions: [...current.propertyOptions, value] }))
     setCustomOption('')
+  }
+
+  const moveOption = (option, direction) => {
+    setForm((current) => {
+      const options = [...current.propertyOptions]
+      const from = options.indexOf(option)
+      const to = from + direction
+      if (from < 0 || to < 0 || to >= options.length) return current
+      ;[options[from], options[to]] = [options[to], options[from]]
+      return { ...current, propertyOptions: options }
+    })
+  }
+
+  const dropOption = (targetOption) => {
+    if (!draggedOption || draggedOption === targetOption) {
+      setDraggedOption('')
+      return
+    }
+    setForm((current) => {
+      const options = [...current.propertyOptions]
+      const from = options.indexOf(draggedOption)
+      const to = options.indexOf(targetOption)
+      if (from < 0 || to < 0) return current
+      options.splice(to, 0, options.splice(from, 1)[0])
+      return { ...current, propertyOptions: options }
+    })
+    setDraggedOption('')
   }
 
   const submit = async (event) => {
@@ -81,10 +109,16 @@ function ProjectCRMEditor({ project, onClose, onUpdated }) {
 
           <div className="sm:col-span-2">
             <p className="text-sm font-bold text-stone-800">Property options shown on public CRM</p>
-            <p className="mt-1 text-xs text-stone-400">For an apartment-only CRM, keep only “Apartment” selected.</p>
+            <p className="mt-1 text-xs text-stone-400">Select options, then drag the grip to arrange their public-form order.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               {[...new Set([...standardOptions, ...form.propertyOptions])].map((option) => (
-                <button className={`rounded-full border px-3 py-2 text-xs font-bold transition ${form.propertyOptions.includes(option) ? 'border-amber-400 bg-amber-100 text-amber-900' : 'border-stone-200 text-stone-500'}`} key={option} onClick={() => toggleOption(option)} type="button">{form.propertyOptions.includes(option) ? '✓ ' : '+ '}{option}</button>
+                form.propertyOptions.includes(option) ? (
+                  <div className={`flex items-center rounded-full border border-amber-400 bg-amber-100 text-amber-900 transition ${draggedOption === option ? 'scale-95 opacity-50' : ''}`} draggable key={option} onDragEnd={() => setDraggedOption('')} onDragOver={(event) => event.preventDefault()} onDragStart={() => setDraggedOption(option)} onDrop={() => dropOption(option)}>
+                    <span aria-label={`Drag ${option} to reorder`} className="cursor-grab select-none py-2 pl-3 text-stone-400 active:cursor-grabbing" role="img">⋮⋮</span>
+                    <button className="px-2 py-2 text-xs font-bold" onClick={() => toggleOption(option)} title="Remove option" type="button">✓ {option}</button>
+                    <span className="mr-2 flex gap-0.5 sm:hidden"><button aria-label={`Move ${option} left`} className="px-1 text-xs disabled:opacity-30" disabled={form.propertyOptions.indexOf(option) === 0} onClick={() => moveOption(option, -1)} type="button">←</button><button aria-label={`Move ${option} right`} className="px-1 text-xs disabled:opacity-30" disabled={form.propertyOptions.indexOf(option) === form.propertyOptions.length - 1} onClick={() => moveOption(option, 1)} type="button">→</button></span>
+                  </div>
+                ) : <button className="rounded-full border border-stone-200 px-3 py-2 text-xs font-bold text-stone-500 transition hover:border-amber-300" key={option} onClick={() => toggleOption(option)} type="button">+ {option}</button>
               ))}
             </div>
             <div className="mt-3 flex gap-2">
