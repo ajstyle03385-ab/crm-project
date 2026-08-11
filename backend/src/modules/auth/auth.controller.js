@@ -4,7 +4,7 @@ const crypto = require('crypto')
 const User = require('../../models/User.model')
 const Setting = require('../../models/Setting.model')
 const SecurityEvent = require('../../models/SecurityEvent.model')
-const { getAdminByUsername, saveAdmin } = require('./admin.store')
+const { getAdminByIdentifier, getAdminByUsername, saveAdmin } = require('./admin.store')
 const { sendAdminLoginAlert, sendPasswordResetEmail } = require('./email.service')
 
 const cookieName = 'crm_admin_token'
@@ -39,26 +39,26 @@ function createToken(admin) {
 
 async function login(request, response, next) {
   try {
-    const username = String(request.body.username || '').trim().toLowerCase()
+    const identifier = String(request.body.username || request.body.email || '').trim().toLowerCase()
     const password = String(request.body.password || '')
 
-    if (!username || !password) {
+    if (!identifier || !password) {
       return response.status(400).json({
         success: false,
-        message: 'Username and password are required',
+        message: 'Username or email and password are required',
       })
     }
 
-    const admin = await getAdminByUsername(username)
+    const admin = await getAdminByIdentifier(identifier)
     const correctPassword = admin
       ? await bcrypt.compare(password, admin.passwordHash)
       : false
 
     if (!admin || !correctPassword) {
-      await recordSecurityEvent({ event: 'login_failed', role: 'admin', username: username || 'unknown', ipAddress: request.ip, userAgent: request.get('user-agent') || 'Unavailable' })
+      await recordSecurityEvent({ event: 'login_failed', role: 'admin', username: identifier || 'unknown', ipAddress: request.ip, userAgent: request.get('user-agent') || 'Unavailable' })
       return response.status(401).json({
         success: false,
-        message: 'Invalid admin username or password',
+        message: 'Invalid admin username/email or password',
       })
     }
 
@@ -160,10 +160,10 @@ async function changePassword(request, response, next) {
 
 async function requestPasswordReset(request, response, next) {
   try {
-    const username = String(request.body.username || '').trim().toLowerCase()
+    const identifier = String(request.body.username || request.body.email || '').trim().toLowerCase()
     const genericMessage = 'If the administrator account is configured, a password reset link has been sent.'
-    if (!username) return response.status(400).json({ success: false, message: 'Admin username is required' })
-    const admin = await getAdminByUsername(username)
+    if (!identifier) return response.status(400).json({ success: false, message: 'Admin username or email is required' })
+    const admin = await getAdminByIdentifier(identifier)
     if (!admin?.email) return response.json({ success: true, message: genericMessage })
 
     const token = crypto.randomBytes(32).toString('hex')

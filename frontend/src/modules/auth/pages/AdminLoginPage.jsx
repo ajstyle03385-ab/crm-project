@@ -151,7 +151,7 @@ function AdminLoginPage({ onLogin }) {
               {resetToken
                 ? 'Choose a strong new password. This reset link can only be used once.'
                 : isForgotPassword
-                  ? 'Enter your admin username and we will send a secure reset link to the registered email.'
+                  ? 'Enter your admin username or email and we will send a secure reset link to the registered email.'
                   : isChangingPassword
                 ? 'Verify your current credentials and choose a new password.'
                 : 'Sign in with your administrator credentials to continue.'}
@@ -168,21 +168,21 @@ function AdminLoginPage({ onLogin }) {
               </form>
             ) : isForgotPassword ? (
               <form className="mt-8 space-y-5" onSubmit={handleForgotPassword}>
-                <label className="block text-sm font-semibold text-stone-700">Admin username<input autoComplete="username" className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-3.5 outline-none focus:border-amber-500" onChange={(event) => setUsername(event.target.value)} required value={username} /></label>
+                <label className="block text-sm font-semibold text-stone-700">Admin username or email<input autoComplete="username" className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-3.5 outline-none focus:border-amber-500" onChange={(event) => setUsername(event.target.value)} placeholder="Enter username or email" required value={username} /></label>
                 <button className="w-full rounded-xl bg-stone-950 px-5 py-3.5 text-sm font-bold text-white disabled:opacity-60" disabled={isSubmitting} type="submit">{isSubmitting ? 'Sending...' : 'Send password reset link'}</button>
                 <button className="w-full py-2 text-sm font-semibold text-stone-500" onClick={() => { setError(''); setMessage(''); setIsForgotPassword(false) }} type="button">Back to admin login</button>
               </form>
             ) : !isChangingPassword ? (
               <form className="mt-8 space-y-5" onSubmit={handleLogin}>
                 <div>
-                  <label htmlFor="admin-username" className="mb-2 block text-sm font-semibold text-stone-700">Admin username</label>
+                  <label htmlFor="admin-username" className="mb-2 block text-sm font-semibold text-stone-700">Admin username or email</label>
                   <input
                     id="admin-username"
                     value={username}
                     onChange={(event) => setUsername(event.target.value)}
                     required
                     autoComplete="username"
-                    placeholder="Enter admin username"
+                    placeholder="Enter username or email"
                     className="w-full rounded-xl border border-stone-200 bg-white px-4 py-3.5 text-sm text-stone-950 outline-none transition placeholder:text-stone-400 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10"
                   />
                 </div>

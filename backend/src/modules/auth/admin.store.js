@@ -19,6 +19,18 @@ async function getAdminByUsername(username) {
   }).select('+passwordHash')
 }
 
+async function getAdminByIdentifier(identifier) {
+  const normalizedIdentifier = String(identifier || '').trim().toLowerCase()
+  return User.findOne({
+    $or: [
+      { username: normalizedIdentifier },
+      { email: normalizedIdentifier },
+    ],
+    role: { $in: ['super_admin', 'admin'] },
+    isActive: true,
+  }).select('+passwordHash')
+}
+
 async function getAdminById(id) {
   if (!id) return null
   return User.findOne({
@@ -63,6 +75,7 @@ module.exports = {
   ensureAdminExists,
   getAdmin,
   getAdminById,
+  getAdminByIdentifier,
   getAdminByUsername,
   saveAdmin,
 }
