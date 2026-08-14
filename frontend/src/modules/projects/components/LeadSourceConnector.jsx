@@ -90,7 +90,8 @@ function LeadSourceConnector({ onClose, project }) {
             {metaInfo && <section className="rounded-2xl border border-blue-200 p-5">
               <p className="text-sm font-bold text-stone-950">Meta webhook callback URL</p>
               <p className="mt-2 break-all rounded-xl bg-stone-100 p-3 text-xs text-stone-700">{metaInfo.webhookUrl}</p>
-              {!metaInfo.configured && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-900">Server Meta secrets will be added during deployment. You can view this form now; live connection becomes available after those secrets are configured.</p>}
+              {!metaInfo.configured && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-900">Meta configuration is incomplete on the deployed server. Add META_APP_ID, META_APP_SECRET, META_VERIFY_TOKEN and META_TOKEN_ENCRYPTION_KEY in Render Environment, then save and wait for the redeploy to finish.</p>}
+              {metaInfo.configured && <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">Meta server configuration is ready. Enter the Facebook Page details and Page Access Token below to connect lead delivery.</p>}
               {metaInfo.connection && <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">Connected: {metaInfo.connection.pageName || metaInfo.connection.pageId}{metaInfo.connection.formId ? ` / Form ${metaInfo.connection.formName || metaInfo.connection.formId}` : ' / All forms'}</p>}
             </section>}
             <form className="grid gap-3 rounded-2xl border border-stone-200 p-5 sm:grid-cols-2" onSubmit={connectMeta}>
