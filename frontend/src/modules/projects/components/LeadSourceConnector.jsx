@@ -37,8 +37,7 @@ function LeadSourceConnector({ onClose, project }) {
   useEffect(() => {
     if (!project || source !== 'meta') return
     getMetaConnection(project.id).then((result) => {
-      setMetaInfo(result)
-      if (result.connection) setMetaForm((current) => ({ ...current, ...result.connection, pageAccessToken: '' }))
+      setMetaInfo({ ...result, connections: result.connections || (result.connection ? [result.connection] : []) })
     }).catch((requestError) => setError(requestError.message))
   }, [project, source])
 
@@ -58,18 +57,20 @@ function LeadSourceConnector({ onClose, project }) {
     setMetaSaving(true); setError(''); setMetaMessage('')
     try {
       const result = await saveMetaConnection(project.id, metaForm)
-      setMetaInfo((current) => ({ ...current, connection: result.connection }))
-      setMetaForm((current) => ({ ...current, pageAccessToken: '' }))
+      setMetaInfo((current) => ({ ...current, connections: [...(current?.connections || []).filter((item) => item.id !== result.connection.id), result.connection] }))
+      setMetaForm({ pageId: '', pageName: '', formId: '', formName: '', pageAccessToken: '' })
       setMetaMessage(result.message)
     } catch (requestError) { setError(requestError.message) } finally { setMetaSaving(false) }
   }
 
-  const disconnectMeta = async () => {
-    if (!window.confirm('Disconnect this Facebook Page from the project?')) return
-    await removeMetaConnection(project.id)
-    setMetaInfo((current) => ({ ...current, connection: null }))
-    setMetaForm({ pageId: '', pageName: '', formId: '', formName: '', pageAccessToken: '' })
-    setMetaMessage('Facebook Page disconnected')
+  const disconnectMeta = async (connection) => {
+    if (!window.confirm(`Disconnect ${connection.pageName || connection.pageId}${connection.formId ? ` / ${connection.formName || connection.formId}` : ' / All forms'}?`)) return
+    setError(''); setMetaMessage('')
+    try {
+      const result = await removeMetaConnection(project.id, connection.id)
+      setMetaInfo((current) => ({ ...current, connections: (current?.connections || []).filter((item) => item.id !== connection.id) }))
+      setMetaMessage(result.warning || result.message)
+    } catch (requestError) { setError(requestError.message) }
   }
 
   return <div className="fixed inset-0 z-50 grid place-items-center bg-stone-950/60 p-4 backdrop-blur-sm" onMouseDown={onClose}>
@@ -92,16 +93,16 @@ function LeadSourceConnector({ onClose, project }) {
               <p className="mt-2 break-all rounded-xl bg-stone-100 p-3 text-xs text-stone-700">{metaInfo.webhookUrl}</p>
               {!metaInfo.configured && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-900">Meta configuration is incomplete on the deployed server. Add META_APP_ID, META_APP_SECRET, META_VERIFY_TOKEN and META_TOKEN_ENCRYPTION_KEY in Render Environment, then save and wait for the redeploy to finish.</p>}
               {metaInfo.configured && <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">Meta server configuration is ready. Enter the Facebook Page details and Page Access Token below to connect lead delivery.</p>}
-              {metaInfo.connection && <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">Connected: {metaInfo.connection.pageName || metaInfo.connection.pageId}{metaInfo.connection.formId ? ` / Form ${metaInfo.connection.formName || metaInfo.connection.formId}` : ' / All forms'}</p>}
+              {(metaInfo.connections || []).map((connection) => <div className="mt-3 flex flex-col gap-3 rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800 sm:flex-row sm:items-center sm:justify-between" key={connection.id}><span>Connected: {connection.pageName || connection.pageId}{connection.formId ? ` / Form ${connection.formName || connection.formId}` : ' / All forms'}</span><div className="flex gap-2"><button className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-emerald-800" onClick={() => setMetaForm({ pageId: connection.pageId, pageName: connection.pageName || '', formId: connection.formId || '', formName: connection.formName || '', pageAccessToken: '' })} type="button">Update token</button><button className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-rose-700" onClick={() => disconnectMeta(connection)} type="button">Disconnect</button></div></div>)}
             </section>}
+            {!!metaInfo?.connections?.length && <button className="w-full rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-700" onClick={() => { setMetaForm({ pageId: '', pageName: '', formId: '', formName: '', pageAccessToken: '' }); setError(''); setMetaMessage('') }} type="button">+ Add another Facebook Page / Form</button>}
             <form className="grid gap-3 rounded-2xl border border-stone-200 p-5 sm:grid-cols-2" onSubmit={connectMeta}>
               <label className="text-xs font-bold text-stone-700">Facebook Page ID<input className="mt-2 w-full rounded-xl border border-stone-200 px-3 py-3 font-normal" onChange={(event) => setMetaForm((current) => ({ ...current, pageId: event.target.value }))} required value={metaForm.pageId} /></label>
               <label className="text-xs font-bold text-stone-700">Page name (optional)<input className="mt-2 w-full rounded-xl border border-stone-200 px-3 py-3 font-normal" onChange={(event) => setMetaForm((current) => ({ ...current, pageName: event.target.value }))} value={metaForm.pageName} /></label>
               <label className="text-xs font-bold text-stone-700">Instant Form ID (optional)<input className="mt-2 w-full rounded-xl border border-stone-200 px-3 py-3 font-normal" onChange={(event) => setMetaForm((current) => ({ ...current, formId: event.target.value }))} value={metaForm.formId} /></label>
               <label className="text-xs font-bold text-stone-700">Form name (optional)<input className="mt-2 w-full rounded-xl border border-stone-200 px-3 py-3 font-normal" onChange={(event) => setMetaForm((current) => ({ ...current, formName: event.target.value }))} value={metaForm.formName} /></label>
-              <label className="text-xs font-bold text-stone-700 sm:col-span-2">Page Access Token<input autoComplete="off" className="mt-2 w-full rounded-xl border border-stone-200 px-3 py-3 font-normal" onChange={(event) => setMetaForm((current) => ({ ...current, pageAccessToken: event.target.value }))} placeholder={metaInfo?.connection ? 'Enter a new token to reconnect' : 'Token is encrypted before storage'} required value={metaForm.pageAccessToken} /></label>
-              <button className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-50" disabled={metaSaving || !metaInfo?.configured} type="submit">{metaSaving ? 'Connecting...' : metaInfo?.connection ? 'Reconnect Facebook' : 'Connect Facebook Page'}</button>
-              {metaInfo?.connection && <button className="rounded-xl border border-rose-200 px-4 py-3 text-sm font-bold text-rose-700" onClick={disconnectMeta} type="button">Disconnect</button>}
+              <label className="text-xs font-bold text-stone-700 sm:col-span-2">Page Access Token<input autoComplete="off" className="mt-2 w-full rounded-xl border border-stone-200 px-3 py-3 font-normal" onChange={(event) => setMetaForm((current) => ({ ...current, pageAccessToken: event.target.value }))} placeholder="Token is encrypted before storage" required value={metaForm.pageAccessToken} /></label>
+              <button className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-50 sm:col-span-2" disabled={metaSaving || !metaInfo?.configured} type="submit">{metaSaving ? 'Connecting...' : 'Connect Facebook Page / Form'}</button>
               {error && <p className="rounded-xl bg-rose-50 p-3 text-xs font-semibold text-rose-700 sm:col-span-2">{error}</p>}
               {metaMessage && <p className="text-xs font-semibold text-emerald-700 sm:col-span-2">{metaMessage}</p>}
             </form>

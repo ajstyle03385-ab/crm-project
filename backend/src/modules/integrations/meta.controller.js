@@ -55,12 +55,13 @@ function fieldDataToPayload(fieldData) {
 
 async function getMetaConnection(request, response, next) {
   try {
-    const connection = await MetaConnection.findOne({ projectId: request.params.projectId })
-    return response.json({ success: true, connection: connection ? {
+    const records = await MetaConnection.find({ projectId: request.params.projectId }).sort({ createdAt: 1 })
+    const connections = records.map((connection) => ({
       id: connection.id, pageId: connection.pageId, pageName: connection.pageName,
       formId: connection.formId, formName: connection.formName, status: connection.status,
       lastLeadAt: connection.lastLeadAt, lastError: connection.lastError,
-    } : null, webhookUrl: `${publicBaseUrl(request)}/api/integrations/meta/webhook`, configured: Boolean(process.env.META_APP_SECRET && process.env.META_VERIFY_TOKEN && process.env.META_TOKEN_ENCRYPTION_KEY) })
+    }))
+    return response.json({ success: true, connections, connection: connections[0] || null, webhookUrl: `${publicBaseUrl(request)}/api/integrations/meta/webhook`, configured: Boolean(process.env.META_APP_SECRET && process.env.META_VERIFY_TOKEN && process.env.META_TOKEN_ENCRYPTION_KEY) })
   } catch (error) { return next(error) }
 }
 
@@ -71,6 +72,10 @@ async function saveMetaConnection(request, response, next) {
     const project = await Project.findOne({ _id: request.params.projectId, status: 'active' })
     if (!project) return response.status(404).json({ success: false, message: 'Project not found' })
     const page = await graphRequest(`${encodeURIComponent(pageId)}?fields=id,name`, pageAccessToken)
+    const existing = await MetaConnection.findOne({ pageId: String(page.id), formId: String(formId || '') })
+    if (existing && existing.projectId.toString() !== project.id) {
+      return response.status(409).json({ success: false, message: 'This Facebook Page/Form is already connected to another CRM project' })
+    }
     await graphRequest(`${encodeURIComponent(page.id)}/subscribed_apps?subscribed_fields=leadgen`, pageAccessToken, { method: 'POST' })
     const encryptedAccessToken = encryptToken(pageAccessToken)
     const connection = await MetaConnection.findOneAndUpdate(
@@ -87,8 +92,18 @@ async function saveMetaConnection(request, response, next) {
 
 async function removeMetaConnection(request, response, next) {
   try {
-    await MetaConnection.deleteOne({ projectId: request.params.projectId })
-    return response.json({ success: true, message: 'Meta connection removed' })
+    const connection = await MetaConnection.findOne({ _id: request.params.connectionId, projectId: request.params.projectId }).select('+encryptedAccessToken')
+    if (!connection) return response.status(404).json({ success: false, message: 'Meta connection not found' })
+    await connection.deleteOne()
+    let warning = ''
+    if (await MetaConnection.countDocuments({ pageId: connection.pageId }) === 0) {
+      try {
+        await graphRequest(`${encodeURIComponent(connection.pageId)}/subscribed_apps`, decryptToken(connection.encryptedAccessToken), { method: 'DELETE' })
+      } catch (error) {
+        warning = 'Local connection was removed, but Meta could not be unsubscribed. A fresh Page token can still reconnect it.'
+      }
+    }
+    return response.json({ success: true, message: 'Meta Page/Form connection removed', warning })
   } catch (error) { return next(error) }
 }
 
@@ -147,7 +162,8 @@ async function processMetaDelivery(deliveryId) {
   if (!delivery) return MetaLeadDelivery.findById(deliveryId)
   let connection
   try {
-    connection = await MetaConnection.findOne({ pageId: delivery.pageId, $or: [{ formId: delivery.formId }, { formId: '' }], status: 'active' }).select('+encryptedAccessToken').populate('projectId')
+    connection = await MetaConnection.findOne({ pageId: delivery.pageId, formId: delivery.formId, status: 'active' }).select('+encryptedAccessToken').populate('projectId')
+      || await MetaConnection.findOne({ pageId: delivery.pageId, formId: '', status: 'active' }).select('+encryptedAccessToken').populate('projectId')
     if (!connection?.projectId) throw new Error('No active CRM project mapping exists for this Meta Page/Form')
     const accessToken = decryptToken(connection.encryptedAccessToken)
     const metaLead = await graphRequest(`${encodeURIComponent(delivery.metaLeadId)}?fields=id,created_time,ad_id,form_id,field_data`, accessToken)

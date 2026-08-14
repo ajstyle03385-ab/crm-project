@@ -19,7 +19,7 @@ export const getProject = (slug) => request(`/projects/${slug}`)
 export const getProjectIntegration = (projectId) => request(`/projects/${projectId}/integration`)
 export const getMetaConnection = (projectId) => request(`/integrations/meta/projects/${projectId}`)
 export const saveMetaConnection = (projectId, connection) => request(`/integrations/meta/projects/${projectId}`, { method: 'PUT', body: JSON.stringify(connection) })
-export const removeMetaConnection = (projectId) => request(`/integrations/meta/projects/${projectId}`, { method: 'DELETE' })
+export const removeMetaConnection = (projectId, connectionId) => request(`/integrations/meta/projects/${projectId}/${connectionId}`, { method: 'DELETE' })
 export const createProject = (project) => request('/projects', {
   method: 'POST',
   body: JSON.stringify(project),

@@ -11,6 +11,6 @@ router.get('/meta/webhook', verifyMetaWebhook)
 router.post('/meta/webhook', webhookLimiter, receiveMetaWebhook)
 router.get('/meta/projects/:projectId', requireAdmin, getMetaConnection)
 router.put('/meta/projects/:projectId', requireAdmin, saveMetaConnection)
-router.delete('/meta/projects/:projectId', requireAdmin, removeMetaConnection)
+router.delete('/meta/projects/:projectId/:connectionId', requireAdmin, removeMetaConnection)
 
 module.exports = router
