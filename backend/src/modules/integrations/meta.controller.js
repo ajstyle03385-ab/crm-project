@@ -13,10 +13,27 @@ function publicBaseUrl(request) {
 
 async function graphRequest(path, accessToken, options = {}) {
   const separator = path.includes('?') ? '&' : '?'
-  const response = await fetch(`https://graph.facebook.com/${graphVersion()}/${path}${separator}access_token=${encodeURIComponent(accessToken)}`, options)
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.error?.message || 'Meta Graph API request failed')
-  return data
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), Number(process.env.META_GRAPH_TIMEOUT_MS || 15000))
+  try {
+    const response = await fetch(`https://graph.facebook.com/${graphVersion()}/${path}${separator}access_token=${encodeURIComponent(accessToken)}`, { ...options, signal: controller.signal })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      const error = new Error(data.error?.message || 'Meta Graph API request failed')
+      error.status = response.status >= 500 ? 502 : 400
+      throw error
+    }
+    return data
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      const timeoutError = new Error('Meta did not respond in time. Check the Page Access Token and try again.')
+      timeoutError.status = 504
+      throw timeoutError
+    }
+    throw error
+  } finally {
+    clearTimeout(timeout)
+  }
 }
 
 function verifyWebhook(request) {
@@ -54,13 +71,13 @@ async function saveMetaConnection(request, response, next) {
     const project = await Project.findOne({ _id: request.params.projectId, status: 'active' })
     if (!project) return response.status(404).json({ success: false, message: 'Project not found' })
     const page = await graphRequest(`${encodeURIComponent(pageId)}?fields=id,name`, pageAccessToken)
+    await graphRequest(`${encodeURIComponent(page.id)}/subscribed_apps?subscribed_fields=leadgen`, pageAccessToken, { method: 'POST' })
     const encryptedAccessToken = encryptToken(pageAccessToken)
     const connection = await MetaConnection.findOneAndUpdate(
       { pageId: String(page.id), formId: String(formId || '') },
       { projectId: project._id, pageId: String(page.id), pageName: pageName || page.name || '', formId: String(formId || ''), formName, encryptedAccessToken, status: 'active', lastError: '' },
       { upsert: true, new: true, runValidators: true },
     )
-    await graphRequest(`${encodeURIComponent(page.id)}/subscribed_apps?subscribed_fields=leadgen`, pageAccessToken, { method: 'POST' })
     return response.json({ success: true, message: 'Facebook Page connected and subscribed to lead ads', connection: { id: connection.id, pageId: connection.pageId, pageName: connection.pageName, formId: connection.formId, formName: connection.formName, status: connection.status } })
   } catch (error) {
     if (error.code === 11000) return response.status(409).json({ success: false, message: 'This Facebook Page/Form is already connected' })

@@ -102,6 +102,7 @@ function LeadSourceConnector({ onClose, project }) {
               <label className="text-xs font-bold text-stone-700 sm:col-span-2">Page Access Token<input autoComplete="off" className="mt-2 w-full rounded-xl border border-stone-200 px-3 py-3 font-normal" onChange={(event) => setMetaForm((current) => ({ ...current, pageAccessToken: event.target.value }))} placeholder={metaInfo?.connection ? 'Enter a new token to reconnect' : 'Token is encrypted before storage'} required value={metaForm.pageAccessToken} /></label>
               <button className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-50" disabled={metaSaving || !metaInfo?.configured} type="submit">{metaSaving ? 'Connecting...' : metaInfo?.connection ? 'Reconnect Facebook' : 'Connect Facebook Page'}</button>
               {metaInfo?.connection && <button className="rounded-xl border border-rose-200 px-4 py-3 text-sm font-bold text-rose-700" onClick={disconnectMeta} type="button">Disconnect</button>}
+              {error && <p className="rounded-xl bg-rose-50 p-3 text-xs font-semibold text-rose-700 sm:col-span-2">{error}</p>}
               {metaMessage && <p className="text-xs font-semibold text-emerald-700 sm:col-span-2">{metaMessage}</p>}
             </form>
           </div>}
