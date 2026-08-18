@@ -3,6 +3,19 @@ import { createAssistant, deleteAssistant, getAssistants, getLeads, updateAssist
 
 const emptyForm = { name: '', username: '', password: '' }
 
+function activityDetails(user) {
+  if (!user.isActive) return { label: 'Disabled', tone: 'bg-rose-100 text-rose-700' }
+  if (!user.lastActivityAt) return { label: 'No activity yet', tone: 'bg-stone-100 text-stone-600' }
+  const hoursAgo = (Date.now() - new Date(user.lastActivityAt).getTime()) / 36e5
+  if (hoursAgo <= 24) return { label: 'Active today', tone: 'bg-emerald-100 text-emerald-700' }
+  if (hoursAgo <= 168) return { label: 'Active this week', tone: 'bg-blue-100 text-blue-700' }
+  return { label: 'Inactive recently', tone: 'bg-amber-100 text-amber-800' }
+}
+
+function formatActivityTime(value) {
+  return value ? new Date(value).toLocaleString() : 'Never'
+}
+
 function TeamPage() {
   const [users, setUsers] = useState([])
   const [form, setForm] = useState(emptyForm)
@@ -91,11 +104,17 @@ function TeamPage() {
         </form>
       )}
       <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {users.map((user) => (
+        {users.map((user) => {
+          const activity = activityDetails(user)
+          return (
           <article className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm" key={user.id}>
-            <div className="flex items-start justify-between"><div className="grid h-11 w-11 place-items-center rounded-full bg-stone-950 text-xs font-bold text-amber-300">{user.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</div><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${user.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>{user.isActive ? 'Active' : 'Inactive'}</span></div>
+            <div className="flex items-start justify-between"><div className="grid h-11 w-11 place-items-center rounded-full bg-stone-950 text-xs font-bold text-amber-300">{user.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</div><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${activity.tone}`}>{activity.label}</span></div>
             <h3 className="mt-4 font-bold text-stone-950">{user.name}</h3>
             <p className="mt-1 text-xs text-stone-500">@{user.username}</p>
+            <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-stone-50 p-3 text-xs">
+              <div><p className="text-[10px] font-bold uppercase text-stone-400">Last activity</p><p className="mt-1 font-semibold text-stone-700">{formatActivityTime(user.lastActivityAt)}</p></div>
+              <div><p className="text-[10px] font-bold uppercase text-stone-400">7-day updates</p><p className="mt-1 font-black text-stone-900">{user.updatesLast7Days || 0}</p></div>
+            </div>
             {editingPasswordId === user.id && (
               <div className="mt-4 rounded-xl bg-stone-50 p-3">
                 <label className="text-[10px] font-bold uppercase tracking-wider text-stone-500">New password<input className="mt-2 w-full rounded-lg border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-amber-500" minLength="8" onChange={(event) => setNewPassword(event.target.value)} placeholder="Minimum 8 characters" type="password" value={newPassword} /></label>
@@ -112,7 +131,8 @@ function TeamPage() {
               <button className="col-span-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-bold text-rose-700 transition hover:bg-rose-600 hover:text-white" onClick={() => removeUser(user)} type="button">Delete user</button>
             </div>
           </article>
-        ))}
+          )
+        })}
         {users.length === 0 && <p className="text-sm text-stone-400">No assistant accounts created yet.</p>}
       </div>
       {performanceUser && <PerformanceModal leads={leads} onClose={() => setPerformanceUser(null)} user={performanceUser} />}

@@ -1,11 +1,47 @@
 const bcrypt = require('bcryptjs')
 const User = require('../../models/User.model')
 const Lead = require('../../models/Lead.model')
+const SecurityEvent = require('../../models/SecurityEvent.model')
 
 async function listAssistants(_request, response, next) {
   try {
     const users = await User.find({ role: 'agent' }).sort({ createdAt: -1 })
-    return response.json({ success: true, users })
+    const userIds = users.map((user) => user._id)
+    const sevenDaysAgo = new Date(Date.now() - (7 * 24 * 60 * 60 * 1000))
+    const [leadActivity, lastLogins] = await Promise.all([
+      Lead.aggregate([
+        { $unwind: '$interactionHistory' },
+        { $match: { 'interactionHistory.updatedById': { $in: userIds } } },
+        { $group: {
+          _id: '$interactionHistory.updatedById',
+          lastLeadActivityAt: { $max: '$interactionHistory.contactedAt' },
+          updatesLast7Days: {
+            $sum: { $cond: [{ $gte: ['$interactionHistory.contactedAt', sevenDaysAgo] }, 1, 0] },
+          },
+        } },
+      ]),
+      SecurityEvent.aggregate([
+        { $match: { userId: { $in: userIds }, role: 'assistant', event: 'login_success' } },
+        { $group: { _id: '$userId', lastLoginAt: { $max: '$createdAt' } } },
+      ]),
+    ])
+    const activityByUser = new Map(leadActivity.map((item) => [String(item._id), item]))
+    const loginByUser = new Map(lastLogins.map((item) => [String(item._id), item.lastLoginAt]))
+    const enrichedUsers = users.map((user) => {
+      const serialized = user.toJSON()
+      const activity = activityByUser.get(user.id)
+      const lastLoginAt = loginByUser.get(user.id) || null
+      const lastLeadActivityAt = activity?.lastLeadActivityAt || null
+      const timestamps = [lastLoginAt, lastLeadActivityAt].filter(Boolean).map((value) => new Date(value).getTime())
+      return {
+        ...serialized,
+        lastLoginAt,
+        lastLeadActivityAt,
+        lastActivityAt: timestamps.length ? new Date(Math.max(...timestamps)) : null,
+        updatesLast7Days: activity?.updatesLast7Days || 0,
+      }
+    })
+    return response.json({ success: true, users: enrichedUsers })
   } catch (error) {
     return next(error)
   }
