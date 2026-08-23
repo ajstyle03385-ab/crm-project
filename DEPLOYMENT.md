@@ -22,20 +22,19 @@ TURNSTILE_SITE_KEY=your-cloudflare-turnstile-site-key
 TURNSTILE_SECRET_KEY=your-cloudflare-turnstile-secret-key
 META_APP_ID=your-meta-app-id
 META_APP_SECRET=your-meta-app-secret
-META_VERIFY_TOKEN=use-another-private-random-value
 META_TOKEN_ENCRYPTION_KEY=64-hexadecimal-characters
 META_GRAPH_API_VERSION=v23.0
 META_MAX_RETRY_ATTEMPTS=10
 META_RETRY_INTERVAL_MS=60000
 ```
 
-`ADMIN_USERNAME` and `ADMIN_PASSWORD` are bootstrap credentials used only when the customer database has no administrator. Generate a unique password in the Render environment settings, never reuse the example value, and complete the compulsory account setup immediately after the first login. Restarting the service never resets an existing administrator's password.
+`ADMIN_USERNAME` and `ADMIN_PASSWORD` are bootstrap credentials used only when the customer database has no administrator. Generate a unique password in the Render environment settings, never reuse the example value, and complete the compulsory account setup immediately after the first login. An existing customer database can omit both variables; restarting the service never resets an existing administrator's password.
 
-Create a Cloudflare Turnstile widget for the CRM domain and configure both Turnstile keys in Render. Production startup rejects a deployment without these keys. Public CRM inquiry forms validate every single-use Turnstile token on the backend; manual admin leads and secret project webhook URLs use their own authenticated paths.
+Create a Cloudflare Turnstile widget for the CRM domain and configure both Turnstile keys in Render. Until both keys are present, the CRM remains available but public inquiry submission is safely disabled. Public CRM inquiry forms validate every single-use Turnstile token on the backend; manual admin leads and secret project webhook URLs use their own authenticated paths.
 
 ## Meta Lead Ads
 
-Create a Meta Business app and add Webhooks. Use `https://YOUR-DOMAIN/api/integrations/meta/webhook` as the Page callback and subscribe it to `leadgen`. In CRM, open Project → Connect Source → Meta Ads, then enter the Page ID, optional Instant Form ID, and a Page Access Token with lead access. The CRM validates the Page, encrypts its token, and subscribes it automatically. Name, email, and phone must be present in the Instant Form; all other answers are stored dynamically.
+Create a Meta Business app and add Webhooks. Use `https://YOUR-DOMAIN/api/integrations/meta/webhook` as the Page callback and subscribe it to `leadgen`. The CRM securely derives a stable verify token from `META_APP_SECRET` and shows it only to an authenticated administrator in Project → Connect Source → Meta Ads; copy that value into Meta's Verify Token field. Then enter the Page ID, optional Instant Form ID, and a Page Access Token with lead access. The CRM validates the Page, encrypts its token, and subscribes it automatically. Name, email, and phone must be present in the Instant Form; all other answers are stored dynamically. Existing deployments that already define `META_VERIFY_TOKEN` continue using that value for backward compatibility.
 
 ## Container commands
 

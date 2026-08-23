@@ -4,6 +4,7 @@ const MetaLeadDelivery = require('../../models/MetaLeadDelivery.model')
 const Project = require('../../models/Project.model')
 const { createLead } = require('../leads/lead.controller')
 const { decryptToken, encryptToken } = require('./meta.crypto')
+const { getMetaVerifyToken, matchesMetaVerifyToken } = require('./meta.verify-token')
 
 const graphVersion = () => process.env.META_GRAPH_API_VERSION || 'v23.0'
 
@@ -61,7 +62,15 @@ async function getMetaConnection(request, response, next) {
       formId: connection.formId, formName: connection.formName, status: connection.status,
       lastLeadAt: connection.lastLeadAt, lastError: connection.lastError,
     }))
-    return response.json({ success: true, connections, connection: connections[0] || null, webhookUrl: `${publicBaseUrl(request)}/api/integrations/meta/webhook`, configured: Boolean(process.env.META_APP_SECRET && process.env.META_VERIFY_TOKEN && process.env.META_TOKEN_ENCRYPTION_KEY) })
+    const verifyToken = getMetaVerifyToken()
+    return response.json({
+      success: true,
+      connections,
+      connection: connections[0] || null,
+      webhookUrl: `${publicBaseUrl(request)}/api/integrations/meta/webhook`,
+      verifyToken,
+      configured: Boolean(process.env.META_APP_ID && process.env.META_APP_SECRET && process.env.META_TOKEN_ENCRYPTION_KEY && verifyToken),
+    })
   } catch (error) { return next(error) }
 }
 
@@ -108,7 +117,7 @@ async function removeMetaConnection(request, response, next) {
 }
 
 function verifyMetaWebhook(request, response) {
-  if (request.query['hub.mode'] === 'subscribe' && request.query['hub.verify_token'] === process.env.META_VERIFY_TOKEN) return response.status(200).send(request.query['hub.challenge'])
+  if (request.query['hub.mode'] === 'subscribe' && matchesMetaVerifyToken(request.query['hub.verify_token'])) return response.status(200).send(request.query['hub.challenge'])
   return response.sendStatus(403)
 }
 

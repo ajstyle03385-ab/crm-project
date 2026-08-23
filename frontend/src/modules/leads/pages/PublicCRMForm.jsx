@@ -23,6 +23,7 @@ function PublicCRMForm() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [turnstileSiteKey, setTurnstileSiteKey] = useState('')
+  const [publicFormEnabled, setPublicFormEnabled] = useState(true)
   const [turnstileToken, setTurnstileToken] = useState('')
   const [verificationAttempt, setVerificationAttempt] = useState(0)
   const defaultPropertyOptions = ['Residential Plot', 'Commercial Plot', 'Apartment', 'Villa', 'Shop / Office']
@@ -32,6 +33,7 @@ function PublicCRMForm() {
       .then(([projectData, settingsData]) => {
         setProject(projectData.project)
         setTurnstileSiteKey(settingsData.publicSecurity?.turnstileSiteKey || '')
+        setPublicFormEnabled(settingsData.publicSecurity?.publicFormEnabled !== false)
       })
       .catch((requestError) => setError(requestError.message))
       .finally(() => setLoading(false))
@@ -135,8 +137,9 @@ function PublicCRMForm() {
                   <textarea rows="3" value={form.message} onChange={(event) => updateField('message', event.target.value)} placeholder="Tell us about your requirement..." className="mt-2 w-full resize-none rounded-xl border border-stone-200 bg-white px-4 py-3.5 font-normal text-stone-950 outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10" />
                 </label>
                 <TurnstileWidget key={verificationAttempt} onError={setError} onVerify={setTurnstileToken} siteKey={turnstileSiteKey} />
+                {!publicFormEnabled && <div className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900 sm:col-span-2">Online inquiries are temporarily unavailable while security verification is being configured. Please contact the company directly.</div>}
                 {error && <div className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700 sm:col-span-2">{error}</div>}
-                <button disabled={submitting || (Boolean(turnstileSiteKey) && !turnstileToken)} className="rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 px-5 py-4 text-sm font-bold text-stone-950 shadow-lg shadow-amber-500/20 disabled:opacity-60 sm:col-span-2">
+                <button disabled={!publicFormEnabled || submitting || (Boolean(turnstileSiteKey) && !turnstileToken)} className="rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 px-5 py-4 text-sm font-bold text-stone-950 shadow-lg shadow-amber-500/20 disabled:opacity-60 sm:col-span-2">
                   {submitting ? 'Submitting inquiry...' : `Submit inquiry for ${project.name}`}
                 </button>
               </form>

@@ -49,10 +49,36 @@ test('production rejects a weak bootstrap password', () => {
   })
 })
 
-test('production rejects missing public form verification keys', () => {
-  withEnvironment({ ...productionEnvironment, TURNSTILE_SECRET_KEY: '' }, () => {
-    assert.throws(validateEnvironment, /TURNSTILE_SECRET_KEY/)
+test('existing production deployments can omit bootstrap and Turnstile credentials', () => {
+  withEnvironment({
+    ...productionEnvironment,
+    ADMIN_USERNAME: '',
+    ADMIN_PASSWORD: '',
+    TURNSTILE_SITE_KEY: '',
+    TURNSTILE_SECRET_KEY: '',
+  }, () => assert.doesNotThrow(validateEnvironment))
+})
+
+test('production rejects incomplete bootstrap credentials', () => {
+  withEnvironment({ ...productionEnvironment, ADMIN_PASSWORD: '' }, () => {
+    assert.throws(validateEnvironment, /configured together/)
   })
+})
+
+test('production rejects incomplete Turnstile credentials', () => {
+  withEnvironment({ ...productionEnvironment, TURNSTILE_SECRET_KEY: '' }, () => {
+    assert.throws(validateEnvironment, /configured together/)
+  })
+})
+
+test('Meta configuration no longer requires a manually created verify token', () => {
+  withEnvironment({
+    ...productionEnvironment,
+    META_APP_ID: '123456789',
+    META_APP_SECRET: 'meta-app-secret',
+    META_VERIFY_TOKEN: '',
+    META_TOKEN_ENCRYPTION_KEY: 'a'.repeat(64),
+  }, () => assert.doesNotThrow(validateEnvironment))
 })
 
 test('bootstrap credentials have no hard-coded fallback', () => {

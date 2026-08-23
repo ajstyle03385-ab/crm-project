@@ -24,6 +24,7 @@ function LeadSourceConnector({ onClose, project }) {
   const [metaForm, setMetaForm] = useState({ pageId: '', pageName: '', formId: '', formName: '', pageAccessToken: '' })
   const [metaSaving, setMetaSaving] = useState(false)
   const [metaMessage, setMetaMessage] = useState('')
+  const [metaTokenCopied, setMetaTokenCopied] = useState(false)
 
   useEffect(() => {
     if (!project) return
@@ -63,6 +64,12 @@ function LeadSourceConnector({ onClose, project }) {
     } catch (requestError) { setError(requestError.message) } finally { setMetaSaving(false) }
   }
 
+  const copyMetaVerifyToken = async () => {
+    await navigator.clipboard.writeText(metaInfo.verifyToken)
+    setMetaTokenCopied(true)
+    window.setTimeout(() => setMetaTokenCopied(false), 2000)
+  }
+
   const disconnectMeta = async (connection) => {
     if (!window.confirm(`Disconnect ${connection.pageName || connection.pageId}${connection.formId ? ` / ${connection.formName || connection.formId}` : ' / All forms'}?`)) return
     setError(''); setMetaMessage('')
@@ -91,7 +98,8 @@ function LeadSourceConnector({ onClose, project }) {
             {metaInfo && <section className="rounded-2xl border border-blue-200 p-5">
               <p className="text-sm font-bold text-stone-950">Meta webhook callback URL</p>
               <p className="mt-2 break-all rounded-xl bg-stone-100 p-3 text-xs text-stone-700">{metaInfo.webhookUrl}</p>
-              {!metaInfo.configured && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-900">Meta configuration is incomplete on the deployed server. Add META_APP_ID, META_APP_SECRET, META_VERIFY_TOKEN and META_TOKEN_ENCRYPTION_KEY in Render Environment, then save and wait for the redeploy to finish.</p>}
+              {metaInfo.verifyToken && <div className="mt-3 rounded-xl border border-blue-200 bg-blue-50 p-3"><p className="text-xs font-bold text-blue-950">System-generated Meta Verify Token</p><p className="mt-2 break-all rounded-lg bg-white p-3 font-mono text-xs text-blue-900">{metaInfo.verifyToken}</p><button className="mt-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white" onClick={copyMetaVerifyToken} type="button">{metaTokenCopied ? 'Copied!' : 'Copy Verify Token'}</button></div>}
+              {!metaInfo.configured && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-900">Meta configuration is incomplete on the deployed server. Add META_APP_ID, META_APP_SECRET and META_TOKEN_ENCRYPTION_KEY in Render Environment, then save and wait for the redeploy to finish.</p>}
               {metaInfo.configured && <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">Meta server configuration is ready. Enter the Facebook Page details and Page Access Token below to connect lead delivery.</p>}
               {(metaInfo.connections || []).map((connection) => <div className="mt-3 flex flex-col gap-3 rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800 sm:flex-row sm:items-center sm:justify-between" key={connection.id}><span>Connected: {connection.pageName || connection.pageId}{connection.formId ? ` / Form ${connection.formName || connection.formId}` : ' / All forms'}</span><div className="flex gap-2"><button className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-emerald-800" onClick={() => setMetaForm({ pageId: connection.pageId, pageName: connection.pageName || '', formId: connection.formId || '', formName: connection.formName || '', pageAccessToken: '' })} type="button">Update token</button><button className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-rose-700" onClick={() => disconnectMeta(connection)} type="button">Disconnect</button></div></div>)}
             </section>}

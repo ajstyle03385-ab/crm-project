@@ -5,16 +5,19 @@ function validateEnvironment() {
     throw new Error('JWT_SECRET must contain at least 32 characters in production')
   }
   if (process.env.NODE_ENV === 'production') {
-    const productionRequired = ['FRONTEND_URL', 'PUBLIC_API_URL', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'ADMIN_EMAIL', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY']
+    const productionRequired = ['FRONTEND_URL', 'PUBLIC_API_URL', 'ADMIN_EMAIL']
     const productionMissing = productionRequired.filter((name) => !process.env[name])
     if (productionMissing.length) throw new Error(`Missing production environment variables: ${productionMissing.join(', ')}`)
-    if (!/^[a-z0-9_.-]{3,40}$/i.test(process.env.ADMIN_USERNAME.trim())) {
+    if (Boolean(process.env.ADMIN_USERNAME) !== Boolean(process.env.ADMIN_PASSWORD)) {
+      throw new Error('ADMIN_USERNAME and ADMIN_PASSWORD must be configured together')
+    }
+    if (process.env.ADMIN_USERNAME && !/^[a-z0-9_.-]{3,40}$/i.test(process.env.ADMIN_USERNAME.trim())) {
       throw new Error('ADMIN_USERNAME must contain 3-40 letters, numbers, dots, dashes or underscores')
     }
-    if (process.env.ADMIN_PASSWORD.length < 12) {
+    if (process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.length < 12) {
       throw new Error('ADMIN_PASSWORD must contain at least 12 characters in production')
     }
-    if (process.env.ADMIN_PASSWORD.toLowerCase().includes('replace-with')) {
+    if (process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.toLowerCase().includes('replace-with')) {
       throw new Error('ADMIN_PASSWORD must be replaced with a unique production password')
     }
     for (const name of ['FRONTEND_URL', 'PUBLIC_API_URL']) {
@@ -28,7 +31,7 @@ function validateEnvironment() {
   if (Boolean(process.env.TURNSTILE_SITE_KEY) !== Boolean(process.env.TURNSTILE_SECRET_KEY)) {
     throw new Error('TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be configured together')
   }
-  const metaNames = ['META_APP_ID', 'META_APP_SECRET', 'META_VERIFY_TOKEN', 'META_TOKEN_ENCRYPTION_KEY']
+  const metaNames = ['META_APP_ID', 'META_APP_SECRET', 'META_TOKEN_ENCRYPTION_KEY']
   const metaValues = metaNames.filter((name) => process.env[name])
   if (metaValues.length && metaValues.length !== metaNames.length) throw new Error(`${metaNames.join(', ')} must be configured together`)
   if (process.env.META_TOKEN_ENCRYPTION_KEY && !/^[a-f0-9]{64}$/i.test(process.env.META_TOKEN_ENCRYPTION_KEY)) throw new Error('META_TOKEN_ENCRYPTION_KEY must be 64 hexadecimal characters')
