@@ -36,6 +36,10 @@ export const createLead = (lead) => request('/leads', {
   method: 'POST',
   body: JSON.stringify(lead),
 })
+export const createPublicLead = (projectSlug, lead, turnstileToken) => request(`/integrations/public/forms/${encodeURIComponent(projectSlug)}`, {
+  method: 'POST',
+  body: JSON.stringify({ ...lead, turnstileToken }),
+})
 export const updateLeadStatus = (leadId, status) => request(`/leads/${leadId}/status`, {
   method: 'POST',
   body: JSON.stringify({ status }),

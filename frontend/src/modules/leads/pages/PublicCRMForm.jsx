@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { createLead, getProject } from '../../../services/crmApi'
+import { createPublicLead, getProject, getPublicSettings } from '../../../services/crmApi'
 import { useBranding } from '../../../context/BrandingContext'
+import TurnstileWidget from '../components/TurnstileWidget'
 
 const emptyLead = {
   name: '',
@@ -21,11 +22,17 @@ function PublicCRMForm() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState('')
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [verificationAttempt, setVerificationAttempt] = useState(0)
   const defaultPropertyOptions = ['Residential Plot', 'Commercial Plot', 'Apartment', 'Villa', 'Shop / Office']
 
   useEffect(() => {
-    getProject(projectSlug)
-      .then((data) => setProject(data.project))
+    Promise.all([getProject(projectSlug), getPublicSettings()])
+      .then(([projectData, settingsData]) => {
+        setProject(projectData.project)
+        setTurnstileSiteKey(settingsData.publicSecurity?.turnstileSiteKey || '')
+      })
       .catch((requestError) => setError(requestError.message))
       .finally(() => setLoading(false))
   }, [projectSlug])
@@ -39,11 +46,14 @@ function PublicCRMForm() {
     setSubmitting(true)
     setError('')
     try {
-      await createLead({ ...form, projectSlug })
+      await createPublicLead(projectSlug, form, turnstileToken)
       setSuccess(true)
       setForm(emptyLead)
+      setTurnstileToken('')
     } catch (requestError) {
       setError(requestError.message)
+      setTurnstileToken('')
+      setVerificationAttempt((current) => current + 1)
     } finally {
       setSubmitting(false)
     }
@@ -124,8 +134,9 @@ function PublicCRMForm() {
                   Message
                   <textarea rows="3" value={form.message} onChange={(event) => updateField('message', event.target.value)} placeholder="Tell us about your requirement..." className="mt-2 w-full resize-none rounded-xl border border-stone-200 bg-white px-4 py-3.5 font-normal text-stone-950 outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10" />
                 </label>
+                <TurnstileWidget key={verificationAttempt} onError={setError} onVerify={setTurnstileToken} siteKey={turnstileSiteKey} />
                 {error && <div className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700 sm:col-span-2">{error}</div>}
-                <button disabled={submitting} className="rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 px-5 py-4 text-sm font-bold text-stone-950 shadow-lg shadow-amber-500/20 disabled:opacity-60 sm:col-span-2">
+                <button disabled={submitting || (Boolean(turnstileSiteKey) && !turnstileToken)} className="rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 px-5 py-4 text-sm font-bold text-stone-950 shadow-lg shadow-amber-500/20 disabled:opacity-60 sm:col-span-2">
                   {submitting ? 'Submitting inquiry...' : `Submit inquiry for ${project.name}`}
                 </button>
               </form>

@@ -23,6 +23,8 @@ const productionEnvironment = {
   ADMIN_USERNAME: 'company.admin',
   ADMIN_PASSWORD: 'unique-initial-password-123!',
   ADMIN_EMAIL: 'admin@example.com',
+  TURNSTILE_SITE_KEY: 'test-site-key',
+  TURNSTILE_SECRET_KEY: 'test-secret-key',
   RESEND_API_KEY: '',
   EMAIL_FROM: '',
   META_APP_ID: '',
@@ -44,6 +46,12 @@ test('production rejects a missing bootstrap password', () => {
 test('production rejects a weak bootstrap password', () => {
   withEnvironment({ ...productionEnvironment, ADMIN_PASSWORD: 'short-pass' }, () => {
     assert.throws(validateEnvironment, /at least 12 characters/)
+  })
+})
+
+test('production rejects missing public form verification keys', () => {
+  withEnvironment({ ...productionEnvironment, TURNSTILE_SECRET_KEY: '' }, () => {
+    assert.throws(validateEnvironment, /TURNSTILE_SECRET_KEY/)
   })
 })
 

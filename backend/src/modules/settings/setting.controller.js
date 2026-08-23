@@ -16,7 +16,11 @@ async function getPublicSettings(_request, response, next) {
       { $setOnInsert: { key: 'crm' } },
       { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true },
     ).select(publicFields)
-    return response.json({ success: true, settings })
+    return response.json({
+      success: true,
+      settings,
+      publicSecurity: { turnstileSiteKey: String(process.env.TURNSTILE_SITE_KEY || '') },
+    })
   } catch (error) {
     return next(error)
   }

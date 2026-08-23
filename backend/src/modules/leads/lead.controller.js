@@ -32,7 +32,7 @@ async function createLead(request, response, next) {
     const name = String(readIncomingField(body, ['name', 'fullName', 'yourName'])).trim()
     const phone = String(readIncomingField(body, ['phone', 'phoneNumber', 'contact', 'contactNumber', 'mobile', 'mobileNumber', 'whatsapp'])).trim()
     const email = String(readIncomingField(body, ['email', 'emailAddress'])).trim().toLowerCase()
-    const projectSlug = String(readProjectReference(body, 'slug')).trim()
+    const projectSlug = String(request.publicFormProjectSlug || readProjectReference(body, 'slug')).trim()
     const projectId = String(readProjectReference(body, 'id')).trim()
     const budget = String(readIncomingField(body, ['budget', 'estimatedBudget'])).trim()
     const propertyType = String(readIncomingField(body, ['propertyType', 'property_type', 'property', 'ourVillas', 'villaType', 'villaDetails', 'villaSelection', 'selectVilla', 'villa'])).trim()
@@ -69,7 +69,7 @@ async function createLead(request, response, next) {
       const exactMetaDuplicate = await Lead.findOne({ metaLeadId })
       if (exactMetaDuplicate) return response.status(200).json({ success: true, duplicate: true, message: 'This Meta lead was already received', leadId: exactMetaDuplicate.id, assigned: Boolean(exactMetaDuplicate.assignedTo) })
     }
-    if (integrationToken || request.externalIntegration) {
+    if (integrationToken || request.externalIntegration || request.publicFormProjectSlug) {
       const duplicateSince = new Date(Date.now() - 2 * 60 * 1000)
       const duplicate = await Lead.findOne({ projectId: project._id, createdAt: { $gte: duplicateSince }, $or: [{ email }, { phone }] })
       if (duplicate) return response.status(200).json({ success: true, duplicate: true, message: 'This lead was already received', leadId: duplicate.id, assigned: Boolean(duplicate.assignedTo) })
@@ -99,6 +99,7 @@ async function createLead(request, response, next) {
       'email', 'emailaddress', 'projectslug', 'projectid', 'budget', 'estimatedbudget', 'propertytype', 'property', 'ourvillas', 'villatype', 'villadetails', 'villaselection', 'selectvilla', 'villa',
       'message', 'comments', 'requirements', 'description', 'source', 'task', 'status', 'followupat', 'followupnote', 'assignedto',
       'date', 'time', 'pageurl', 'useragent', 'remoteip', 'poweredby', 'formid', 'formname', 'metaleadid', 'leadgenid', 'metaformid', 'metaadid',
+      'turnstiletoken', 'cfturnstileresponse',
     ])
     const customFields = {}
     for (const [key, value] of Object.entries(body)) {
@@ -120,7 +121,7 @@ async function createLead(request, response, next) {
       message,
       customFields,
       metaLeadId: metaLeadId || undefined,
-      source: request.leadSource || (integrationToken ? 'Connected Website' : request.is('application/x-www-form-urlencoded') ? 'Website - Elementor' : 'CRM Form'),
+      source: request.leadSource || (integrationToken ? 'Connected Website' : request.publicFormProjectSlug ? 'Public CRM Form' : request.is('application/x-www-form-urlencoded') ? 'Website - Elementor' : 'Manual CRM'),
       status: 'New',
       task: settings?.defaultTask || 'Contact Lead',
       assignedTo,
@@ -138,6 +139,11 @@ async function createLead(request, response, next) {
     }
     return next(error)
   }
+}
+
+function createPublicFormLead(request, response, next) {
+  request.publicFormProjectSlug = String(request.params.projectSlug || '').trim()
+  return createLead(request, response, next)
 }
 
 async function listLeads(_request, response, next) {
@@ -413,4 +419,4 @@ async function permanentlyDeleteLead(request, response, next) {
   }
 }
 
-module.exports = { archiveLead, assignLead, createLead, listArchivedLeads, listLeads, permanentlyDeleteLead, restoreLead, updateLeadStatus, updateLeadFollowUp, updateLeadActivity, updateLeadTask }
+module.exports = { archiveLead, assignLead, createLead, createPublicFormLead, listArchivedLeads, listLeads, permanentlyDeleteLead, restoreLead, updateLeadStatus, updateLeadFollowUp, updateLeadActivity, updateLeadTask }

@@ -18,6 +18,8 @@ CRM_TIMEZONE=Asia/Karachi
 FRONTEND_URL=https://your-staging-domain.example
 PUBLIC_API_URL=https://your-staging-domain.example
 MIGRATE_LEGACY_DATA=false
+TURNSTILE_SITE_KEY=your-cloudflare-turnstile-site-key
+TURNSTILE_SECRET_KEY=your-cloudflare-turnstile-secret-key
 META_APP_ID=your-meta-app-id
 META_APP_SECRET=your-meta-app-secret
 META_VERIFY_TOKEN=use-another-private-random-value
@@ -28,6 +30,8 @@ META_RETRY_INTERVAL_MS=60000
 ```
 
 `ADMIN_USERNAME` and `ADMIN_PASSWORD` are bootstrap credentials used only when the customer database has no administrator. Generate a unique password in the Render environment settings, never reuse the example value, and complete the compulsory account setup immediately after the first login. Restarting the service never resets an existing administrator's password.
+
+Create a Cloudflare Turnstile widget for the CRM domain and configure both Turnstile keys in Render. Production startup rejects a deployment without these keys. Public CRM inquiry forms validate every single-use Turnstile token on the backend; manual admin leads and secret project webhook URLs use their own authenticated paths.
 
 ## Meta Lead Ads
 

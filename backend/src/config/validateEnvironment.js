@@ -5,7 +5,7 @@ function validateEnvironment() {
     throw new Error('JWT_SECRET must contain at least 32 characters in production')
   }
   if (process.env.NODE_ENV === 'production') {
-    const productionRequired = ['FRONTEND_URL', 'PUBLIC_API_URL', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'ADMIN_EMAIL']
+    const productionRequired = ['FRONTEND_URL', 'PUBLIC_API_URL', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'ADMIN_EMAIL', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY']
     const productionMissing = productionRequired.filter((name) => !process.env[name])
     if (productionMissing.length) throw new Error(`Missing production environment variables: ${productionMissing.join(', ')}`)
     if (!/^[a-z0-9_.-]{3,40}$/i.test(process.env.ADMIN_USERNAME.trim())) {
@@ -24,6 +24,9 @@ function validateEnvironment() {
   }
   if (Boolean(process.env.RESEND_API_KEY) !== Boolean(process.env.EMAIL_FROM)) {
     throw new Error('RESEND_API_KEY and EMAIL_FROM must be configured together')
+  }
+  if (Boolean(process.env.TURNSTILE_SITE_KEY) !== Boolean(process.env.TURNSTILE_SECRET_KEY)) {
+    throw new Error('TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be configured together')
   }
   const metaNames = ['META_APP_ID', 'META_APP_SECRET', 'META_VERIFY_TOKEN', 'META_TOKEN_ENCRYPTION_KEY']
   const metaValues = metaNames.filter((name) => process.env[name])
