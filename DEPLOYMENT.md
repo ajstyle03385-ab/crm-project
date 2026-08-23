@@ -10,7 +10,7 @@ PORT=5000
 MONGODB_URI=mongodb+srv://...
 JWT_SECRET=use-a-random-secret-with-at-least-32-characters
 ADMIN_USERNAME=admin
-ADMIN_PASSWORD=use-a-strong-initial-password
+ADMIN_PASSWORD=use-a-unique-random-password-with-at-least-12-characters
 ADMIN_EMAIL=admin@example.com
 RESEND_API_KEY=your-resend-api-key
 EMAIL_FROM=CRM Security <security@your-verified-domain.com>
@@ -26,6 +26,8 @@ META_GRAPH_API_VERSION=v23.0
 META_MAX_RETRY_ATTEMPTS=10
 META_RETRY_INTERVAL_MS=60000
 ```
+
+`ADMIN_USERNAME` and `ADMIN_PASSWORD` are bootstrap credentials used only when the customer database has no administrator. Generate a unique password in the Render environment settings, never reuse the example value, and complete the compulsory account setup immediately after the first login. Restarting the service never resets an existing administrator's password.
 
 ## Meta Lead Ads
 

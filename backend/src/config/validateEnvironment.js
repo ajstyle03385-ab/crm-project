@@ -5,9 +5,18 @@ function validateEnvironment() {
     throw new Error('JWT_SECRET must contain at least 32 characters in production')
   }
   if (process.env.NODE_ENV === 'production') {
-    const productionRequired = ['FRONTEND_URL', 'PUBLIC_API_URL', 'ADMIN_EMAIL']
+    const productionRequired = ['FRONTEND_URL', 'PUBLIC_API_URL', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'ADMIN_EMAIL']
     const productionMissing = productionRequired.filter((name) => !process.env[name])
     if (productionMissing.length) throw new Error(`Missing production environment variables: ${productionMissing.join(', ')}`)
+    if (!/^[a-z0-9_.-]{3,40}$/i.test(process.env.ADMIN_USERNAME.trim())) {
+      throw new Error('ADMIN_USERNAME must contain 3-40 letters, numbers, dots, dashes or underscores')
+    }
+    if (process.env.ADMIN_PASSWORD.length < 12) {
+      throw new Error('ADMIN_PASSWORD must contain at least 12 characters in production')
+    }
+    if (process.env.ADMIN_PASSWORD.toLowerCase().includes('replace-with')) {
+      throw new Error('ADMIN_PASSWORD must be replaced with a unique production password')
+    }
     for (const name of ['FRONTEND_URL', 'PUBLIC_API_URL']) {
       const urls = process.env[name].split(',').map((value) => value.trim()).filter(Boolean)
       if (urls.some((value) => !value.startsWith('https://'))) throw new Error(`${name} must use HTTPS in production`)
