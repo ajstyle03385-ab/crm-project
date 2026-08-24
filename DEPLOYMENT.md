@@ -23,6 +23,8 @@ TURNSTILE_SECRET_KEY=your-cloudflare-turnstile-secret-key
 META_APP_ID=your-meta-app-id
 META_APP_SECRET=your-meta-app-secret
 META_TOKEN_ENCRYPTION_KEY=64-hexadecimal-characters
+META_OAUTH_ENABLED=true
+META_LOGIN_CONFIG_ID=your-facebook-login-for-business-config-id
 META_GRAPH_API_VERSION=v23.0
 META_MAX_RETRY_ATTEMPTS=10
 META_RETRY_INTERVAL_MS=60000
@@ -34,7 +36,11 @@ Create a Cloudflare Turnstile widget for the CRM domain and configure both Turns
 
 ## Meta Lead Ads
 
-Create a Meta Business app and add Webhooks. Use `https://YOUR-DOMAIN/api/integrations/meta/webhook` as the Page callback and subscribe it to `leadgen`. The CRM securely derives a stable verify token from `META_APP_SECRET` and shows it only to an authenticated administrator in Project → Connect Source → Meta Ads; copy that value into Meta's Verify Token field. Then enter the Page ID, optional Instant Form ID, and a Page Access Token with lead access. The CRM validates the Page, encrypts its token, and subscribes it automatically. Name, email, and phone must be present in the Instant Form; all other answers are stored dynamically. Existing deployments that already define `META_VERIFY_TOKEN` continue using that value for backward compatibility.
+Create a Meta Business app and add Webhooks. Use `https://YOUR-DOMAIN/api/integrations/meta/webhook` as the Page callback and subscribe it to `leadgen`. The CRM securely derives a stable verify token from `META_APP_SECRET` and shows it only to an authenticated administrator in Project → Connect Source → Meta Ads; copy that value into Meta's Verify Token field. Existing deployments that already define `META_VERIFY_TOKEN` continue using that value for backward compatibility.
+
+For the primary Connect Facebook flow, create a Facebook Login for Business configuration containing `leads_retrieval`, `pages_manage_metadata`, `pages_show_list` and `pages_read_engagement`. Add `https://YOUR-DOMAIN/api/integrations/meta/oauth/callback` as an exact valid OAuth redirect URI, set its configuration ID as `META_LOGIN_CONFIG_ID`, then enable `META_OAUTH_ENABLED=true`. OAuth state is single-use and short-lived, tokens are exchanged only on the backend, and the selected Page token is encrypted before storage. The manual Page ID + Page Access Token connector remains available under Advanced / Manual backup setup; both paths run the same Page, permission, expiry, form and `leadgen` subscription checks.
+
+Name, email and phone must be present in the Instant Form; all other answers are stored dynamically. Back up `META_TOKEN_ENCRYPTION_KEY` separately in the deployment provider's secret storage and preserve the same key during database restoration. Never store this key in Git; restoring MongoDB without the matching key makes encrypted Page tokens unusable.
 
 ## Container commands
 

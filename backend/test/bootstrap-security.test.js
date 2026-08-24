@@ -31,6 +31,8 @@ const productionEnvironment = {
   META_APP_SECRET: '',
   META_VERIFY_TOKEN: '',
   META_TOKEN_ENCRYPTION_KEY: '',
+  META_OAUTH_ENABLED: 'false',
+  META_LOGIN_CONFIG_ID: '',
 }
 
 test('production accepts secure bootstrap credentials', () => {
@@ -79,6 +81,17 @@ test('Meta configuration no longer requires a manually created verify token', ()
     META_VERIFY_TOKEN: '',
     META_TOKEN_ENCRYPTION_KEY: 'a'.repeat(64),
   }, () => assert.doesNotThrow(validateEnvironment))
+})
+
+test('Meta OAuth cannot be enabled without its Business Login configuration', () => {
+  withEnvironment({
+    ...productionEnvironment,
+    META_APP_ID: '123456789',
+    META_APP_SECRET: 'meta-app-secret',
+    META_TOKEN_ENCRYPTION_KEY: 'a'.repeat(64),
+    META_OAUTH_ENABLED: 'true',
+    META_LOGIN_CONFIG_ID: '',
+  }, () => assert.throws(validateEnvironment, /META_LOGIN_CONFIG_ID/))
 })
 
 test('bootstrap credentials have no hard-coded fallback', () => {

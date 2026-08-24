@@ -35,6 +35,13 @@ function validateEnvironment() {
   const metaValues = metaNames.filter((name) => process.env[name])
   if (metaValues.length && metaValues.length !== metaNames.length) throw new Error(`${metaNames.join(', ')} must be configured together`)
   if (process.env.META_TOKEN_ENCRYPTION_KEY && !/^[a-f0-9]{64}$/i.test(process.env.META_TOKEN_ENCRYPTION_KEY)) throw new Error('META_TOKEN_ENCRYPTION_KEY must be 64 hexadecimal characters')
+  const metaOAuthValue = String(process.env.META_OAUTH_ENABLED || '').toLowerCase()
+  if (metaOAuthValue && !['true', 'false'].includes(metaOAuthValue)) throw new Error('META_OAUTH_ENABLED must be true or false')
+  if (metaOAuthValue === 'true') {
+    const oauthRequired = [...metaNames, 'META_LOGIN_CONFIG_ID', 'PUBLIC_API_URL', 'FRONTEND_URL']
+    const oauthMissing = oauthRequired.filter((name) => !process.env[name])
+    if (oauthMissing.length) throw new Error(`Missing Meta OAuth environment variables: ${oauthMissing.join(', ')}`)
+  }
 }
 
 module.exports = { validateEnvironment }

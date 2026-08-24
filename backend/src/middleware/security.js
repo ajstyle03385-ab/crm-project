@@ -16,7 +16,8 @@ function requestLogger(request, response, next) {
   request.id = requestId
   response.set('X-Request-Id', requestId)
   response.on('finish', () => {
-    const safePath = request.originalUrl.replace(/(\/api\/integrations\/leads\/)[^/?]+/, '$1[redacted]')
+    const pathWithoutQuery = request.originalUrl.split('?')[0]
+    const safePath = pathWithoutQuery.replace(/(\/api\/integrations\/leads\/)[^/?]+/, '$1[redacted]')
     console.log(JSON.stringify({ requestId, method: request.method, path: safePath, status: response.statusCode, durationMs: Date.now() - startedAt }))
   })
   return next()

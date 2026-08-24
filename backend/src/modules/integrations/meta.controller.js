@@ -3,9 +3,11 @@ const MetaConnection = require('../../models/MetaConnection.model')
 const MetaLeadDelivery = require('../../models/MetaLeadDelivery.model')
 const Project = require('../../models/Project.model')
 const { createLead } = require('../leads/lead.controller')
-const { decryptToken, encryptToken } = require('./meta.crypto')
+const { saveValidatedMetaConnection } = require('./meta.connection-service')
+const { decryptToken } = require('./meta.crypto')
 const { MetaConnectionValidationError, validateMetaPageConnection } = require('./meta.connection-validator')
 const { graphRequest } = require('./meta.graph')
+const { oauthCallbackUrl, oauthConfigured, oauthEnabled } = require('./meta.oauth')
 const { getMetaVerifyToken, matchesMetaVerifyToken } = require('./meta.verify-token')
 
 function publicBaseUrl(request) {
@@ -73,6 +75,11 @@ async function getMetaConnection(request, response, next) {
       webhookUrl: `${publicBaseUrl(request)}/api/integrations/meta/webhook`,
       verifyToken,
       configured: Boolean(process.env.META_APP_ID && process.env.META_APP_SECRET && process.env.META_TOKEN_ENCRYPTION_KEY && verifyToken),
+      oauth: {
+        enabled: oauthEnabled(),
+        configured: oauthConfigured(),
+        callbackUrl: oauthCallbackUrl(),
+      },
     })
   } catch (error) { return next(error) }
 }
@@ -84,33 +91,7 @@ async function saveMetaConnection(request, response, next) {
     const project = await Project.findOne({ _id: request.params.projectId, status: 'active' })
     if (!project) return response.status(404).json({ success: false, message: 'Project not found' })
     const validation = await validateMetaPageConnection({ pageId, pageAccessToken, formId })
-    const existing = await MetaConnection.findOne({ pageId: validation.pageId, formId: validation.formId })
-    if (existing && existing.projectId.toString() !== project.id) {
-      return response.status(409).json({ success: false, message: 'This Facebook Page/Form is already connected to another CRM project' })
-    }
-    const encryptedAccessToken = encryptToken(pageAccessToken)
-    const connection = await MetaConnection.findOneAndUpdate(
-      { pageId: validation.pageId, formId: validation.formId },
-      {
-        projectId: project._id,
-        pageId: validation.pageId,
-        pageName: validation.pageName,
-        formId: validation.formId,
-        formName: validation.formName || formName,
-        encryptedAccessToken,
-        connectionMethod: 'manual',
-        metaAppId: validation.metaAppId,
-        tokenType: validation.tokenType,
-        permissions: validation.permissions,
-        tokenExpiresAt: validation.tokenExpiresAt,
-        dataAccessExpiresAt: validation.dataAccessExpiresAt,
-        subscriptionStatus: validation.subscriptionStatus,
-        status: 'active',
-        lastCheckedAt: validation.checkedAt,
-        lastError: '',
-      },
-      { upsert: true, new: true, runValidators: true },
-    )
+    const connection = await saveValidatedMetaConnection({ project, pageAccessToken, validation: { ...validation, formName: validation.formName || formName }, connectionMethod: 'manual' })
     return response.json({ success: true, message: 'Facebook Page validated, connected and subscribed to lead ads', connection: serializeConnection(connection) })
   } catch (error) {
     if (error.code === 11000) return response.status(409).json({ success: false, message: 'This Facebook Page/Form is already connected' })
@@ -292,4 +273,4 @@ function startMetaRetryWorker() {
   return () => { clearTimeout(initialTimeout); clearInterval(interval) }
 }
 
-module.exports = { getMetaConnection, processDueMetaDeliveries, receiveMetaWebhook, removeMetaConnection, saveMetaConnection, startMetaRetryWorker, testMetaConnection, verifyMetaWebhook }
+module.exports = { getMetaConnection, processDueMetaDeliveries, receiveMetaWebhook, removeMetaConnection, saveMetaConnection, serializeConnection, startMetaRetryWorker, testMetaConnection, verifyMetaWebhook }
