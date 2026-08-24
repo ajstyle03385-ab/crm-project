@@ -2,6 +2,7 @@ const { graphRequest } = require('./meta.graph')
 
 const REQUIRED_PAGE_PERMISSIONS = [
   'leads_retrieval',
+  'pages_manage_ads',
   'pages_manage_metadata',
   'pages_show_list',
   'pages_read_engagement',
