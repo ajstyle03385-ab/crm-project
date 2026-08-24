@@ -137,9 +137,21 @@ async function receiveMetaWebhook(request, response, next) {
       )
       deliveries.push(delivery)
     }
-    const results = await Promise.allSettled(deliveries.map((delivery) => processMetaDelivery(delivery.id)))
-    return response.status(200).json({ success: true, received: deliveries.length, processed: results.filter((result) => result.status === 'fulfilled' && result.value?.status === 'completed').length, queuedForRetry: results.filter((result) => result.status === 'rejected').length })
+    const deliveryIds = deliveries.map((delivery) => delivery.id)
+    response.status(200).json({ success: true, received: deliveryIds.length, queued: deliveryIds.length })
+    scheduleMetaDeliveryProcessing(deliveryIds)
+    return response
   } catch (error) { return next(error) }
+}
+
+function scheduleMetaDeliveryProcessing(deliveryIds) {
+  if (!deliveryIds.length) return
+  const immediate = setImmediate(async () => {
+    const results = await Promise.allSettled(deliveryIds.map((deliveryId) => processMetaDelivery(deliveryId)))
+    const failed = results.filter((result) => result.status === 'rejected')
+    if (failed.length) console.error(`Meta webhook worker: ${failed.length} delivery attempt(s) failed and remain queued`)
+  })
+  immediate.unref?.()
 }
 
 function createMetaLead(payload, project) {
