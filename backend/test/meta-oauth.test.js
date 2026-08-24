@@ -2,8 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const MetaOAuthFlow = require('../src/models/MetaOAuthFlow.model')
 const { decryptToken } = require('../src/modules/integrations/meta.crypto')
-const { REQUIRED_PAGE_PERMISSIONS } = require('../src/modules/integrations/meta.connection-validator')
-const { buildAuthorizationUrl, completeOAuthCallback, connectOAuthPage, hashOAuthState, oauthConfigured } = require('../src/modules/integrations/meta.oauth')
+const { buildAuthorizationUrl, completeOAuthCallback, connectOAuthPage, hashOAuthState, listOAuthPages, oauthConfigured, REQUIRED_OAUTH_USER_PERMISSIONS } = require('../src/modules/integrations/meta.oauth')
 const { popupHtml, popupSecurityHeaders } = require('../src/modules/integrations/meta.oauth.controller')
 
 const oauthEnvironment = {
@@ -60,7 +59,7 @@ test('exchanges a one-time callback and encrypts returned Page tokens', async ()
       graphCalls.push(path)
       if (graphCalls.length === 1) return { access_token: 'short-user-token' }
       if (graphCalls.length === 2) return { access_token: 'long-user-token' }
-      if (path.startsWith('debug_token?')) return { data: { is_valid: true, app_id: 'app-123', scopes: REQUIRED_PAGE_PERMISSIONS } }
+      if (path.startsWith('debug_token?')) return { data: { is_valid: true, app_id: 'app-123', scopes: REQUIRED_OAUTH_USER_PERMISSIONS } }
       if (path.startsWith('me/accounts?')) return { data: [{ id: '123456', name: 'AJ Style', access_token: 'raw-page-token', tasks: ['ADVERTISE'] }] }
       throw new Error(`Unexpected Graph path: ${path}`)
     }
@@ -77,6 +76,26 @@ test('exchanges a one-time callback and encrypts returned Page tokens', async ()
     } finally {
       MetaOAuthFlow.findOneAndUpdate = originalFindOneAndUpdate
     }
+  })
+})
+
+test('discovers Business Portfolio owned Pages when me/accounts is empty', async () => {
+  await withOAuthEnvironment(async () => {
+    const calls = []
+    const pages = await listOAuthPages('user-token', async (path) => {
+      calls.push(path)
+      if (path.startsWith('me/accounts?')) return { data: [] }
+      if (path.startsWith('me/businesses?')) return { data: [{ id: 'business-1', name: 'IndoorCricketArena' }] }
+      if (path.startsWith('business-1/owned_pages?')) return { data: [{ id: '1190908297449361', name: 'Life Of Aj' }] }
+      if (path === '1190908297449361?fields=id%2Cname%2Caccess_token') {
+        return { id: '1190908297449361', name: 'Life Of Aj', access_token: 'business-page-token' }
+      }
+      throw new Error(`Unexpected Graph path: ${path}`)
+    })
+    assert.equal(pages.length, 1)
+    assert.equal(pages[0].pageName, 'Life Of Aj')
+    assert.equal(decryptToken(pages[0].encryptedAccessToken), 'business-page-token')
+    assert.equal(calls.some((path) => path.startsWith('me/businesses?')), true)
   })
 })
 

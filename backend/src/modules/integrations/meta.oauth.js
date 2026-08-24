@@ -6,6 +6,8 @@ const { graphRequest, graphVersion } = require('./meta.graph')
 const { REQUIRED_PAGE_PERMISSIONS, validateMetaPageConnection } = require('./meta.connection-validator')
 const { saveValidatedMetaConnection } = require('./meta.connection-service')
 
+const REQUIRED_OAUTH_USER_PERMISSIONS = [...REQUIRED_PAGE_PERMISSIONS, 'business_management']
+
 class MetaOAuthError extends Error {
   constructor(message, code, status = 400) {
     super(message)
@@ -127,7 +129,7 @@ async function validateOAuthUserToken(userAccessToken, requestGraph = graphReque
   if (!token.is_valid) throw new MetaOAuthError('Meta returned an invalid login token. Start the connection again.', 'INVALID_OAUTH_USER_TOKEN')
   if (String(token.app_id || '') !== appId) throw new MetaOAuthError('The Facebook login token belongs to another Meta App.', 'WRONG_OAUTH_APP')
   const scopes = Array.isArray(token.scopes) ? token.scopes.map(String) : []
-  const missing = REQUIRED_PAGE_PERMISSIONS.filter((permission) => !scopes.includes(permission))
+  const missing = REQUIRED_OAUTH_USER_PERMISSIONS.filter((permission) => !scopes.includes(permission))
   if (missing.length) throw new MetaOAuthError(`Facebook permission ${missing[0]} was not granted. Start again and allow all requested permissions.`, 'OAUTH_PERMISSION_MISSING')
   const expiries = [token.expires_at, token.data_access_expires_at].map(Number).filter((value) => Number.isFinite(value) && value > 0)
   if (expiries.some((value) => value * 1000 <= Date.now())) throw new MetaOAuthError('The Facebook login token has expired. Start the connection again.', 'OAUTH_USER_TOKEN_EXPIRED')
@@ -136,25 +138,61 @@ async function validateOAuthUserToken(userAccessToken, requestGraph = graphReque
 
 async function listOAuthPages(userAccessToken, requestGraph = graphRequest) {
   const pages = []
+  const addPage = (page) => {
+    if (!page?.id || !page.access_token || pages.some((item) => item.pageId === String(page.id))) return
+    pages.push({
+      pageId: String(page.id),
+      pageName: String(page.name || ''),
+      encryptedAccessToken: encryptToken(page.access_token),
+      tasks: Array.isArray(page.tasks) ? page.tasks.map(String) : [],
+    })
+  }
+
   let after = ''
   for (let pageNumber = 0; pageNumber < 5; pageNumber += 1) {
     const query = new URLSearchParams({ fields: 'id,name,access_token,tasks', limit: '100' })
     if (after) query.set('after', after)
     const result = await requestGraph(`me/accounts?${query.toString()}`, userAccessToken)
-    for (const page of Array.isArray(result.data) ? result.data : []) {
-      if (!page.id || !page.access_token || pages.some((item) => item.pageId === String(page.id))) continue
-      pages.push({
-        pageId: String(page.id),
-        pageName: String(page.name || ''),
-        encryptedAccessToken: encryptToken(page.access_token),
-        tasks: Array.isArray(page.tasks) ? page.tasks.map(String) : [],
-      })
-    }
+    for (const page of Array.isArray(result.data) ? result.data : []) addPage(page)
     after = String(result.paging?.cursors?.after || '')
     if (!after || !result.paging?.next) break
   }
+
+  // Some New Pages Experience / Business Portfolio Pages are omitted from
+  // /me/accounts even when the same user has full control. Discover those
+  // business-owned Pages and obtain each Page token directly on the backend.
   if (!pages.length) {
-    throw new MetaOAuthError('No manageable Facebook Pages were returned. Confirm that your Facebook user has Page access and lead access.', 'NO_FACEBOOK_PAGES')
+    const businesses = []
+    after = ''
+    for (let pageNumber = 0; pageNumber < 5; pageNumber += 1) {
+      const query = new URLSearchParams({ fields: 'id,name', limit: '100' })
+      if (after) query.set('after', after)
+      const result = await requestGraph(`me/businesses?${query.toString()}`, userAccessToken)
+      for (const business of Array.isArray(result.data) ? result.data : []) {
+        if (business?.id && !businesses.includes(String(business.id))) businesses.push(String(business.id))
+      }
+      after = String(result.paging?.cursors?.after || '')
+      if (!after || !result.paging?.next) break
+    }
+
+    for (const businessId of businesses.slice(0, 25)) {
+      let ownedAfter = ''
+      for (let pageNumber = 0; pageNumber < 5; pageNumber += 1) {
+        const query = new URLSearchParams({ fields: 'id,name', limit: '100' })
+        if (ownedAfter) query.set('after', ownedAfter)
+        const result = await requestGraph(`${encodeURIComponent(businessId)}/owned_pages?${query.toString()}`, userAccessToken)
+        for (const ownedPage of Array.isArray(result.data) ? result.data : []) {
+          if (!ownedPage?.id || pages.some((item) => item.pageId === String(ownedPage.id))) continue
+          const page = await requestGraph(`${encodeURIComponent(String(ownedPage.id))}?fields=id%2Cname%2Caccess_token`, userAccessToken)
+          addPage({ ...page, name: page.name || ownedPage.name })
+        }
+        ownedAfter = String(result.paging?.cursors?.after || '')
+        if (!ownedAfter || !result.paging?.next) break
+      }
+    }
+  }
+  if (!pages.length) {
+    throw new MetaOAuthError('No manageable Facebook Pages were returned from your Facebook account or Business Portfolios. Confirm Page full control, Lead Access and business_management permission.', 'NO_FACEBOOK_PAGES')
   }
   return pages
 }
@@ -246,9 +284,11 @@ module.exports = {
   createOAuthFlow,
   getOAuthFlow,
   hashOAuthState,
+  listOAuthPages,
   oauthCallbackUrl,
   oauthConfigured,
   oauthEnabled,
   oauthFrontendOrigin,
   serializeOAuthFlow,
+  REQUIRED_OAUTH_USER_PERMISSIONS,
 }
