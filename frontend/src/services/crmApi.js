@@ -10,7 +10,12 @@ async function request(path, options = {}) {
     ...options,
   })
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.message || 'Request failed')
+  if (!response.ok) {
+    const error = new Error(data.message || 'Request failed')
+    error.code = data.code || ''
+    error.details = data.details || null
+    throw error
+  }
   return data
 }
 
@@ -20,6 +25,10 @@ export const getProjectIntegration = (projectId) => request(`/projects/${project
 export const getMetaConnection = (projectId) => request(`/integrations/meta/projects/${projectId}`)
 export const saveMetaConnection = (projectId, connection) => request(`/integrations/meta/projects/${projectId}`, { method: 'PUT', body: JSON.stringify(connection) })
 export const removeMetaConnection = (projectId, connectionId) => request(`/integrations/meta/projects/${projectId}/${connectionId}`, { method: 'DELETE' })
+export const testMetaConnection = (projectId, connectionId) => request(`/integrations/meta/projects/${projectId}/${connectionId}/test`, { method: 'POST' })
+export const startMetaOAuth = (projectId) => request(`/integrations/meta/projects/${projectId}/oauth/start`, { method: 'POST' })
+export const getMetaOAuthFlow = (flowId) => request(`/integrations/meta/oauth/flows/${flowId}`)
+export const connectMetaOAuthPage = (projectId, flowId, pageId) => request(`/integrations/meta/projects/${projectId}/oauth/connect`, { method: 'POST', body: JSON.stringify({ flowId, pageId }) })
 export const createProject = (project) => request('/projects', {
   method: 'POST',
   body: JSON.stringify(project),
