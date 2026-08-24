@@ -4,36 +4,43 @@ const MetaLeadDelivery = require('../../models/MetaLeadDelivery.model')
 const Project = require('../../models/Project.model')
 const { createLead } = require('../leads/lead.controller')
 const { decryptToken, encryptToken } = require('./meta.crypto')
+const { MetaConnectionValidationError, validateMetaPageConnection } = require('./meta.connection-validator')
+const { graphRequest } = require('./meta.graph')
 const { getMetaVerifyToken, matchesMetaVerifyToken } = require('./meta.verify-token')
-
-const graphVersion = () => process.env.META_GRAPH_API_VERSION || 'v23.0'
 
 function publicBaseUrl(request) {
   return String(process.env.PUBLIC_API_URL || `${request.protocol}://${request.get('host')}`).replace(/\/$/, '')
 }
 
-async function graphRequest(path, accessToken, options = {}) {
-  const separator = path.includes('?') ? '&' : '?'
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), Number(process.env.META_GRAPH_TIMEOUT_MS || 15000))
-  try {
-    const response = await fetch(`https://graph.facebook.com/${graphVersion()}/${path}${separator}access_token=${encodeURIComponent(accessToken)}`, { ...options, signal: controller.signal })
-    const data = await response.json().catch(() => ({}))
-    if (!response.ok) {
-      const error = new Error(data.error?.message || 'Meta Graph API request failed')
-      error.status = response.status >= 500 ? 502 : 400
-      throw error
-    }
-    return data
-  } catch (error) {
-    if (error.name === 'AbortError') {
-      const timeoutError = new Error('Meta did not respond in time. Check the Page Access Token and try again.')
-      timeoutError.status = 504
-      throw timeoutError
-    }
-    throw error
-  } finally {
-    clearTimeout(timeout)
+function connectionHealth(connection) {
+  if (connection.status === 'error') return 'reconnect_required'
+  if (connection.subscriptionStatus === 'error') return 'error'
+  const expiries = [connection.tokenExpiresAt, connection.dataAccessExpiresAt].filter(Boolean).map((value) => new Date(value).getTime())
+  const nearestExpiry = expiries.length ? Math.min(...expiries) : null
+  if (nearestExpiry && nearestExpiry <= Date.now()) return 'reconnect_required'
+  if (nearestExpiry && nearestExpiry <= Date.now() + 7 * 24 * 60 * 60 * 1000) return 'token_expiring'
+  if (!connection.lastCheckedAt || connection.subscriptionStatus === 'unknown') return 'needs_check'
+  return 'connected'
+}
+
+function serializeConnection(connection) {
+  return {
+    id: connection.id,
+    pageId: connection.pageId,
+    pageName: connection.pageName,
+    formId: connection.formId,
+    formName: connection.formName,
+    connectionMethod: connection.connectionMethod || 'manual',
+    status: connection.status,
+    health: connectionHealth(connection),
+    permissions: connection.permissions || [],
+    subscriptionStatus: connection.subscriptionStatus || 'unknown',
+    tokenExpiresAt: connection.tokenExpiresAt,
+    dataAccessExpiresAt: connection.dataAccessExpiresAt,
+    lastCheckedAt: connection.lastCheckedAt,
+    lastWebhookAt: connection.lastWebhookAt,
+    lastLeadAt: connection.lastLeadAt,
+    lastError: connection.lastError,
   }
 }
 
@@ -57,11 +64,7 @@ function fieldDataToPayload(fieldData) {
 async function getMetaConnection(request, response, next) {
   try {
     const records = await MetaConnection.find({ projectId: request.params.projectId }).sort({ createdAt: 1 })
-    const connections = records.map((connection) => ({
-      id: connection.id, pageId: connection.pageId, pageName: connection.pageName,
-      formId: connection.formId, formName: connection.formName, status: connection.status,
-      lastLeadAt: connection.lastLeadAt, lastError: connection.lastError,
-    }))
+    const connections = records.map(serializeConnection)
     const verifyToken = getMetaVerifyToken()
     return response.json({
       success: true,
@@ -76,25 +79,80 @@ async function getMetaConnection(request, response, next) {
 
 async function saveMetaConnection(request, response, next) {
   try {
-    const { pageId, pageName = '', formId = '', formName = '', pageAccessToken } = request.body || {}
+    const { pageId, formId = '', formName = '', pageAccessToken } = request.body || {}
     if (!pageId || !pageAccessToken) return response.status(400).json({ success: false, message: 'Facebook Page ID and Page Access Token are required' })
     const project = await Project.findOne({ _id: request.params.projectId, status: 'active' })
     if (!project) return response.status(404).json({ success: false, message: 'Project not found' })
-    const page = await graphRequest(`${encodeURIComponent(pageId)}?fields=id,name`, pageAccessToken)
-    const existing = await MetaConnection.findOne({ pageId: String(page.id), formId: String(formId || '') })
+    const validation = await validateMetaPageConnection({ pageId, pageAccessToken, formId })
+    const existing = await MetaConnection.findOne({ pageId: validation.pageId, formId: validation.formId })
     if (existing && existing.projectId.toString() !== project.id) {
       return response.status(409).json({ success: false, message: 'This Facebook Page/Form is already connected to another CRM project' })
     }
-    await graphRequest(`${encodeURIComponent(page.id)}/subscribed_apps?subscribed_fields=leadgen`, pageAccessToken, { method: 'POST' })
     const encryptedAccessToken = encryptToken(pageAccessToken)
     const connection = await MetaConnection.findOneAndUpdate(
-      { pageId: String(page.id), formId: String(formId || '') },
-      { projectId: project._id, pageId: String(page.id), pageName: pageName || page.name || '', formId: String(formId || ''), formName, encryptedAccessToken, status: 'active', lastError: '' },
+      { pageId: validation.pageId, formId: validation.formId },
+      {
+        projectId: project._id,
+        pageId: validation.pageId,
+        pageName: validation.pageName,
+        formId: validation.formId,
+        formName: validation.formName || formName,
+        encryptedAccessToken,
+        connectionMethod: 'manual',
+        metaAppId: validation.metaAppId,
+        tokenType: validation.tokenType,
+        permissions: validation.permissions,
+        tokenExpiresAt: validation.tokenExpiresAt,
+        dataAccessExpiresAt: validation.dataAccessExpiresAt,
+        subscriptionStatus: validation.subscriptionStatus,
+        status: 'active',
+        lastCheckedAt: validation.checkedAt,
+        lastError: '',
+      },
       { upsert: true, new: true, runValidators: true },
     )
-    return response.json({ success: true, message: 'Facebook Page connected and subscribed to lead ads', connection: { id: connection.id, pageId: connection.pageId, pageName: connection.pageName, formId: connection.formId, formName: connection.formName, status: connection.status } })
+    return response.json({ success: true, message: 'Facebook Page validated, connected and subscribed to lead ads', connection: serializeConnection(connection) })
   } catch (error) {
     if (error.code === 11000) return response.status(409).json({ success: false, message: 'This Facebook Page/Form is already connected' })
+    if (error instanceof MetaConnectionValidationError) {
+      return response.status(error.status).json({ success: false, message: error.message, code: error.code, details: error.details })
+    }
+    return next(error)
+  }
+}
+
+async function testMetaConnection(request, response, next) {
+  let connection
+  try {
+    connection = await MetaConnection.findOne({ _id: request.params.connectionId, projectId: request.params.projectId }).select('+encryptedAccessToken')
+    if (!connection) return response.status(404).json({ success: false, message: 'Meta connection not found' })
+    const validation = await validateMetaPageConnection({ pageId: connection.pageId, pageAccessToken: decryptToken(connection.encryptedAccessToken), formId: connection.formId })
+    Object.assign(connection, {
+      pageName: validation.pageName,
+      formName: validation.formName || connection.formName,
+      metaAppId: validation.metaAppId,
+      tokenType: validation.tokenType,
+      permissions: validation.permissions,
+      tokenExpiresAt: validation.tokenExpiresAt,
+      dataAccessExpiresAt: validation.dataAccessExpiresAt,
+      subscriptionStatus: validation.subscriptionStatus,
+      status: 'active',
+      lastCheckedAt: validation.checkedAt,
+      lastError: '',
+    })
+    await connection.save()
+    return response.json({ success: true, message: 'Facebook connection, permissions and leadgen subscription are healthy', connection: serializeConnection(connection) })
+  } catch (error) {
+    if (connection) {
+      connection.status = 'error'
+      connection.subscriptionStatus = error.code?.startsWith('META_SUBSCRIPTION') ? 'error' : connection.subscriptionStatus
+      connection.lastCheckedAt = new Date()
+      connection.lastError = String(error.message || 'Meta connection validation failed').slice(0, 1000)
+      await connection.save().catch(() => {})
+    }
+    if (error instanceof MetaConnectionValidationError) {
+      return response.status(error.status).json({ success: false, message: error.message, code: error.code, details: error.details })
+    }
     return next(error)
   }
 }
@@ -234,4 +292,4 @@ function startMetaRetryWorker() {
   return () => { clearTimeout(initialTimeout); clearInterval(interval) }
 }
 
-module.exports = { getMetaConnection, processDueMetaDeliveries, receiveMetaWebhook, removeMetaConnection, saveMetaConnection, startMetaRetryWorker, verifyMetaWebhook }
+module.exports = { getMetaConnection, processDueMetaDeliveries, receiveMetaWebhook, removeMetaConnection, saveMetaConnection, startMetaRetryWorker, testMetaConnection, verifyMetaWebhook }
