@@ -42,8 +42,8 @@ async function createLead(request, response, next) {
     const body = request.body || {}
     const explicitName = String(readIncomingField(body, ['name', 'fullName', 'yourName'])).trim()
     const name = explicitName || [readIncomingField(body, ['firstName']), readIncomingField(body, ['lastName'])].map((value) => String(value || '').trim()).filter(Boolean).join(' ')
-    const phone = String(readIncomingField(body, ['phone', 'phoneNumber', 'contact', 'contactNumber', 'mobile', 'mobileNumber', 'whatsapp'])).trim()
-    const email = String(readIncomingField(body, ['email', 'emailAddress'])).trim().toLowerCase()
+    let phone = String(readIncomingField(body, ['phone', 'phoneNumber', 'contact', 'contactNumber', 'mobile', 'mobileNumber', 'whatsapp'])).trim()
+    let email = String(readIncomingField(body, ['email', 'emailAddress'])).trim().toLowerCase()
     const projectSlug = String(request.publicFormProjectSlug || readProjectReference(body, 'slug')).trim()
     const projectId = String(readProjectReference(body, 'id')).trim()
     const budget = String(readIncomingField(body, ['budget', 'estimatedBudget'])).trim()
@@ -57,6 +57,16 @@ async function createLead(request, response, next) {
     const metaCreatedAt = isMetaLead ? parseMetaCreatedAt(readIncomingField(body, ['metaCreatedAt', 'created_time'])) : null
     const requestedRecoverySource = String(readIncomingField(body, ['metaRecoverySource'])).trim().toLowerCase()
     const metaRecoverySource = isMetaLead && ['webhook', 'reconciliation'].includes(requestedRecoverySource) ? requestedRecoverySource : isMetaLead ? 'webhook' : ''
+    let unverifiedMetaPhone = ''
+    let unverifiedMetaEmail = ''
+    if (isMetaLead && phone && !/^[+0-9()\-\s]{7,20}$/.test(phone)) {
+      unverifiedMetaPhone = phone
+      phone = ''
+    }
+    if (isMetaLead && email && !/^\S+@\S+\.\S+$/.test(email)) {
+      unverifiedMetaEmail = email
+      email = ''
+    }
 
     const integrationToken = String(request.params.integrationToken || '').trim()
     const contactMissing = isMetaLead ? (!email && !phone) : (!email || !phone)
@@ -125,6 +135,8 @@ async function createLead(request, response, next) {
       'turnstiletoken', 'cfturnstileresponse',
     ])
     const customFields = {}
+    if (unverifiedMetaPhone) customFields['Unverified phone'] = unverifiedMetaPhone
+    if (unverifiedMetaEmail) customFields['Unverified email'] = unverifiedMetaEmail
     for (const [key, value] of Object.entries(body)) {
       const normalizedKey = normalizeFieldName(key)
       if (knownBodyFields.has(normalizedKey) || normalizedKey.includes('projectslug') || normalizedKey.includes('projectid')) continue

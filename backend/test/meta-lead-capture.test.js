@@ -78,6 +78,36 @@ test('keeps distinct Meta Lead IDs even when contact details are identical', asy
   }
 })
 
+test('does not lose an email-contactable Meta lead because its test phone is invalid', async () => {
+  const originals = { leadFindOne: Lead.findOne, leadCreate: Lead.create, settingFindOne: Setting.findOne, userFind: User.find }
+  let createdLead
+  Lead.findOne = async () => null
+  Lead.create = async (lead) => { createdLead = lead; return { id: 'crm-test-lead' } }
+  Setting.findOne = async () => null
+  User.find = () => ({ select() { return this }, async sort() { return [] } })
+  const request = {
+    body: { full_name: 'Meta Test Lead', email: 'test@example.com', phone_number: '<test lead phone>', metaLeadId: 'meta-test-invalid-phone' },
+    params: {},
+    integrationProject: { id: 'project-1', _id: 'project-1', name: 'AJ Style', slug: 'aj-style' },
+    externalIntegration: true,
+    leadSource: 'Meta Lead Ads',
+    is: () => false,
+  }
+  try {
+    const response = responseRecorder()
+    await createLead(request, response, (error) => { throw error })
+    assert.equal(response.statusCode, 200)
+    assert.equal(createdLead.phone, '')
+    assert.equal(createdLead.email, 'test@example.com')
+    assert.equal(createdLead.customFields['Unverified phone'], '<test lead phone>')
+  } finally {
+    Lead.findOne = originals.leadFindOne
+    Lead.create = originals.leadCreate
+    Setting.findOne = originals.settingFindOne
+    User.find = originals.userFind
+  }
+})
+
 test('keeps non-Meta form submissions strict about email and phone', async () => {
   const response = responseRecorder()
   await createLead({ body: { name: 'Test Person', phone: '+923001234567' }, params: {}, is: () => false }, response, (error) => { throw error })
