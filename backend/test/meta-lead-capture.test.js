@@ -1,0 +1,86 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const Lead = require('../src/models/Lead.model')
+const Setting = require('../src/models/Setting.model')
+const User = require('../src/models/User.model')
+const { createLead } = require('../src/modules/leads/lead.controller')
+
+function responseRecorder() {
+  return {
+    statusCode: 200,
+    payload: null,
+    status(code) { this.statusCode = code; return this },
+    json(payload) { this.payload = payload; return this },
+  }
+}
+
+test('captures a Meta lead with one contact method and preserves Page/Form/Ad IDs', async () => {
+  const originals = { leadFindOne: Lead.findOne, leadCreate: Lead.create, settingFindOne: Setting.findOne, userFind: User.find }
+  let createdLead
+  Lead.findOne = async () => null
+  Lead.create = async (lead) => { createdLead = lead; return { id: 'crm-lead-1' } }
+  Setting.findOne = async () => null
+  User.find = () => ({ select() { return this }, async sort() { return [] } })
+  const request = {
+    body: { full_name: 'Test Person', phone_number: '+923001234567', metaLeadId: 'meta-1', metaPageId: 'page-1', metaFormId: 'form-1', metaAdId: 'ad-1', metaCreatedAt: '2026-08-24T10:00:00+0000', metaRecoverySource: 'reconciliation' },
+    params: {},
+    integrationProject: { id: 'project-1', _id: 'project-1', name: 'AJ Style', slug: 'aj-style' },
+    externalIntegration: true,
+    leadSource: 'Meta Lead Ads',
+    is: () => false,
+  }
+  const response = responseRecorder()
+  try {
+    await createLead(request, response, (error) => { throw error })
+    assert.equal(response.statusCode, 200)
+    assert.equal(createdLead.name, 'Test Person')
+    assert.equal(createdLead.email, '')
+    assert.equal(createdLead.metaPageId, 'page-1')
+    assert.equal(createdLead.metaFormId, 'form-1')
+    assert.equal(createdLead.metaAdId, 'ad-1')
+    assert.equal(createdLead.metaCreatedAt.toISOString(), '2026-08-24T10:00:00.000Z')
+    assert.equal(createdLead.metaRecoverySource, 'reconciliation')
+  } finally {
+    Lead.findOne = originals.leadFindOne
+    Lead.create = originals.leadCreate
+    Setting.findOne = originals.settingFindOne
+    User.find = originals.userFind
+  }
+})
+
+test('keeps distinct Meta Lead IDs even when contact details are identical', async () => {
+  const originals = { leadFindOne: Lead.findOne, leadCreate: Lead.create, settingFindOne: Setting.findOne, userFind: User.find }
+  const createdLeads = []
+  const duplicateChecks = []
+  Lead.findOne = async (filter) => { duplicateChecks.push(filter); return null }
+  Lead.create = async (lead) => { createdLeads.push(lead); return { id: `crm-lead-${createdLeads.length}` } }
+  Setting.findOne = async () => null
+  User.find = () => ({ select() { return this }, async sort() { return [] } })
+  const requestFor = (metaLeadId) => ({
+    body: { full_name: 'Same Person', email: 'same@example.com', phone_number: '+923001234567', metaLeadId },
+    params: {},
+    integrationProject: { id: 'project-1', _id: 'project-1', name: 'AJ Style', slug: 'aj-style' },
+    externalIntegration: true,
+    leadSource: 'Meta Lead Ads',
+    is: () => false,
+  })
+  try {
+    await createLead(requestFor('meta-distinct-1'), responseRecorder(), (error) => { throw error })
+    await createLead(requestFor('meta-distinct-2'), responseRecorder(), (error) => { throw error })
+    assert.equal(createdLeads.length, 2)
+    assert.deepEqual(createdLeads.map((lead) => lead.metaLeadId), ['meta-distinct-1', 'meta-distinct-2'])
+    assert.deepEqual(duplicateChecks, [{ metaLeadId: 'meta-distinct-1' }, { metaLeadId: 'meta-distinct-2' }])
+  } finally {
+    Lead.findOne = originals.leadFindOne
+    Lead.create = originals.leadCreate
+    Setting.findOne = originals.settingFindOne
+    User.find = originals.userFind
+  }
+})
+
+test('keeps non-Meta form submissions strict about email and phone', async () => {
+  const response = responseRecorder()
+  await createLead({ body: { name: 'Test Person', phone: '+923001234567' }, params: {}, is: () => false }, response, (error) => { throw error })
+  assert.equal(response.statusCode, 400)
+  assert.match(response.payload.message, /Name, email, phone/)
+})

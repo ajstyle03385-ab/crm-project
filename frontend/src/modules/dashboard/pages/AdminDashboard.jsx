@@ -565,7 +565,7 @@ function AdminDashboard({ onLogout }) {
                         <td className="px-4 py-4 font-medium text-stone-600">{lead.projectName}</td>
                         <td className="px-4 py-4 text-stone-600">{assistantNames[lead.assignedTo] || 'Unassigned'}</td>
                         <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' ? 'bg-rose-600 text-white' : 'bg-amber-100 text-amber-800'}`}>{lead.status}</span></td>
-                        <td className="px-4 py-4 text-stone-400">{new Date(lead.createdAt).toLocaleString()}</td>
+                        <td className="px-4 py-4 text-stone-400"><span className="block">{new Date(lead.createdAt).toLocaleString()}</span>{lead.metaCreatedAt && <span className="mt-1 block text-[10px] text-blue-500">Meta: {new Date(lead.metaCreatedAt).toLocaleString()}</span>}</td>
                       </tr>
                     ))}
                     {dashboardLeads.length === 0 && <tr><td colSpan="5" className="px-6 py-10 text-center text-sm text-stone-400">No CRM leads submitted yet.</td></tr>}

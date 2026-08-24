@@ -3,7 +3,8 @@ const assert = require('node:assert/strict')
 const MetaOAuthFlow = require('../src/models/MetaOAuthFlow.model')
 const { decryptToken } = require('../src/modules/integrations/meta.crypto')
 const { REQUIRED_PAGE_PERMISSIONS } = require('../src/modules/integrations/meta.connection-validator')
-const { buildAuthorizationUrl, completeOAuthCallback, hashOAuthState, oauthConfigured } = require('../src/modules/integrations/meta.oauth')
+const { buildAuthorizationUrl, completeOAuthCallback, connectOAuthPage, hashOAuthState, oauthConfigured } = require('../src/modules/integrations/meta.oauth')
+const { popupHtml, popupSecurityHeaders } = require('../src/modules/integrations/meta.oauth.controller')
 
 const oauthEnvironment = {
   META_APP_ID: 'app-123',
@@ -94,4 +95,48 @@ test('rejects an expired or replayed OAuth state before token exchange', async (
       MetaOAuthFlow.findOneAndUpdate = originalFindOneAndUpdate
     }
   })
+})
+
+test('atomically claims one selected Page before connection validation starts', async () => {
+  const originalFindOneAndUpdate = MetaOAuthFlow.findOneAndUpdate
+  let claim
+  MetaOAuthFlow.findOneAndUpdate = (filter, update, options) => {
+    claim = { filter, update, options }
+    return { select: async () => null }
+  }
+  try {
+    await assert.rejects(
+      connectOAuthPage({
+        flowId: '64b000000000000000000001',
+        project: { _id: '64b000000000000000000002' },
+        adminId: '64b000000000000000000003',
+        pageId: '123456',
+      }),
+      (error) => error.code === 'OAUTH_FLOW_NOT_READY',
+    )
+    assert.equal(claim.filter.status, 'ready')
+    assert.equal(claim.filter['pages.pageId'], '123456')
+    assert.equal(claim.update.$set.status, 'connecting')
+    assert.equal(claim.options.returnDocument, 'after')
+    assert.equal(MetaOAuthFlow.schema.path('status').enumValues.includes('connecting'), true)
+  } finally {
+    MetaOAuthFlow.findOneAndUpdate = originalFindOneAndUpdate
+  }
+})
+
+test('OAuth popup script and CSP share a one-time nonce and suppress referrers', () => {
+  const originalFrontend = process.env.FRONTEND_URL
+  process.env.FRONTEND_URL = 'https://crm.example.com'
+  try {
+    const nonce = 'test-nonce-value'
+    const headers = popupSecurityHeaders(nonce)
+    const html = popupHtml({ status: 'ready', flowId: 'flow-1' }, nonce)
+    assert.match(headers['Content-Security-Policy'], /script-src 'nonce-test-nonce-value'/)
+    assert.equal(headers['Referrer-Policy'], 'no-referrer')
+    assert.match(html, /<script nonce="test-nonce-value">/)
+    assert.match(html, /postMessage\(result,targetOrigin\)/)
+  } finally {
+    if (originalFrontend === undefined) delete process.env.FRONTEND_URL
+    else process.env.FRONTEND_URL = originalFrontend
+  }
 })

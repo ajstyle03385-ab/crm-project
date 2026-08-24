@@ -1,4 +1,5 @@
 const Lead = require('../../models/Lead.model')
+const MetaLeadDelivery = require('../../models/MetaLeadDelivery.model')
 const Project = require('../../models/Project.model')
 const User = require('../../models/User.model')
 const Setting = require('../../models/Setting.model')
@@ -26,10 +27,21 @@ function readProjectReference(body, type) {
   return matchingEntry?.[1] || ''
 }
 
+function parseMetaCreatedAt(value) {
+  if (value === undefined || value === null || value === '') return null
+  const normalized = String(value).trim()
+  const numeric = /^\d+$/.test(normalized) ? Number(normalized) : NaN
+  const date = Number.isFinite(numeric)
+    ? new Date(numeric < 1_000_000_000_000 ? numeric * 1000 : numeric)
+    : new Date(normalized)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
 async function createLead(request, response, next) {
   try {
     const body = request.body || {}
-    const name = String(readIncomingField(body, ['name', 'fullName', 'yourName'])).trim()
+    const explicitName = String(readIncomingField(body, ['name', 'fullName', 'yourName'])).trim()
+    const name = explicitName || [readIncomingField(body, ['firstName']), readIncomingField(body, ['lastName'])].map((value) => String(value || '').trim()).filter(Boolean).join(' ')
     const phone = String(readIncomingField(body, ['phone', 'phoneNumber', 'contact', 'contactNumber', 'mobile', 'mobileNumber', 'whatsapp'])).trim()
     const email = String(readIncomingField(body, ['email', 'emailAddress'])).trim().toLowerCase()
     const projectSlug = String(request.publicFormProjectSlug || readProjectReference(body, 'slug')).trim()
@@ -38,18 +50,26 @@ async function createLead(request, response, next) {
     const propertyType = String(readIncomingField(body, ['propertyType', 'property_type', 'property', 'ourVillas', 'villaType', 'villaDetails', 'villaSelection', 'selectVilla', 'villa'])).trim()
     const message = String(readIncomingField(body, ['message', 'comments', 'requirements', 'description'])).trim()
     const metaLeadId = String(readIncomingField(body, ['metaLeadId', 'leadgenId', 'leadgen_id'])).trim()
+    const metaPageId = String(readIncomingField(body, ['metaPageId', 'page_id'])).trim()
+    const metaFormId = String(readIncomingField(body, ['metaFormId', 'form_id'])).trim()
+    const metaAdId = String(readIncomingField(body, ['metaAdId', 'ad_id'])).trim()
+    const isMetaLead = request.leadSource === 'Meta Lead Ads'
+    const metaCreatedAt = isMetaLead ? parseMetaCreatedAt(readIncomingField(body, ['metaCreatedAt', 'created_time'])) : null
+    const requestedRecoverySource = String(readIncomingField(body, ['metaRecoverySource'])).trim().toLowerCase()
+    const metaRecoverySource = isMetaLead && ['webhook', 'reconciliation'].includes(requestedRecoverySource) ? requestedRecoverySource : isMetaLead ? 'webhook' : ''
 
     const integrationToken = String(request.params.integrationToken || '').trim()
-    if (!name || !email || !phone || (!request.integrationProject && !integrationToken && !projectSlug && !projectId)) {
+    const contactMissing = isMetaLead ? (!email && !phone) : (!email || !phone)
+    if (!name || contactMissing || (!request.integrationProject && !integrationToken && !projectSlug && !projectId)) {
       return response.status(400).json({
         success: false,
-        message: 'Name, email, phone and project are required',
+        message: isMetaLead ? 'Meta lead must contain a name and at least one contact method (email or phone)' : 'Name, email, phone and project are required',
       })
     }
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
+    if (email && !/^\S+@\S+\.\S+$/.test(email)) {
       return response.status(400).json({ success: false, message: 'Please enter a valid email address' })
     }
-    if (!/^[+0-9()\-\s]{7,20}$/.test(phone)) {
+    if (phone && !/^[+0-9()\-\s]{7,20}$/.test(phone)) {
       return response.status(400).json({
         success: false,
         message: 'Please enter a valid phone number',
@@ -69,10 +89,13 @@ async function createLead(request, response, next) {
       const exactMetaDuplicate = await Lead.findOne({ metaLeadId })
       if (exactMetaDuplicate) return response.status(200).json({ success: true, duplicate: true, message: 'This Meta lead was already received', leadId: exactMetaDuplicate.id, assigned: Boolean(exactMetaDuplicate.assignedTo) })
     }
-    if (integrationToken || request.externalIntegration || request.publicFormProjectSlug) {
+    if ((integrationToken || request.externalIntegration || request.publicFormProjectSlug) && !isMetaLead) {
       const duplicateSince = new Date(Date.now() - 2 * 60 * 1000)
-      const duplicate = await Lead.findOne({ projectId: project._id, createdAt: { $gte: duplicateSince }, $or: [{ email }, { phone }] })
-      if (duplicate) return response.status(200).json({ success: true, duplicate: true, message: 'This lead was already received', leadId: duplicate.id, assigned: Boolean(duplicate.assignedTo) })
+      const contactMatches = [...(email ? [{ email }] : []), ...(phone ? [{ phone }] : [])]
+      if (contactMatches.length) {
+        const duplicate = await Lead.findOne({ projectId: project._id, createdAt: { $gte: duplicateSince }, $or: contactMatches })
+        if (duplicate) return response.status(200).json({ success: true, duplicate: true, message: 'This lead was already received', leadId: duplicate.id, assigned: Boolean(duplicate.assignedTo) })
+      }
     }
 
     const settings = await Setting.findOne({ key: 'crm' })
@@ -98,7 +121,7 @@ async function createLead(request, response, next) {
       'name', 'fullname', 'yourname', 'phone', 'phonenumber', 'contact', 'contactnumber', 'mobile', 'mobilenumber', 'whatsapp',
       'email', 'emailaddress', 'projectslug', 'projectid', 'budget', 'estimatedbudget', 'propertytype', 'property', 'ourvillas', 'villatype', 'villadetails', 'villaselection', 'selectvilla', 'villa',
       'message', 'comments', 'requirements', 'description', 'source', 'task', 'status', 'followupat', 'followupnote', 'assignedto',
-      'date', 'time', 'pageurl', 'useragent', 'remoteip', 'poweredby', 'formid', 'formname', 'metaleadid', 'leadgenid', 'metaformid', 'metaadid',
+      'date', 'time', 'pageurl', 'useragent', 'remoteip', 'poweredby', 'formid', 'formname', 'metaleadid', 'leadgenid', 'metapageid', 'metaformid', 'metaadid', 'metacreatedat', 'metarecoverysource', 'pageid', 'adid', 'createdtime',
       'turnstiletoken', 'cfturnstileresponse',
     ])
     const customFields = {}
@@ -121,6 +144,11 @@ async function createLead(request, response, next) {
       message,
       customFields,
       metaLeadId: metaLeadId || undefined,
+      metaPageId,
+      metaFormId,
+      metaAdId,
+      metaCreatedAt,
+      metaRecoverySource,
       source: request.leadSource || (integrationToken ? 'Connected Website' : request.publicFormProjectSlug ? 'Public CRM Form' : request.is('application/x-www-form-urlencoded') ? 'Website - Elementor' : 'Manual CRM'),
       status: 'New',
       task: settings?.defaultTask || 'Contact Lead',
@@ -411,8 +439,61 @@ async function restoreLead(request, response, next) {
 
 async function permanentlyDeleteLead(request, response, next) {
   try {
-    const lead = await Lead.findOneAndDelete({ _id: request.params.id, archivedAt: { $ne: null } })
+    const lead = await Lead.findOne({ _id: request.params.id, archivedAt: { $ne: null } })
     if (!lead) return response.status(404).json({ success: false, message: 'Archived lead not found' })
+    if (lead.metaLeadId) {
+      const discardedDelivery = await MetaLeadDelivery.findOneAndUpdate(
+        { metaLeadId: lead.metaLeadId, status: { $ne: 'processing' } },
+        {
+          $set: {
+            status: 'discarded',
+            leadId: null,
+            nextRetryAt: null,
+            lastErrorCode: 'CRM_LEAD_PERMANENTLY_DELETED',
+            lastError: 'The archived CRM lead was permanently deleted by an administrator.',
+          },
+          $unset: { encryptedLeadSnapshot: 1 },
+        },
+        { returnDocument: 'after' },
+      )
+      if (!discardedDelivery) {
+        const deliveryExists = await MetaLeadDelivery.exists({ metaLeadId: lead.metaLeadId })
+        if (deliveryExists) {
+          return response.status(409).json({
+            success: false,
+            message: 'This Meta lead is currently processing. Wait for it to finish, then try permanent deletion again.',
+          })
+        }
+        try {
+          await MetaLeadDelivery.create({
+            metaLeadId: lead.metaLeadId,
+            projectId: lead.projectId || null,
+            pageId: lead.metaPageId || 'legacy-deleted-lead',
+            formId: lead.metaFormId || '',
+            adId: lead.metaAdId || '',
+            webhookValue: { permanentlyDeleted: true },
+            source: ['webhook', 'reconciliation'].includes(lead.metaRecoverySource) ? lead.metaRecoverySource : 'webhook',
+            signatureVerified: false,
+            routingStatus: lead.projectId ? 'bound' : 'unassigned',
+            routeBoundAt: lead.projectId ? new Date() : null,
+            status: 'discarded',
+            nextRetryAt: null,
+            lastErrorCode: 'CRM_LEAD_PERMANENTLY_DELETED',
+            lastError: 'The archived CRM lead was permanently deleted by an administrator.',
+          })
+        } catch (error) {
+          if (error?.code === 11000) {
+            return response.status(409).json({
+              success: false,
+              message: 'This Meta lead started processing while it was being deleted. Wait for it to finish, then try again.',
+            })
+          }
+          throw error
+        }
+      }
+    }
+    const deletion = await Lead.deleteOne({ _id: lead._id, archivedAt: { $ne: null } })
+    if (!deletion.deletedCount) return response.status(409).json({ success: false, message: 'Lead changed while it was being deleted. Refresh and try again.' })
     return response.json({ success: true, message: 'Lead permanently deleted' })
   } catch (error) {
     return next(error)

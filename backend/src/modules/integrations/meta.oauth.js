@@ -210,19 +210,32 @@ async function getOAuthFlow({ flowId, adminId }) {
 
 async function connectOAuthPage({ flowId, project, adminId, pageId }) {
   if (!mongoose.isValidObjectId(flowId)) throw new MetaOAuthError('This Facebook Page selection is invalid or has expired. Start again.', 'OAUTH_FLOW_NOT_READY')
-  const flow = await MetaOAuthFlow.findOne({ _id: flowId, projectId: project._id, adminId, status: 'ready', expiresAt: { $gt: new Date() } }).select('+pages')
+  const normalizedPageId = String(pageId)
+  const flow = await MetaOAuthFlow.findOneAndUpdate(
+    { _id: flowId, projectId: project._id, adminId, status: 'ready', expiresAt: { $gt: new Date() }, 'pages.pageId': normalizedPageId },
+    { $set: { status: 'connecting' } },
+    { returnDocument: 'after' },
+  ).select('+pages')
   if (!flow) throw new MetaOAuthError('This Facebook Page selection is invalid or has expired. Start again.', 'OAUTH_FLOW_NOT_READY')
-  const page = (flow.pages || []).find((item) => item.pageId === String(pageId))
-  if (!page) throw new MetaOAuthError('Select a Facebook Page returned by this login attempt.', 'INVALID_OAUTH_PAGE')
-  const pageAccessToken = decryptToken(page.encryptedAccessToken)
-  const validation = await validateMetaPageConnection({ pageId: page.pageId, pageAccessToken })
-  const connection = await saveValidatedMetaConnection({ project, pageAccessToken, validation, connectionMethod: 'oauth' })
-  flow.status = 'completed'
-  flow.pages = []
-  flow.completedAt = new Date()
-  flow.expiresAt = new Date(Date.now() + 5 * 60 * 1000)
-  await flow.save()
-  return connection
+  try {
+    const page = (flow.pages || []).find((item) => item.pageId === normalizedPageId)
+    if (!page) throw new MetaOAuthError('Select a Facebook Page returned by this login attempt.', 'INVALID_OAUTH_PAGE')
+    const pageAccessToken = decryptToken(page.encryptedAccessToken)
+    const validation = await validateMetaPageConnection({ pageId: page.pageId, pageAccessToken })
+    const connection = await saveValidatedMetaConnection({ project, pageAccessToken, validation, connectionMethod: 'oauth' })
+    flow.status = 'completed'
+    flow.pages = []
+    flow.completedAt = new Date()
+    flow.expiresAt = new Date(Date.now() + 5 * 60 * 1000)
+    await flow.save()
+    return connection
+  } catch (error) {
+    await MetaOAuthFlow.updateOne(
+      { _id: flow._id, status: 'connecting', expiresAt: { $gt: new Date() } },
+      { $set: { status: 'ready' } },
+    ).catch(() => {})
+    throw error
+  }
 }
 
 module.exports = {

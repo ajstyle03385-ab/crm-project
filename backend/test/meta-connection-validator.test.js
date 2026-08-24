@@ -22,6 +22,7 @@ test('validates app, Page, permissions, form, expiry and leadgen subscription', 
   assert.equal(result.pageName, 'AJ Style')
   assert.equal(result.formName, 'Summer Form')
   assert.equal(result.subscriptionStatus, 'active')
+  assert.equal(result.leadAccessStatus, 'verified')
   assert.deepEqual(result.permissions, [...REQUIRED_PAGE_PERMISSIONS].sort())
   assert.deepEqual(graph.calls.map((call) => call.method), ['GET', 'GET', 'GET', 'POST', 'GET'])
 })
@@ -67,8 +68,41 @@ test('rejects an expired Page token before making Page calls', async () => {
   assert.equal(graph.calls.length, 1)
 })
 
-test('does not require form-list access when all current and future Page forms are selected', async () => {
+test('probes Lead Ads form access even when all current and future Page forms are selected', async () => {
   const graph = validGraph()
   await validateMetaPageConnection({ pageId: '123456', pageAccessToken: 'page-token', appId: 'app-1', appSecret: 'app-secret', requestGraph: graph.requestGraph })
-  assert.equal(graph.calls.some((call) => call.path.includes('/leadgen_forms?')), false)
+  assert.equal(graph.calls.some((call) => call.path.includes('/leadgen_forms?')), true)
+})
+
+test('reports missing Lead Access Manager access instead of claiming the Page is connected', async () => {
+  const graph = validGraph()
+  const requestGraph = async (path, token, options) => {
+    if (path.includes('/leadgen_forms?')) {
+      const error = new Error('Permissions error')
+      error.code = '200'
+      throw error
+    }
+    return graph.requestGraph(path, token, options)
+  }
+  await assert.rejects(
+    validateMetaPageConnection({ pageId: '123456', pageAccessToken: 'page-token', appId: 'app-1', appSecret: 'app-secret', requestGraph }),
+    (error) => error.code === 'META_LEAD_ACCESS_NOT_GRANTED' && /Lead Access Manager/.test(error.message),
+  )
+})
+
+test('finds a selected Instant Form beyond the first Graph page', async () => {
+  const graph = validGraph()
+  let formCalls = 0
+  const requestGraph = async (path, token, options) => {
+    if (path.includes('/leadgen_forms?')) {
+      formCalls += 1
+      if (formCalls === 1) return { data: [{ id: '111111', name: 'First Form' }], paging: { next: 'next', cursors: { after: 'form-cursor' } } }
+      assert.match(path, /after=form-cursor/)
+      return { data: [{ id: '999999', name: 'Later Form', status: 'ACTIVE' }] }
+    }
+    return graph.requestGraph(path, token, options)
+  }
+  const result = await validateMetaPageConnection({ pageId: '123456', formId: '999999', pageAccessToken: 'page-token', appId: 'app-1', appSecret: 'app-secret', requestGraph })
+  assert.equal(result.formName, 'Later Form')
+  assert.equal(formCalls, 2)
 })

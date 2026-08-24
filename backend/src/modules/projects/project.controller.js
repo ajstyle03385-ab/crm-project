@@ -1,4 +1,7 @@
 const Project = require('../../models/Project.model')
+const MetaConnection = require('../../models/MetaConnection.model')
+const MetaPageOwnership = require('../../models/MetaPageOwnership.model')
+const MetaReconciliationJob = require('../../models/MetaReconciliationJob.model')
 const crypto = require('crypto')
 const { readProjects } = require('./project.store')
 
@@ -161,10 +164,17 @@ async function updateProject(request, response, next) {
 
 async function deleteProject(request, response, next) {
   try {
+    if (await MetaConnection.exists({ projectId: request.params.id })) {
+      return response.status(409).json({ success: false, message: 'Disconnect every Facebook Page from this project before deleting it.' })
+    }
     const project = await Project.findByIdAndDelete(request.params.id)
     if (!project) {
       return response.status(404).json({ success: false, message: 'Project not found' })
     }
+    await Promise.all([
+      MetaPageOwnership.deleteMany({ projectId: project._id }),
+      MetaReconciliationJob.deleteMany({ projectId: project._id }),
+    ])
     return response.json({ success: true, message: 'Project deleted successfully' })
   } catch (error) {
     return next(error)

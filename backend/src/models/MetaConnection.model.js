@@ -14,11 +14,19 @@ const metaConnectionSchema = new mongoose.Schema({
   tokenExpiresAt: { type: Date, default: null },
   dataAccessExpiresAt: { type: Date, default: null },
   subscriptionStatus: { type: String, enum: ['unknown', 'active', 'error'], default: 'unknown' },
+  leadAccessStatus: { type: String, enum: ['unknown', 'verified', 'no_forms', 'error'], default: 'unknown' },
   status: { type: String, enum: ['active', 'inactive', 'error'], default: 'active' },
   lastCheckedAt: { type: Date, default: null },
   lastWebhookAt: { type: Date, default: null },
   lastLeadAt: { type: Date, default: null },
+  lastReconciledAt: { type: Date, default: null },
+  nextReconciliationAt: { type: Date, default: Date.now, index: true },
+  reconciliationCursors: { type: mongoose.Schema.Types.Mixed, default: {}, select: false },
+  reconciliationFormCursor: { type: String, default: '', select: false },
   lastError: { type: String, default: '' },
+  lastErrorTransient: { type: Boolean, default: false },
+  lastDeliveryError: { type: String, default: '' },
+  lastDeliveryErrorAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false })
 
 metaConnectionSchema.index({ pageId: 1, formId: 1 }, { unique: true })

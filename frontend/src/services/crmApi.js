@@ -29,6 +29,9 @@ export const testMetaConnection = (projectId, connectionId) => request(`/integra
 export const startMetaOAuth = (projectId) => request(`/integrations/meta/projects/${projectId}/oauth/start`, { method: 'POST' })
 export const getMetaOAuthFlow = (flowId) => request(`/integrations/meta/oauth/flows/${flowId}`)
 export const connectMetaOAuthPage = (projectId, flowId, pageId) => request(`/integrations/meta/projects/${projectId}/oauth/connect`, { method: 'POST', body: JSON.stringify({ flowId, pageId }) })
+export const getMetaRecovery = (projectId) => request(`/integrations/meta/projects/${projectId}/recovery`)
+export const replayMetaDelivery = (projectId, deliveryId) => request(`/integrations/meta/projects/${projectId}/deliveries/${deliveryId}/replay`, { method: 'POST' })
+export const startMetaReconciliation = (projectId, connectionId) => request(`/integrations/meta/projects/${projectId}/${connectionId}/reconcile`, { method: 'POST' })
 export const createProject = (project) => request('/projects', {
   method: 'POST',
   body: JSON.stringify(project),

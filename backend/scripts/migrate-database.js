@@ -3,7 +3,7 @@ const { MongoClient } = require('mongodb')
 
 const sourceUri = process.env.SOURCE_MONGODB_URI || process.env.MONGODB_URI
 const targetUri = process.env.TARGET_MONGODB_URI
-const allowedCollections = ['users', 'settings', 'projects', 'leads', 'metaconnections', 'metaleaddeliveries']
+const allowedCollections = ['users', 'settings', 'projects', 'leads', 'metaconnections', 'metapageownerships', 'metaleaddeliveries', 'metareconciliationjobs']
 
 async function migrate() {
   if (process.env.MIGRATE_DATA !== 'true') throw new Error('Set MIGRATE_DATA=true to confirm the non-destructive database copy')

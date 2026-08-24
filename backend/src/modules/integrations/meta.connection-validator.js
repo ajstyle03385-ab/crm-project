@@ -92,10 +92,29 @@ async function validateMetaPageConnection({
     throw new MetaConnectionValidationError('The token profile does not match the selected Facebook Page.', 'WRONG_FACEBOOK_PAGE', { tokenPageId: String(token.profile_id) })
   }
 
+  let formsResult
+  try {
+    formsResult = await requestGraph(`${encodeURIComponent(normalizedPageId)}/leadgen_forms?fields=id,name,status&limit=100`, normalizedToken)
+  } catch (error) {
+    if (error.transient || Number(error.status) >= 500) throw error
+    throw new MetaConnectionValidationError('CRM cannot read this Page\'s Instant Forms. Grant this user/app Lead Access Manager access and all requested Lead Ads permissions, then reconnect.', 'META_LEAD_ACCESS_NOT_GRANTED', { metaCode: String(error.code || '') })
+  }
+  const forms = Array.isArray(formsResult.data) ? [...formsResult.data] : []
+  let formCursor = String(formsResult.paging?.cursors?.after || '')
+  try {
+    for (let pageNumber = 1; normalizedFormId && !forms.some((item) => String(item.id) === normalizedFormId) && formsResult.paging?.next && formCursor && pageNumber < 10; pageNumber += 1) {
+      formsResult = await requestGraph(`${encodeURIComponent(normalizedPageId)}/leadgen_forms?fields=id,name,status&limit=100&after=${encodeURIComponent(formCursor)}`, normalizedToken)
+      for (const item of Array.isArray(formsResult.data) ? formsResult.data : []) {
+        if (!forms.some((existing) => String(existing.id) === String(item.id))) forms.push(item)
+      }
+      formCursor = String(formsResult.paging?.cursors?.after || '')
+    }
+  } catch (error) {
+    if (error.transient || Number(error.status) >= 500) throw error
+    throw new MetaConnectionValidationError('CRM cannot finish checking this Page\'s Instant Forms. Confirm Lead Access Manager access, then reconnect.', 'META_LEAD_ACCESS_NOT_GRANTED', { metaCode: String(error.code || '') })
+  }
   let form = null
   if (normalizedFormId) {
-    const formsResult = await requestGraph(`${encodeURIComponent(normalizedPageId)}/leadgen_forms?fields=id,name,status&limit=100`, normalizedToken)
-    const forms = Array.isArray(formsResult.data) ? formsResult.data : []
     form = forms.find((item) => String(item.id) === normalizedFormId)
     if (!form) {
       throw new MetaConnectionValidationError('This Instant Form does not belong to the selected Page, or this token cannot access it.', 'FORM_NOT_ACCESSIBLE')
@@ -112,8 +131,7 @@ async function validateMetaPageConnection({
   const subscriptionResult = await requestGraph(`${encodeURIComponent(normalizedPageId)}/subscribed_apps?fields=id,name,subscribed_fields`, normalizedToken)
   const subscriptions = Array.isArray(subscriptionResult.data) ? subscriptionResult.data : []
   const appSubscription = subscriptions.find((item) => String(item.id) === String(appId))
-  const fieldsWereReturned = Array.isArray(appSubscription?.subscribed_fields)
-  if (!appSubscription || (fieldsWereReturned && !appSubscription.subscribed_fields.includes('leadgen'))) {
+  if (!appSubscription || !Array.isArray(appSubscription.subscribed_fields) || !appSubscription.subscribed_fields.includes('leadgen')) {
     throw new MetaConnectionValidationError('The Facebook Page is not subscribed to this app\'s leadgen webhook.', 'META_SUBSCRIPTION_NOT_CONFIRMED')
   }
 
@@ -129,6 +147,7 @@ async function validateMetaPageConnection({
     dataAccessExpiresAt,
     permissions,
     subscriptionStatus: 'active',
+    leadAccessStatus: forms.length ? 'verified' : 'no_forms',
     checkedAt: new Date(),
   }
 }

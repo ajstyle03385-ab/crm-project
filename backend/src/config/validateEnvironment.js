@@ -35,6 +35,24 @@ function validateEnvironment() {
   const metaValues = metaNames.filter((name) => process.env[name])
   if (metaValues.length && metaValues.length !== metaNames.length) throw new Error(`${metaNames.join(', ')} must be configured together`)
   if (process.env.META_TOKEN_ENCRYPTION_KEY && !/^[a-f0-9]{64}$/i.test(process.env.META_TOKEN_ENCRYPTION_KEY)) throw new Error('META_TOKEN_ENCRYPTION_KEY must be 64 hexadecimal characters')
+  const previousMetaKeys = String(process.env.META_TOKEN_ENCRYPTION_KEY_PREVIOUS || '').split(',').map((value) => value.trim()).filter(Boolean)
+  if (previousMetaKeys.some((value) => !/^[a-f0-9]{64}$/i.test(value))) throw new Error('Every META_TOKEN_ENCRYPTION_KEY_PREVIOUS value must be 64 hexadecimal characters')
+  if (process.env.META_GRAPH_API_VERSION && !/^v\d+\.\d+$/.test(process.env.META_GRAPH_API_VERSION)) throw new Error('META_GRAPH_API_VERSION must use a pinned value such as v25.0')
+  const numericMetaSettings = [
+    ['META_GRAPH_TIMEOUT_MS', 1000, 60000],
+    ['META_MAX_RETRY_ATTEMPTS', 1, 50],
+    ['META_RETRY_INTERVAL_MS', 10000, 3600000],
+    ['META_RECONCILE_WORKER_INTERVAL_MS', 30000, 3600000],
+    ['META_RECONCILE_MAX_FORMS', 1, 5000],
+    ['META_RECONCILE_MAX_LEADS_PER_FORM', 1, 5000],
+    ['META_RECONCILE_LOOKBACK_DAYS', 1, 90],
+    ['META_AUTO_RECONCILE_INTERVAL_HOURS', 0, 168],
+  ]
+  for (const [name, minimum, maximum] of numericMetaSettings) {
+    if (process.env[name] === undefined || process.env[name] === '') continue
+    const value = Number(process.env[name])
+    if (!Number.isFinite(value) || value < minimum || value > maximum) throw new Error(`${name} must be between ${minimum} and ${maximum}`)
+  }
   const metaOAuthValue = String(process.env.META_OAUTH_ENABLED || '').toLowerCase()
   if (metaOAuthValue && !['true', 'false'].includes(metaOAuthValue)) throw new Error('META_OAUTH_ENABLED must be true or false')
   if (metaOAuthValue === 'true') {

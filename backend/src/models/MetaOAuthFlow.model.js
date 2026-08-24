@@ -11,7 +11,7 @@ const metaOAuthFlowSchema = new mongoose.Schema({
   projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
   adminId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   stateHash: { type: String, unique: true, sparse: true, select: false },
-  status: { type: String, enum: ['pending', 'exchanging', 'ready', 'completed', 'failed'], default: 'pending', index: true },
+  status: { type: String, enum: ['pending', 'exchanging', 'ready', 'connecting', 'completed', 'failed'], default: 'pending', index: true },
   pages: { type: [oauthPageSchema], default: [], select: false },
   errorCode: { type: String, trim: true, default: '' },
   errorMessage: { type: String, trim: true, default: '' },

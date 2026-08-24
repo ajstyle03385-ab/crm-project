@@ -31,6 +31,7 @@ const productionEnvironment = {
   META_APP_SECRET: '',
   META_VERIFY_TOKEN: '',
   META_TOKEN_ENCRYPTION_KEY: '',
+  META_TOKEN_ENCRYPTION_KEY_PREVIOUS: '',
   META_OAUTH_ENABLED: 'false',
   META_LOGIN_CONFIG_ID: '',
 }
@@ -92,6 +93,27 @@ test('Meta OAuth cannot be enabled without its Business Login configuration', ()
     META_OAUTH_ENABLED: 'true',
     META_LOGIN_CONFIG_ID: '',
   }, () => assert.throws(validateEnvironment, /META_LOGIN_CONFIG_ID/))
+})
+
+test('Meta Graph version and recovery bounds must be explicitly valid', () => {
+  withEnvironment({ ...productionEnvironment, META_GRAPH_API_VERSION: 'latest' }, () => {
+    assert.throws(validateEnvironment, /META_GRAPH_API_VERSION/)
+  })
+  withEnvironment({ ...productionEnvironment, META_GRAPH_API_VERSION: 'v25.0', META_RECONCILE_MAX_LEADS_PER_FORM: '5001' }, () => {
+    assert.throws(validateEnvironment, /META_RECONCILE_MAX_LEADS_PER_FORM/)
+  })
+})
+
+test('Meta worker intervals must be finite and respect their safe polling bounds', () => {
+  withEnvironment({ ...productionEnvironment, META_RETRY_INTERVAL_MS: 'soon' }, () => {
+    assert.throws(validateEnvironment, /META_RETRY_INTERVAL_MS/)
+  })
+  withEnvironment({ ...productionEnvironment, META_RECONCILE_WORKER_INTERVAL_MS: '29999' }, () => {
+    assert.throws(validateEnvironment, /META_RECONCILE_WORKER_INTERVAL_MS/)
+  })
+  withEnvironment({ ...productionEnvironment, META_RETRY_INTERVAL_MS: '10000', META_RECONCILE_WORKER_INTERVAL_MS: '30000' }, () => {
+    assert.doesNotThrow(validateEnvironment)
+  })
 })
 
 test('bootstrap credentials have no hard-coded fallback', () => {

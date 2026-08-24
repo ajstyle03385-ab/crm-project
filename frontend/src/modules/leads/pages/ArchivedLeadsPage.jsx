@@ -20,7 +20,8 @@ function ArchivedLeadsPage() {
   }
 
   const removePermanently = async (lead) => {
-    const confirmation = window.prompt(`Type DELETE to permanently delete ${lead.name}. This cannot be undone.`)
+    const metaWarning = lead.metaLeadId ? ' Its encrypted Meta recovery copy will also be purged.' : ''
+    const confirmation = window.prompt(`Type DELETE to permanently delete ${lead.name}. This cannot be undone.${metaWarning}`)
     if (confirmation !== 'DELETE') return
     try {
       await permanentlyDeleteLead(lead.id)

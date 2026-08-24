@@ -2,8 +2,8 @@ const mongoose = require('mongoose')
 
 const leadSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
-  phone: { type: String, required: true, trim: true },
-  email: { type: String, required: true, trim: true, lowercase: true },
+  phone: { type: String, trim: true, default: '' },
+  email: { type: String, trim: true, lowercase: true, default: '' },
   projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
   projectName: { type: String, required: true },
   projectSlug: { type: String, required: true },
@@ -12,6 +12,11 @@ const leadSchema = new mongoose.Schema({
   message: { type: String, trim: true, default: '' },
   customFields: { type: mongoose.Schema.Types.Mixed, default: {} },
   metaLeadId: { type: String, trim: true, unique: true, sparse: true, index: true },
+  metaPageId: { type: String, trim: true, default: '', index: true },
+  metaFormId: { type: String, trim: true, default: '', index: true },
+  metaAdId: { type: String, trim: true, default: '' },
+  metaCreatedAt: { type: Date, default: null },
+  metaRecoverySource: { type: String, enum: ['', 'webhook', 'reconciliation'], default: '' },
   source: { type: String, default: 'CRM Form' },
   task: {
     type: String,

@@ -192,6 +192,8 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
             <DetailItem label="Budget" value={lead.budget} />
             <DetailItem label="Property type" value={lead.propertyType} />
             <DetailItem label="Source" value={lead.source} />
+            {lead.metaCreatedAt && <DetailItem label="Meta submitted" value={new Date(lead.metaCreatedAt).toLocaleString()} />}
+            {lead.metaRecoverySource && <DetailItem label="Meta delivery path" value={lead.metaRecoverySource === 'reconciliation' ? 'Missed-lead recovery' : 'Webhook'} />}
             <DetailItem label="Rating" value={lead.rating ? `${lead.rating} / 5` : 'Not rated'} />
             <DetailItem label="Current task" value={lead.task || 'Contact Lead'} />
           </div>
