@@ -71,4 +71,6 @@ const leadSchema = new mongoose.Schema({
   },
 })
 
+leadSchema.index({ assignedTo: 1, archivedAt: 1, status: 1 })
+
 module.exports = mongoose.model('Lead', leadSchema)

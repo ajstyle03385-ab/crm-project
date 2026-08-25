@@ -4,6 +4,7 @@ const Project = require('../../models/Project.model')
 const User = require('../../models/User.model')
 const Setting = require('../../models/Setting.model')
 const { readLeads } = require('./lead.store')
+const { withLeadAssignment } = require('./lead.assignment')
 
 function normalizeFieldName(value) {
   return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -109,24 +110,6 @@ async function createLead(request, response, next) {
     }
 
     const settings = await Setting.findOne({ key: 'crm' })
-    const activeAssistants = settings?.autoAssignment === false
-      ? []
-      : await User.find({ role: 'agent', isActive: true }).select('_id createdAt').sort({ createdAt: 1 })
-    let assignedTo = null
-    if (activeAssistants.length > 0) {
-      const workloads = await Promise.all(activeAssistants.map(async (assistant) => ({
-        id: assistant._id,
-        count: await Lead.countDocuments({
-          assignedTo: assistant._id,
-          archivedAt: null,
-          status: { $nin: ['Closed', 'Sale Closed', 'Lost'] },
-        }),
-      })))
-      workloads.sort((first, second) => first.count - second.count)
-      const maximum = Number(settings?.maxOpenLeadsPerAssistant || 0)
-      if (maximum === 0 || workloads[0].count < maximum) assignedTo = workloads[0].id
-    }
-
     const knownBodyFields = new Set([
       'name', 'fullname', 'yourname', 'phone', 'phonenumber', 'contact', 'contactnumber', 'mobile', 'mobilenumber', 'whatsapp',
       'email', 'emailaddress', 'projectslug', 'projectid', 'budget', 'estimatedbudget', 'propertytype', 'property', 'ourvillas', 'villatype', 'villadetails', 'villaselection', 'selectvilla', 'villa',
@@ -144,28 +127,31 @@ async function createLead(request, response, next) {
       customFields[key] = value
     }
 
-    const lead = await Lead.create({
-      name,
-      phone,
-      email,
-      projectId: project.id,
-      projectName: project.name,
-      projectSlug: project.slug,
-      budget,
-      propertyType,
-      message,
-      customFields,
-      metaLeadId: metaLeadId || undefined,
-      metaPageId,
-      metaFormId,
-      metaAdId,
-      metaCreatedAt,
-      metaRecoverySource,
-      source: request.leadSource || (integrationToken ? 'Connected Website' : request.publicFormProjectSlug ? 'Public CRM Form' : request.is('application/x-www-form-urlencoded') ? 'Website - Elementor' : 'Manual CRM'),
-      status: 'New',
-      task: settings?.defaultTask || 'Contact Lead',
-      assignedTo,
-    })
+    const { lead, assignedTo } = await withLeadAssignment(settings, async (selectedAssistantId) => ({
+      assignedTo: selectedAssistantId,
+      lead: await Lead.create({
+        name,
+        phone,
+        email,
+        projectId: project.id,
+        projectName: project.name,
+        projectSlug: project.slug,
+        budget,
+        propertyType,
+        message,
+        customFields,
+        metaLeadId: metaLeadId || undefined,
+        metaPageId,
+        metaFormId,
+        metaAdId,
+        metaCreatedAt,
+        metaRecoverySource,
+        source: request.leadSource || (integrationToken ? 'Connected Website' : request.publicFormProjectSlug ? 'Public CRM Form' : request.is('application/x-www-form-urlencoded') ? 'Website - Elementor' : 'Manual CRM'),
+        status: 'New',
+        task: settings?.defaultTask || 'Contact Lead',
+        assignedTo: selectedAssistantId,
+      }),
+    }))
     return response.status(200).json({
       success: true,
       message: 'Your inquiry has been submitted successfully',

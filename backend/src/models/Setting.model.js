@@ -10,6 +10,9 @@ const settingSchema = new mongoose.Schema({
   currency: { type: String, enum: ['PKR'], default: 'PKR' },
   timezone: { type: String, default: 'Asia/Karachi' },
   autoAssignment: { type: Boolean, default: true },
+  autoAssignmentCursor: { type: Number, min: 0, default: 0, select: false },
+  autoAssignmentLockToken: { type: String, default: '', select: false },
+  autoAssignmentLockExpiresAt: { type: Date, default: null, select: false },
   maxOpenLeadsPerAssistant: { type: Number, min: 0, max: 10000, default: 0 },
   defaultTask: {
     type: String,
