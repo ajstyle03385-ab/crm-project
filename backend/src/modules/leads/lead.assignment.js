@@ -1,6 +1,7 @@
 const Lead = require('../../models/Lead.model')
 const Setting = require('../../models/Setting.model')
 const User = require('../../models/User.model')
+const Project = require('../../models/Project.model')
 
 const OPEN_LEAD_STATUSES = { $nin: ['Closed', 'Sale Closed', 'Lost'] }
 const ASSIGNMENT_LOCK_MS = 30_000
@@ -19,6 +20,15 @@ async function reserveAssignmentCursor() {
   ).select('+autoAssignmentCursor')
 
   return normalizedCursor(previousState?.autoAssignmentCursor)
+}
+
+async function reserveProjectAssignmentCursor(projectId) {
+  const previousState = await Project.findOneAndUpdate(
+    { _id: projectId },
+    { $inc: { leadAssignmentCursor: 1 } },
+    { returnDocument: 'before' },
+  ).select('+leadAssignmentCursor')
+  return normalizedCursor(previousState?.leadAssignmentCursor)
 }
 
 function wait(milliseconds) {
@@ -51,11 +61,14 @@ async function acquireCapacityLock() {
         { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true },
       ).select('_id')
       if (locked) {
-        return async () => {
-          await Setting.updateOne(
-            { key: 'crm', autoAssignmentLockToken: token },
-            { $unset: { autoAssignmentLockToken: 1, autoAssignmentLockExpiresAt: 1 } },
-          )
+        return {
+          token,
+          release: async () => {
+            await Setting.updateOne(
+              { key: 'crm', autoAssignmentLockToken: token },
+              { $unset: { autoAssignmentLockToken: 1, autoAssignmentLockExpiresAt: 1 } },
+            )
+          },
         }
       }
     } catch (error) {
@@ -67,8 +80,29 @@ async function acquireCapacityLock() {
   }
 
   const error = new Error('Lead assignment is busy; please retry')
-  error.statusCode = 503
+  error.code = 'LEAD_ASSIGNMENT_BUSY'
+  error.status = 503
   throw error
+}
+
+function startCapacityLockHeartbeat(token) {
+  let renewalRunning = false
+  const interval = setInterval(async () => {
+    if (renewalRunning) return
+    renewalRunning = true
+    try {
+      await Setting.updateOne(
+        { key: 'crm', autoAssignmentLockToken: token },
+        { $set: { autoAssignmentLockExpiresAt: new Date(Date.now() + ASSIGNMENT_LOCK_MS) } },
+      )
+    } catch (error) {
+      console.error('Lead assignment capacity lock renewal failed:', error.message)
+    } finally {
+      renewalRunning = false
+    }
+  }, Math.floor(ASSIGNMENT_LOCK_MS / 3))
+  interval.unref?.()
+  return () => clearInterval(interval)
 }
 
 async function readOpenWorkloads(assistants) {
@@ -86,10 +120,29 @@ async function readOpenWorkloads(assistants) {
   return new Map(counts.map((item) => [String(item._id), item.count]))
 }
 
-async function selectAssistantForLead(settings) {
+async function selectAssistantForLead(settings, project = null) {
   if (settings?.autoAssignment === false) return null
 
-  const assistants = await User.find({ role: 'agent', isActive: true })
+  const usesDedicatedTeam = project?.leadAssignmentMode === 'selected'
+  const dedicatedAssistantIds = usesDedicatedTeam && Array.isArray(project?.leadAssigneeIds)
+    ? project.leadAssigneeIds.map((id) => String(id)).filter(Boolean)
+    : []
+  if (usesDedicatedTeam && dedicatedAssistantIds.length === 0) return null
+
+  let assistantFilter = { role: 'agent', isActive: true }
+  if (usesDedicatedTeam) {
+    assistantFilter._id = { $in: dedicatedAssistantIds }
+  } else {
+    // Assistants in any exclusive project team must not receive leads from a
+    // default/other project, even though they remain active CRM users.
+    const exclusiveAssistantIds = await Project.distinct('leadAssigneeIds', {
+      status: 'active',
+      leadAssignmentMode: 'selected',
+      leadTeamReceivesOtherLeads: false,
+    })
+    if (exclusiveAssistantIds.length) assistantFilter._id = { $nin: exclusiveAssistantIds }
+  }
+  const assistants = await User.find(assistantFilter)
     .select('_id createdAt')
     .sort({ createdAt: 1, _id: 1 })
   if (!assistants.length) return null
@@ -104,23 +157,27 @@ async function selectAssistantForLead(settings) {
   }
   if (!eligibleAssistantIds.length) return null
 
-  // findOneAndUpdate on the singleton settings document gives every concurrent
-  // request a unique turn, including requests handled by different app instances.
-  const cursor = await reserveAssignmentCursor()
+  // The global or project cursor gives every concurrent request a unique turn,
+  // including requests handled by different app instances.
+  const cursor = usesDedicatedTeam && project?._id
+    ? await reserveProjectAssignmentCursor(project._id)
+    : await reserveAssignmentCursor()
   return eligibleAssistantIds[cursor % eligibleAssistantIds.length]
 }
 
-async function withLeadAssignment(settings, createLead) {
+async function withLeadAssignment(settings, project, createLead) {
   const maximum = Number(settings?.maxOpenLeadsPerAssistant || 0)
   if (settings?.autoAssignment === false || maximum <= 0) {
-    return createLead(await selectAssistantForLead(settings))
+    return createLead(await selectAssistantForLead(settings, project))
   }
 
-  const releaseLock = await acquireCapacityLock()
+  const { token, release } = await acquireCapacityLock()
+  const stopHeartbeat = startCapacityLockHeartbeat(token)
   try {
-    return await createLead(await selectAssistantForLead(settings))
+    return await createLead(await selectAssistantForLead(settings, project))
   } finally {
-    await releaseLock().catch((error) => {
+    stopHeartbeat()
+    await release().catch((error) => {
       console.error('Lead assignment capacity lock release failed:', error.message)
     })
   }

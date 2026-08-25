@@ -2,6 +2,8 @@ const Project = require('../../models/Project.model')
 const MetaConnection = require('../../models/MetaConnection.model')
 const MetaPageOwnership = require('../../models/MetaPageOwnership.model')
 const MetaReconciliationJob = require('../../models/MetaReconciliationJob.model')
+const User = require('../../models/User.model')
+const mongoose = require('mongoose')
 const crypto = require('crypto')
 const { readProjects } = require('./project.store')
 
@@ -16,6 +18,24 @@ function createSlug(value) {
 function readPropertyOptions(value) {
   if (!Array.isArray(value)) return []
   return [...new Set(value.map((item) => String(item).trim()).filter(Boolean))].slice(0, 20)
+}
+
+async function readLeadAssigneeIds(value) {
+  if (!Array.isArray(value)) return []
+  const ids = [...new Set(value.map((item) => String(item).trim()).filter(Boolean))]
+  if (ids.some((id) => !mongoose.isValidObjectId(id))) {
+    const error = new Error('Select valid assistants for this project')
+    error.status = 400
+    throw error
+  }
+  if (!ids.length) return []
+  const eligibleCount = await User.countDocuments({ _id: { $in: ids }, role: 'agent', isActive: true })
+  if (eligibleCount !== ids.length) {
+    const error = new Error('Every selected project assistant must be an active agent')
+    error.status = 400
+    throw error
+  }
+  return ids
 }
 
 async function resolvePublicApiUrl(request) {
@@ -45,7 +65,7 @@ async function listProjects(_request, response, next) {
 
 async function getProject(request, response, next) {
   try {
-    const project = await Project.findOne({ slug: request.params.slug, status: 'active' })
+    const project = await Project.findOne({ slug: request.params.slug, status: 'active' }).select('-leadAssigneeIds')
     if (!project) {
       return response.status(404).json({ success: false, message: 'Project not found' })
     }
@@ -124,12 +144,23 @@ async function createProject(request, response, next) {
 
 async function updateProject(request, response, next) {
   try {
+    const existingProject = await Project.findById(request.params.id)
+    if (!existingProject) return response.status(404).json({ success: false, message: 'Project not found' })
     const name = String(request.body.name || '').trim()
     const location = String(request.body.location || '').trim()
     const type = String(request.body.type || '').trim()
     const description = String(request.body.description || '').trim()
     const propertyOptions = readPropertyOptions(request.body.propertyOptions)
     const status = request.body.status === 'inactive' ? 'inactive' : 'active'
+    const leadAssigneeIds = Object.prototype.hasOwnProperty.call(request.body, 'leadAssigneeIds')
+      ? await readLeadAssigneeIds(request.body.leadAssigneeIds)
+      : (existingProject.leadAssigneeIds || []).map(String)
+    const leadAssignmentMode = Object.prototype.hasOwnProperty.call(request.body, 'leadAssignmentMode')
+      ? (request.body.leadAssignmentMode === 'selected' ? 'selected' : 'all')
+      : existingProject.leadAssignmentMode
+    const leadTeamReceivesOtherLeads = typeof request.body.leadTeamReceivesOtherLeads === 'boolean'
+      ? request.body.leadTeamReceivesOtherLeads
+      : existingProject.leadTeamReceivesOtherLeads
 
     if (!name || !location || !type) {
       return response.status(400).json({
@@ -143,15 +174,14 @@ async function updateProject(request, response, next) {
         message: 'Select at least one CRM property option',
       })
     }
-
+    if (leadAssignmentMode === 'selected' && leadAssigneeIds.length === 0) {
+      return response.status(400).json({ success: false, message: 'Select at least one active assistant for the dedicated project team' })
+    }
     const project = await Project.findByIdAndUpdate(
       request.params.id,
-      { name, location, type, description, propertyOptions, status },
+      { name, location, type, description, propertyOptions, status, leadAssignmentMode, leadAssigneeIds, leadTeamReceivesOtherLeads },
       { returnDocument: 'after', runValidators: true },
     )
-    if (!project) {
-      return response.status(404).json({ success: false, message: 'Project not found' })
-    }
     return response.json({
       success: true,
       message: 'Project CRM updated successfully',

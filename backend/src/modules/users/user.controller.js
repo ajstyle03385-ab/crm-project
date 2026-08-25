@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs')
 const User = require('../../models/User.model')
 const Lead = require('../../models/Lead.model')
 const SecurityEvent = require('../../models/SecurityEvent.model')
+const Project = require('../../models/Project.model')
 
 async function listAssistants(_request, response, next) {
   try {
@@ -83,6 +84,9 @@ async function updateAssistant(request, response, next) {
     if (request.body.password) update.$inc = { tokenVersion: 1 }
     const user = await User.findOneAndUpdate({ _id: request.params.id, role: 'agent' }, update, { returnDocument: 'after' })
     if (!user) return response.status(404).json({ success: false, message: 'Assistant not found' })
+    if (request.body.isActive === false) {
+      await Project.updateMany({ leadAssigneeIds: user._id }, { $pull: { leadAssigneeIds: user._id } })
+    }
     return response.json({ success: true, message: 'Assistant updated', user })
   } catch (error) {
     return next(error)
@@ -93,8 +97,11 @@ async function deleteAssistant(request, response, next) {
   try {
     const user = await User.findOne({ _id: request.params.id, role: 'agent' })
     if (!user) return response.status(404).json({ success: false, message: 'Assistant not found' })
-    await Lead.updateMany({ assignedTo: user._id }, { $set: { assignedTo: null } })
-    await User.deleteOne({ _id: user._id })
+    await Promise.all([
+      Lead.updateMany({ assignedTo: user._id }, { $set: { assignedTo: null } }),
+      Project.updateMany({ leadAssigneeIds: user._id }, { $pull: { leadAssigneeIds: user._id } }),
+      User.deleteOne({ _id: user._id }),
+    ])
     return response.json({ success: true, message: 'Assistant deleted; assigned leads are now unassigned' })
   } catch (error) {
     return next(error)

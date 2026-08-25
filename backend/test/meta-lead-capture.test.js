@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const Lead = require('../src/models/Lead.model')
 const Setting = require('../src/models/Setting.model')
 const User = require('../src/models/User.model')
+const Project = require('../src/models/Project.model')
 const { createLead } = require('../src/modules/leads/lead.controller')
 
 function responseRecorder() {
@@ -15,11 +16,12 @@ function responseRecorder() {
 }
 
 test('captures a Meta lead with one contact method and preserves Page/Form/Ad IDs', async () => {
-  const originals = { leadFindOne: Lead.findOne, leadCreate: Lead.create, settingFindOne: Setting.findOne, userFind: User.find }
+  const originals = { leadFindOne: Lead.findOne, leadCreate: Lead.create, projectDistinct: Project.distinct, settingFindOne: Setting.findOne, userFind: User.find }
   let createdLead
   Lead.findOne = async () => null
   Lead.create = async (lead) => { createdLead = lead; return { id: 'crm-lead-1' } }
   Setting.findOne = async () => null
+  Project.distinct = async () => []
   User.find = () => ({ select() { return this }, async sort() { return [] } })
   const request = {
     body: { full_name: 'Test Person', phone_number: '+923001234567', metaLeadId: 'meta-1', metaPageId: 'page-1', metaFormId: 'form-1', metaAdId: 'ad-1', metaCreatedAt: '2026-08-24T10:00:00+0000', metaRecoverySource: 'reconciliation' },
@@ -44,17 +46,19 @@ test('captures a Meta lead with one contact method and preserves Page/Form/Ad ID
     Lead.findOne = originals.leadFindOne
     Lead.create = originals.leadCreate
     Setting.findOne = originals.settingFindOne
+    Project.distinct = originals.projectDistinct
     User.find = originals.userFind
   }
 })
 
 test('keeps distinct Meta Lead IDs even when contact details are identical', async () => {
-  const originals = { leadFindOne: Lead.findOne, leadCreate: Lead.create, settingFindOne: Setting.findOne, userFind: User.find }
+  const originals = { leadFindOne: Lead.findOne, leadCreate: Lead.create, projectDistinct: Project.distinct, settingFindOne: Setting.findOne, userFind: User.find }
   const createdLeads = []
   const duplicateChecks = []
   Lead.findOne = async (filter) => { duplicateChecks.push(filter); return null }
   Lead.create = async (lead) => { createdLeads.push(lead); return { id: `crm-lead-${createdLeads.length}` } }
   Setting.findOne = async () => null
+  Project.distinct = async () => []
   User.find = () => ({ select() { return this }, async sort() { return [] } })
   const requestFor = (metaLeadId) => ({
     body: { full_name: 'Same Person', email: 'same@example.com', phone_number: '+923001234567', metaLeadId },
@@ -74,16 +78,18 @@ test('keeps distinct Meta Lead IDs even when contact details are identical', asy
     Lead.findOne = originals.leadFindOne
     Lead.create = originals.leadCreate
     Setting.findOne = originals.settingFindOne
+    Project.distinct = originals.projectDistinct
     User.find = originals.userFind
   }
 })
 
 test('does not lose an email-contactable Meta lead because its test phone is invalid', async () => {
-  const originals = { leadFindOne: Lead.findOne, leadCreate: Lead.create, settingFindOne: Setting.findOne, userFind: User.find }
+  const originals = { leadFindOne: Lead.findOne, leadCreate: Lead.create, projectDistinct: Project.distinct, settingFindOne: Setting.findOne, userFind: User.find }
   let createdLead
   Lead.findOne = async () => null
   Lead.create = async (lead) => { createdLead = lead; return { id: 'crm-test-lead' } }
   Setting.findOne = async () => null
+  Project.distinct = async () => []
   User.find = () => ({ select() { return this }, async sort() { return [] } })
   const request = {
     body: { full_name: 'Meta Test Lead', email: 'test@example.com', phone_number: '<test lead phone>', metaLeadId: 'meta-test-invalid-phone' },
@@ -104,6 +110,7 @@ test('does not lose an email-contactable Meta lead because its test phone is inv
     Lead.findOne = originals.leadFindOne
     Lead.create = originals.leadCreate
     Setting.findOne = originals.settingFindOne
+    Project.distinct = originals.projectDistinct
     User.find = originals.userFind
   }
 })

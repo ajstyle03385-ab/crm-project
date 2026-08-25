@@ -127,7 +127,7 @@ async function createLead(request, response, next) {
       customFields[key] = value
     }
 
-    const { lead, assignedTo } = await withLeadAssignment(settings, async (selectedAssistantId) => ({
+    const { lead, assignedTo } = await withLeadAssignment(settings, project, async (selectedAssistantId) => ({
       assignedTo: selectedAssistantId,
       lead: await Lead.create({
         name,

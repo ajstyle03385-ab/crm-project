@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const Lead = require('../src/models/Lead.model')
 const Setting = require('../src/models/Setting.model')
 const User = require('../src/models/User.model')
+const Project = require('../src/models/Project.model')
 const { selectAssistantForLead, withLeadAssignment } = require('../src/modules/leads/lead.assignment')
 
 function assistantQuery(assistants) {
@@ -13,11 +14,12 @@ function assistantQuery(assistants) {
 }
 
 test('atomically distributes simultaneous leads equally across active assistants', async () => {
-  const originals = { settingFindOneAndUpdate: Setting.findOneAndUpdate, userFind: User.find }
+  const originals = { projectDistinct: Project.distinct, settingFindOneAndUpdate: Setting.findOneAndUpdate, userFind: User.find }
   const assistants = ['agent-1', 'agent-2', 'agent-3'].map((_id) => ({ _id }))
   let cursor = 0
 
   User.find = () => assistantQuery(assistants)
+  Project.distinct = async () => []
   Setting.findOneAndUpdate = () => ({
     async select() {
       const reservedCursor = cursor
@@ -38,6 +40,7 @@ test('atomically distributes simultaneous leads equally across active assistants
     assert.deepEqual(counts, { 'agent-1': 100, 'agent-2': 100, 'agent-3': 100 })
     assert.equal(cursor, 300)
   } finally {
+    Project.distinct = originals.projectDistinct
     Setting.findOneAndUpdate = originals.settingFindOneAndUpdate
     User.find = originals.userFind
   }
@@ -46,6 +49,7 @@ test('atomically distributes simultaneous leads equally across active assistants
 test('skips inactive, full and unavailable assistants', async () => {
   const originals = {
     leadAggregate: Lead.aggregate,
+    projectDistinct: Project.distinct,
     settingFindOneAndUpdate: Setting.findOneAndUpdate,
     userFind: User.find,
   }
@@ -57,6 +61,7 @@ test('skips inactive, full and unavailable assistants', async () => {
     userFilter = filter
     return assistantQuery(assistants)
   }
+  Project.distinct = async () => []
   Lead.aggregate = async () => {
     workloadRuns += 1
     return [{ _id: 'agent-1', count: 5 }, { _id: 'agent-2', count: 4 }, { _id: 'agent-3', count: 5 }]
@@ -73,6 +78,7 @@ test('skips inactive, full and unavailable assistants', async () => {
     assert.equal(workloadRuns, 1)
   } finally {
     Lead.aggregate = originals.leadAggregate
+    Project.distinct = originals.projectDistinct
     Setting.findOneAndUpdate = originals.settingFindOneAndUpdate
     User.find = originals.userFind
   }
@@ -81,6 +87,7 @@ test('skips inactive, full and unavailable assistants', async () => {
 test('serializes capacity-limited bursts without exceeding the open lead limit', async () => {
   const originals = {
     leadAggregate: Lead.aggregate,
+    projectDistinct: Project.distinct,
     settingFindOneAndUpdate: Setting.findOneAndUpdate,
     settingUpdateOne: Setting.updateOne,
     userFind: User.find,
@@ -91,6 +98,7 @@ test('serializes capacity-limited bursts without exceeding the open lead limit',
   let capacityLocked = false
 
   User.find = () => assistantQuery(assistants)
+  Project.distinct = async () => []
   Lead.aggregate = async () => [...openCounts].filter(([, count]) => count > 0).map(([_id, count]) => ({ _id, count }))
   Setting.findOneAndUpdate = (_filter, update) => ({
     async select() {
@@ -105,6 +113,7 @@ test('serializes capacity-limited bursts without exceeding the open lead limit',
   try {
     const assignments = await Promise.all(Array.from({ length: 30 }, () => withLeadAssignment(
       { autoAssignment: true, maxOpenLeadsPerAssistant: 5 },
+      null,
       async (assistantId) => {
         await Promise.resolve()
         if (assistantId) openCounts.set(String(assistantId), openCounts.get(String(assistantId)) + 1)
@@ -116,8 +125,99 @@ test('serializes capacity-limited bursts without exceeding the open lead limit',
     assert.equal(assignments.filter((assistantId) => !assistantId).length, 15)
   } finally {
     Lead.aggregate = originals.leadAggregate
+    Project.distinct = originals.projectDistinct
     Setting.findOneAndUpdate = originals.settingFindOneAndUpdate
     Setting.updateOne = originals.settingUpdateOne
     User.find = originals.userFind
+  }
+})
+
+test('uses a project-specific team and cursor without changing the global rotation', async () => {
+  const originals = {
+    projectFindOneAndUpdate: Project.findOneAndUpdate,
+    settingFindOneAndUpdate: Setting.findOneAndUpdate,
+    userFind: User.find,
+  }
+  const assistants = ['agent-2', 'agent-4'].map((_id) => ({ _id }))
+  let projectCursor = 0
+  let globalCursorUsed = false
+  let userFilter
+
+  User.find = (filter) => {
+    userFilter = filter
+    return assistantQuery(assistants)
+  }
+  Project.findOneAndUpdate = () => ({
+    async select() { return { leadAssignmentCursor: projectCursor++ } },
+  })
+  Setting.findOneAndUpdate = () => {
+    globalCursorUsed = true
+    return { async select() { return { autoAssignmentCursor: 0 } } }
+  }
+
+  try {
+    const project = { _id: 'project-1', leadAssignmentMode: 'selected', leadAssigneeIds: ['agent-2', 'agent-4'] }
+    const assignments = await Promise.all(Array.from({ length: 20 }, () => selectAssistantForLead(
+      { autoAssignment: true, maxOpenLeadsPerAssistant: 0 },
+      project,
+    )))
+    assert.deepEqual(userFilter, { role: 'agent', isActive: true, _id: { $in: ['agent-2', 'agent-4'] } })
+    assert.deepEqual(assignments.reduce((counts, id) => ({ ...counts, [id]: (counts[id] || 0) + 1 }), {}), { 'agent-2': 10, 'agent-4': 10 })
+    assert.equal(globalCursorUsed, false)
+  } finally {
+    Project.findOneAndUpdate = originals.projectFindOneAndUpdate
+    Setting.findOneAndUpdate = originals.settingFindOneAndUpdate
+    User.find = originals.userFind
+  }
+})
+
+test('does not fall back to the global team when a selected project team becomes empty', async () => {
+  const originalUserFind = User.find
+  let queriedUsers = false
+  User.find = () => {
+    queriedUsers = true
+    return assistantQuery([])
+  }
+
+  try {
+    const selected = await selectAssistantForLead(
+      { autoAssignment: true, maxOpenLeadsPerAssistant: 0 },
+      { _id: 'project-1', leadAssignmentMode: 'selected', leadAssigneeIds: [] },
+    )
+    assert.equal(selected, null)
+    assert.equal(queriedUsers, false)
+  } finally {
+    User.find = originalUserFind
+  }
+})
+
+test('excludes an exclusive project team from other default project leads', async () => {
+  const originals = { projectDistinct: Project.distinct, userFind: User.find, settingFindOneAndUpdate: Setting.findOneAndUpdate }
+  let userFilter
+  Project.distinct = async (_field, filter) => {
+    assert.deepEqual(filter, { status: 'active', leadAssignmentMode: 'selected', leadTeamReceivesOtherLeads: false })
+    return ['exclusive-agent-1', 'exclusive-agent-2']
+  }
+  User.find = (filter) => {
+    userFilter = filter
+    return assistantQuery([{ _id: 'default-agent' }])
+  }
+  Setting.findOneAndUpdate = () => ({ async select() { return { autoAssignmentCursor: 0 } } })
+
+  try {
+    const selected = await selectAssistantForLead(
+      { autoAssignment: true, maxOpenLeadsPerAssistant: 0 },
+      { _id: 'default-project', leadAssignmentMode: 'all' },
+    )
+    assert.equal(selected, 'default-agent')
+    assert.deepEqual(userFilter, {
+      role: 'agent',
+      isActive: true,
+      _id: { $nin: ['exclusive-agent-1', 'exclusive-agent-2'] },
+    })
+  } finally {
+    Project.distinct = originals.projectDistinct
+    User.find = originals.userFind
+    Setting.findOneAndUpdate = originals.settingFindOneAndUpdate
   }
 })
