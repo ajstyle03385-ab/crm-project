@@ -97,13 +97,29 @@ function AppRoutes() {
         element={
           admin
             ? <Navigate to={admin.accountSetupCompleted ? '/' : '/admin/setup'} replace />
-            : <AdminLoginPage onLogin={handleAdminLogin} />
+            : <AdminLoginPage onLogin={handleAdminLogin} onAssistantLogin={handleAssistantLogin} />
         }
       />
       <Route path="/admin/setup" element={!admin ? <Navigate to="/admin/login" replace /> : admin.accountSetupCompleted ? <Navigate to="/settings" replace /> : <AdminSetupPage admin={admin} onComplete={handleAdminSetupComplete} onLogout={handleAdminLogout} />} />
-      <Route path="/login" element={<Loginpage />} />
+      <Route
+        path="/login"
+        element={
+          admin
+            ? <Navigate to={admin.accountSetupCompleted ? '/' : '/admin/setup'} replace />
+            : assistant
+              ? <Navigate to="/assistant" replace />
+              : <Loginpage onAdminLogin={handleAdminLogin} onAssistantLogin={handleAssistantLogin} initialRole="admin" />
+        }
+      />
       <Route path="/crm-form/:projectSlug" element={<PublicCRMForm />} />
-      <Route path="/assistant/login" element={assistant ? <Navigate to="/assistant" replace /> : <AssistantLoginPage onLogin={handleAssistantLogin} />} />
+      <Route
+        path="/assistant/login"
+        element={
+          assistant
+            ? <Navigate to="/assistant" replace />
+            : <AssistantLoginPage onLogin={handleAssistantLogin} onAdminLogin={handleAdminLogin} />
+        }
+      />
       <Route element={<ProtectedAssistantRoute isAuthenticated={Boolean(assistant)} />}>
         <Route path="/assistant" element={<AssistantDashboard onLogout={handleAssistantLogout} user={assistant} />} />
       </Route>
