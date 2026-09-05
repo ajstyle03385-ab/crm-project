@@ -126,7 +126,8 @@ function SettingsPage({ onSaved }) {
       <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
         <h3 className="text-lg font-bold text-stone-950">Notifications &amp; Follow-ups</h3>
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <SwitchField checked={form.notifyNewLead} description="Alert the assigned assistant when a new lead arrives." label="New lead alerts" onChange={(value) => update('notifyNewLead', value)} />
+          <SwitchField checked={form.notifyNewLead} description="Send an instant email alert to the assigned assistant when a new lead arrives." label="Assistant new lead alerts" onChange={(value) => update('notifyNewLead', value)} />
+          <SwitchField checked={form.notifyAdminNewLead !== false} description="Send an email alert to the CRM Admin whenever a new lead arrives." label="Admin new lead alerts" onChange={(value) => update('notifyAdminNewLead', value)} />
           <SwitchField checked={form.notifyFollowUpDue} description="Notify assistants when a scheduled follow-up is approaching." label="Follow-up due alerts" onChange={(value) => update('notifyFollowUpDue', value)} />
           <SwitchField checked={form.notifyOverdue} description="Highlight missed follow-ups as overdue." label="Overdue alerts" onChange={(value) => update('notifyOverdue', value)} />
           <SwitchField checked={form.notifySaleClosed} description="Notify admin when an assistant closes a sale." label="Sale closed alerts" onChange={(value) => update('notifySaleClosed', value)} />

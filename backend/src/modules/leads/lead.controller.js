@@ -5,6 +5,7 @@ const User = require('../../models/User.model')
 const Setting = require('../../models/Setting.model')
 const { readLeads } = require('./lead.store')
 const { withLeadAssignment } = require('./lead.assignment')
+const { notifyNewLead, notifyLeadAssigned } = require('./lead.notification')
 
 function normalizeFieldName(value) {
   return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -155,6 +156,11 @@ async function createLead(request, response, next) {
         assignedTo: selectedAssistantId,
       }),
     }))
+
+    void notifyNewLead({ lead, assistantId: assignedTo, settings }).catch((notifyError) => {
+      console.error('Lead notification error:', notifyError.message)
+    })
+
     return response.status(200).json({
       success: true,
       message: 'Your inquiry has been submitted successfully',
@@ -371,6 +377,13 @@ async function assignLead(request, response, next) {
       { returnDocument: 'after', runValidators: true },
     )
     if (!lead) return response.status(404).json({ success: false, message: 'Lead not found' })
+
+    if (assignedTo) {
+      void notifyLeadAssigned({ lead, assistantId: assignedTo }).catch((notifyError) => {
+        console.error('Lead assignment notification error:', notifyError.message)
+      })
+    }
+
     return response.json({ success: true, message: assignedTo ? 'Lead assigned successfully' : 'Lead unassigned', lead })
   } catch (error) {
     return next(error)

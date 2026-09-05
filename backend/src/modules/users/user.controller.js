@@ -52,9 +52,15 @@ async function createAssistant(request, response, next) {
   try {
     const name = String(request.body.name || '').trim()
     const username = String(request.body.username || '').trim().toLowerCase()
+    const email = String(request.body.email || '').trim().toLowerCase()
+    const phone = String(request.body.phone || '').trim()
     const password = String(request.body.password || '')
+
     if (!name || !username || password.length < 8) {
       return response.status(400).json({ success: false, message: 'Name, username and an 8-character password are required' })
+    }
+    if (email && !/^\S+@\S+\.\S+$/.test(email)) {
+      return response.status(400).json({ success: false, message: 'Please enter a valid email address' })
     }
     if (await User.exists({ username })) {
       return response.status(409).json({ success: false, message: 'This username is already in use' })
@@ -62,6 +68,8 @@ async function createAssistant(request, response, next) {
     const user = await User.create({
       name,
       username,
+      email,
+      phone,
       passwordHash: await bcrypt.hash(password, 12),
       role: 'agent',
       isActive: true,
@@ -75,7 +83,22 @@ async function createAssistant(request, response, next) {
 async function updateAssistant(request, response, next) {
   try {
     const set = {}
-    if (typeof request.body.isActive === 'boolean') set.isActive = request.body.isActive
+    if (typeof request.body.name === 'string' && request.body.name.trim()) {
+      set.name = request.body.name.trim()
+    }
+    if (typeof request.body.email === 'string') {
+      const email = request.body.email.trim().toLowerCase()
+      if (email && !/^\S+@\S+\.\S+$/.test(email)) {
+        return response.status(400).json({ success: false, message: 'Please enter a valid email address' })
+      }
+      set.email = email
+    }
+    if (typeof request.body.phone === 'string') {
+      set.phone = request.body.phone.trim()
+    }
+    if (typeof request.body.isActive === 'boolean') {
+      set.isActive = request.body.isActive
+    }
     if (request.body.password) {
       if (String(request.body.password).length < 8) return response.status(400).json({ success: false, message: 'Password must contain at least 8 characters' })
       set.passwordHash = await bcrypt.hash(String(request.body.password), 12)

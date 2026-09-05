@@ -25,8 +25,11 @@ function validateEnvironment() {
       if (urls.some((value) => !value.startsWith('https://'))) throw new Error(`${name} must use HTTPS in production`)
     }
   }
-  if (Boolean(process.env.RESEND_API_KEY) !== Boolean(process.env.EMAIL_FROM)) {
+  if (process.env.RESEND_API_KEY && !process.env.EMAIL_FROM && !process.env.SMTP_USER) {
     throw new Error('RESEND_API_KEY and EMAIL_FROM must be configured together')
+  }
+  if (Boolean(process.env.SMTP_USER) !== Boolean(process.env.SMTP_PASS)) {
+    throw new Error('SMTP_USER and SMTP_PASS must be configured together')
   }
   if (Boolean(process.env.TURNSTILE_SITE_KEY) !== Boolean(process.env.TURNSTILE_SECRET_KEY)) {
     throw new Error('TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be configured together')

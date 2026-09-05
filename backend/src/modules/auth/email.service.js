@@ -1,6 +1,35 @@
+const nodemailer = require('nodemailer')
+
+let cachedTransporter = null
+
+function getTransporter() {
+  const user = String(process.env.SMTP_USER || process.env.GMAIL_USER || '').trim()
+  const pass = String(process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '').trim()
+  if (!user || !pass) return null
+
+  if (!cachedTransporter) {
+    cachedTransporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user, pass },
+    })
+  }
+  return { transporter: cachedTransporter, user }
+}
+
 async function sendEmail({ to, subject, html }) {
+  const smtp = getTransporter()
+  const from = String(process.env.EMAIL_FROM || (smtp ? `Nexora CRM <${smtp.user}>` : '')).trim()
+
+  if (smtp) {
+    return smtp.transporter.sendMail({
+      from,
+      to,
+      subject,
+      html,
+    })
+  }
+
   const apiKey = String(process.env.RESEND_API_KEY || '')
-  const from = String(process.env.EMAIL_FROM || '')
   if (!apiKey || !from) throw new Error('Email service is not configured')
 
   const response = await fetch('https://api.resend.com/emails', {
@@ -33,4 +62,4 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[character])
 }
 
-module.exports = { sendAdminLoginAlert, sendPasswordResetEmail }
+module.exports = { escapeHtml, sendAdminLoginAlert, sendEmail, sendPasswordResetEmail }

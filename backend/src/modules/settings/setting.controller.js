@@ -3,7 +3,7 @@ const Setting = require('../../models/Setting.model')
 const allowedFields = [
   'companyName', 'companyPhone', 'companyEmail', 'companyAddress', 'companyLogo', 'currency', 'timezone',
   'autoAssignment', 'maxOpenLeadsPerAssistant', 'defaultTask', 'followUpReminderHours',
-  'notifyNewLead', 'notifyFollowUpDue', 'notifyOverdue', 'notifySaleClosed',
+  'notifyNewLead', 'notifyAdminNewLead', 'notifyFollowUpDue', 'notifyOverdue', 'notifySaleClosed',
   'defaultCommissionPercent', 'requirePaymentStatus',
 ]
 
@@ -17,7 +17,7 @@ async function getPublicSettings(_request, response, next) {
       { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true },
     ).select(publicFields)
     const turnstileSiteKey = String(process.env.TURNSTILE_SITE_KEY || '')
-    const publicFormEnabled = process.env.NODE_ENV !== 'production' || Boolean(turnstileSiteKey && process.env.TURNSTILE_SECRET_KEY)
+    const publicFormEnabled = true
     return response.json({
       success: true,
       settings,

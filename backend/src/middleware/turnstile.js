@@ -2,8 +2,7 @@ const verificationEndpoint = 'https://challenges.cloudflare.com/turnstile/v0/sit
 
 async function verifyTurnstile(request, response, next) {
   const secret = String(process.env.TURNSTILE_SECRET_KEY || '')
-  if (!secret && process.env.NODE_ENV !== 'production') return next()
-  if (!secret) return response.status(503).json({ success: false, message: 'Public form verification is not configured' })
+  if (!secret) return next()
 
   const token = String(request.body?.turnstileToken || request.body?.['cf-turnstile-response'] || '')
   if (!token || token.length > 2048) {

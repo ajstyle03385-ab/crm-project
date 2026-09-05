@@ -21,6 +21,7 @@ const settingSchema = new mongoose.Schema({
   },
   followUpReminderHours: { type: Number, min: 1, max: 168, default: 24 },
   notifyNewLead: { type: Boolean, default: true },
+  notifyAdminNewLead: { type: Boolean, default: true },
   notifyFollowUpDue: { type: Boolean, default: true },
   notifyOverdue: { type: Boolean, default: true },
   notifySaleClosed: { type: Boolean, default: true },
