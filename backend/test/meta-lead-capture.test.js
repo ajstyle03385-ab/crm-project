@@ -115,6 +115,40 @@ test('does not lose an email-contactable Meta lead because its test phone is inv
   }
 })
 
+test('captures a Meta lead even when Meta sends no name or contact method', async () => {
+  const originals = { leadFindOne: Lead.findOne, leadCreate: Lead.create, projectDistinct: Project.distinct, settingFindOne: Setting.findOne, userFind: User.find }
+  let createdLead
+  Lead.findOne = async () => null
+  Lead.create = async (lead) => { createdLead = lead; return { id: 'crm-any-meta-lead' } }
+  Setting.findOne = async () => null
+  Project.distinct = async () => []
+  User.find = () => ({ select() { return this }, async sort() { return [] } })
+  const request = {
+    body: { metaLeadId: '1482728043695917', metaPageId: 'page-1', metaFormId: 'form-1', budget: '50 lac', property_type: 'Villa' },
+    params: {},
+    integrationProject: { id: 'project-1', _id: 'project-1', name: 'AJ Style', slug: 'aj-style' },
+    externalIntegration: true,
+    leadSource: 'Meta Lead Ads',
+    is: () => false,
+  }
+  try {
+    const response = responseRecorder()
+    await createLead(request, response, (error) => { throw error })
+    assert.equal(response.statusCode, 200)
+    assert.equal(createdLead.name, 'Meta Lead 1482728043695917')
+    assert.equal(createdLead.phone, '')
+    assert.equal(createdLead.email, '')
+    assert.equal(createdLead.budget, '50 lac')
+    assert.equal(createdLead.propertyType, 'Villa')
+  } finally {
+    Lead.findOne = originals.leadFindOne
+    Lead.create = originals.leadCreate
+    Setting.findOne = originals.settingFindOne
+    Project.distinct = originals.projectDistinct
+    User.find = originals.userFind
+  }
+})
+
 test('keeps non-Meta form submissions strict about email and phone', async () => {
   const response = responseRecorder()
   await createLead({ body: { name: 'Test Person', phone: '+923001234567' }, params: {}, is: () => false }, response, (error) => { throw error })

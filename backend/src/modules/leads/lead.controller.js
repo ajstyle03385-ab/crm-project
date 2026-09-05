@@ -42,7 +42,7 @@ async function createLead(request, response, next) {
   try {
     const body = request.body || {}
     const explicitName = String(readIncomingField(body, ['name', 'fullName', 'yourName'])).trim()
-    const name = explicitName || [readIncomingField(body, ['firstName']), readIncomingField(body, ['lastName'])].map((value) => String(value || '').trim()).filter(Boolean).join(' ')
+    let name = explicitName || [readIncomingField(body, ['firstName']), readIncomingField(body, ['lastName'])].map((value) => String(value || '').trim()).filter(Boolean).join(' ')
     let phone = String(readIncomingField(body, ['phone', 'phoneNumber', 'contact', 'contactNumber', 'mobile', 'mobileNumber', 'whatsapp'])).trim()
     let email = String(readIncomingField(body, ['email', 'emailAddress'])).trim().toLowerCase()
     const projectSlug = String(request.publicFormProjectSlug || readProjectReference(body, 'slug')).trim()
@@ -68,10 +68,13 @@ async function createLead(request, response, next) {
       unverifiedMetaEmail = email
       email = ''
     }
+    if (isMetaLead && !name) {
+      name = metaLeadId ? `Meta Lead ${metaLeadId}` : 'Meta Lead'
+    }
 
     const integrationToken = String(request.params.integrationToken || '').trim()
     const contactMissing = isMetaLead ? (!email && !phone) : (!email || !phone)
-    if (!name || contactMissing || (!request.integrationProject && !integrationToken && !projectSlug && !projectId)) {
+    if (!name || (!isMetaLead && contactMissing) || (!request.integrationProject && !integrationToken && !projectSlug && !projectId)) {
       return response.status(400).json({
         success: false,
         message: isMetaLead ? 'Meta lead must contain a name and at least one contact method (email or phone)' : 'Name, email, phone and project are required',
