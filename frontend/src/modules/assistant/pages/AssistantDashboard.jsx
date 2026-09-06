@@ -1,10 +1,9 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import ThemeToggle from '../../../Components/ThemeToggle'
-import { getAssignedLeads, getAssistantSettings, updateAssignedLeadActivity, updateAssignedLeadTask } from '../../../services/crmApi'
+import { getAssignedLeads, getAssistantSettings, updateAssignedLeadTask } from '../../../services/crmApi'
 import { useBranding } from '../../../context/BrandingContext'
 import BrandLogo from '../../../Components/BrandLogo'
 import LeadDetailsModal from '../../leads/components/LeadDetailsModal'
-import LeadInformation from '../../leads/components/LeadInformation'
 
 const taskOptions = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
 
@@ -12,14 +11,11 @@ function AssistantDashboard({ user, onLogout }) {
   const { branding } = useBranding()
   const [leads, setLeads] = useState([])
   const [selectedLead, setSelectedLead] = useState(null)
-  const [saleClosingLeadId, setSaleClosingLeadId] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [activeList, setActiveList] = useState('new')
   const [newLeadAlert, setNewLeadAlert] = useState(null)
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted')
-  const [editingLeadId, setEditingLeadId] = useState('')
-  const [inlineForm, setInlineForm] = useState({ contactNote: '', status: 'Contacted', scheduleFollowUp: false, followUpAt: '', followUpNote: '' })
   const [crmSettings, setCrmSettings] = useState({ notifyNewLead: true, notifyFollowUpDue: true, notifyOverdue: true, followUpReminderHours: 24, defaultCommissionPercent: 0 })
   const knownLeadIds = useRef(new Set())
   const hasLoadedLeads = useRef(false)
@@ -114,57 +110,6 @@ function AssistantDashboard({ user, onLogout }) {
     }
   }
 
-  const openLeadDetails = (lead) => {
-    setSaleClosingLeadId('')
-    setSelectedLead(lead)
-  }
-
-  const openInlineUpdate = (lead) => {
-    if (editingLeadId === lead.id) {
-      setEditingLeadId('')
-      return
-    }
-    setEditingLeadId(lead.id)
-    setInlineForm({
-      contactNote: '',
-      status: lead.status === 'New' ? 'Contacted' : lead.status,
-      scheduleFollowUp: Boolean(lead.followUpAt),
-      followUpAt: lead.followUpAt ? new Date(lead.followUpAt).toISOString().slice(0, 16) : '',
-      followUpNote: lead.followUpNote || '',
-    })
-  }
-
-  const saveInlineUpdate = async (lead) => {
-    if (!inlineForm.contactNote.trim()) {
-      setError('Please write the conversation description')
-      return
-    }
-    if (inlineForm.scheduleFollowUp && !inlineForm.followUpAt) {
-      setError('Please select the follow-up date and time')
-      return
-    }
-    setError('')
-    try {
-      const result = await updateAssignedLeadActivity(lead.id, {
-        contactNote: inlineForm.contactNote,
-        status: inlineForm.status,
-        rating: lead.rating || 0,
-        closeReason: '',
-        scheduleFollowUp: inlineForm.scheduleFollowUp,
-        followUpAt: inlineForm.scheduleFollowUp ? new Date(inlineForm.followUpAt).toISOString() : null,
-        followUpNote: inlineForm.scheduleFollowUp ? inlineForm.followUpNote : '',
-      })
-      const updatedLead = result.lead
-      setLeads((current) => current.map((item) => item.id === updatedLead.id ? updatedLead : item))
-      if (updatedLead.followUpAt) setActiveList('followUps')
-      else if (updatedLead.status === 'New') setActiveList('new')
-      else setActiveList('pipeline')
-      setEditingLeadId('')
-    } catch (requestError) {
-      setError(requestError.message)
-    }
-  }
-
   const newLeads = leads.filter((lead) => lead.status === 'New' && !lead.followUpAt)
   const followUps = leads.filter((lead) => lead.followUpAt && !['Sale Closed', 'Lost'].includes(lead.status))
   const followUpsDueToday = followUps
@@ -199,7 +144,7 @@ function AssistantDashboard({ user, onLogout }) {
       </header>
       <div className="mx-auto max-w-7xl p-4 sm:p-7">
         {newLeadAlert && (
-          <button className="mb-5 flex w-full items-start justify-between gap-4 rounded-2xl border border-amber-300 bg-amber-100 p-4 text-left shadow-lg shadow-amber-500/10" onClick={() => { setActiveList('new'); openLeadDetails(newLeadAlert); setNewLeadAlert(null) }} type="button">
+          <button className="mb-5 flex w-full items-start justify-between gap-4 rounded-2xl border border-amber-300 bg-amber-100 p-4 text-left shadow-lg shadow-amber-500/10" onClick={() => { setActiveList('new'); setSelectedLead(newLeadAlert); setNewLeadAlert(null) }} type="button">
             <span><span className="block text-sm font-bold text-amber-950">New lead assigned!</span><span className="mt-1 block text-xs text-amber-800">{newLeadAlert.name} · {newLeadAlert.projectName} · {newLeadAlert.phone}</span></span>
             <span className="text-xs font-bold text-amber-800">View lead →</span>
           </button>
@@ -292,9 +237,8 @@ function AssistantDashboard({ user, onLogout }) {
                   {visibleLeads.map((lead) => {
                     const contacted = Boolean(lead.lastContactAt) || lead.status !== 'New'
                     return (
-                      <Fragment key={lead.id}>
                       <tr className="transition hover:bg-amber-50/40" key={lead.id}>
-                        <td className="px-5 py-4 font-bold text-stone-950"><button className="text-left underline decoration-stone-300 underline-offset-4 hover:text-amber-700" onClick={() => openLeadDetails(lead)} type="button">{lead.name}</button></td>
+                        <td className="px-5 py-4 font-bold text-stone-950">{lead.name}</td>
                         <td className="px-4 py-4">{lead.phone?.trim() ? <a className="font-semibold text-stone-700 hover:text-amber-700" href={`tel:${lead.phone}`}>{lead.phone}</a> : <span className="text-xs text-stone-500">Not provided</span>}</td>
                         <td className="px-4 py-4 text-stone-600">{lead.projectName}</td>
                         <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${contacted ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>{contacted ? 'Contacted' : 'Uncontacted'}</span></td>
@@ -312,55 +256,10 @@ function AssistantDashboard({ user, onLogout }) {
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex flex-wrap justify-end gap-2">
-                            <button className="rounded-lg border border-stone-200 px-3 py-2 text-[10px] font-bold text-stone-700" onClick={() => openLeadDetails(lead)} type="button">View Details</button>
-                            {lead.status !== 'Sale Closed' && lead.status !== 'Lost' && <button className="rounded-lg border border-stone-200 px-3 py-2 text-[10px] font-bold text-stone-700" onClick={() => openInlineUpdate(lead)} type="button">{editingLeadId === lead.id ? 'Close Update' : 'Update List'}</button>}
-                            {lead.status !== 'Sale Closed' && lead.status !== 'Lost' && <button className="rounded-lg bg-emerald-600 px-3 py-2 text-[10px] font-bold text-white" onClick={() => { setSaleClosingLeadId(lead.id); setSelectedLead(lead) }} type="button">Close sale</button>}
+                            <button className="rounded-lg border border-stone-200 px-3 py-2 text-[10px] font-bold text-stone-700" onClick={() => setSelectedLead(lead)} type="button">View Details</button>
                           </div>
                         </td>
                       </tr>
-                      {editingLeadId === lead.id && (
-                        <tr className="bg-amber-50/40">
-                          <td className="px-5 py-5" colSpan="7">
-                            <section className="mb-6 border-b border-stone-200 pb-6" aria-label={`Lead information for ${lead.name}`}>
-                              <h3 className="mb-3 text-base font-bold text-stone-950">Client details &amp; history</h3>
-                              <LeadInformation lead={lead} assistantMode />
-                            </section>
-                            <div className="grid gap-4 lg:grid-cols-2">
-                              <label className="text-xs font-bold uppercase tracking-wider text-stone-500 lg:col-span-2">
-                                Conversation description *
-                                <textarea className="mt-2 min-h-24 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm font-medium normal-case tracking-normal outline-none focus:border-amber-500" onChange={(event) => setInlineForm((current) => ({ ...current, contactNote: event.target.value }))} placeholder="What did the client say? Record requirements, response and agreed next step..." value={inlineForm.contactNote} />
-                              </label>
-                              <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
-                                Lead status
-                                <select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-semibold normal-case tracking-normal outline-none focus:border-amber-500" onChange={(event) => setInlineForm((current) => ({ ...current, status: event.target.value }))} value={inlineForm.status}>
-                                  {['New', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Lost'].map((status) => <option key={status}>{status}</option>)}
-                                </select>
-                              </label>
-                              <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-                                <span><span className="block text-sm font-bold text-amber-950">Schedule follow-up?</span><span className="mt-1 block text-xs font-normal text-amber-700">Check to enter follow-up details.</span></span>
-                                <input checked={inlineForm.scheduleFollowUp} className="h-5 w-5 accent-amber-500" onChange={(event) => setInlineForm((current) => ({ ...current, scheduleFollowUp: event.target.checked }))} type="checkbox" />
-                              </label>
-                              {inlineForm.scheduleFollowUp && (
-                                <>
-                                  <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
-                                    Follow-up date &amp; time *
-                                    <input className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-medium normal-case tracking-normal outline-none focus:border-amber-500" min={new Date().toISOString().slice(0, 16)} onChange={(event) => setInlineForm((current) => ({ ...current, followUpAt: event.target.value }))} type="datetime-local" value={inlineForm.followUpAt} />
-                                  </label>
-                                  <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
-                                    Follow-up details
-                                    <input className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-medium normal-case tracking-normal outline-none focus:border-amber-500" onChange={(event) => setInlineForm((current) => ({ ...current, followUpNote: event.target.value }))} placeholder="What should be discussed next?" value={inlineForm.followUpNote} />
-                                  </label>
-                                </>
-                              )}
-                              <div className="flex justify-end gap-2 lg:col-span-2">
-                                <button className="rounded-xl px-4 py-3 text-xs font-bold text-stone-500" onClick={() => setEditingLeadId('')} type="button">Cancel</button>
-                                <button className="rounded-xl bg-amber-400 px-6 py-3 text-xs font-bold text-stone-950" onClick={() => saveInlineUpdate(lead)} type="button">{inlineForm.scheduleFollowUp ? 'Update & Schedule Follow-up' : 'Update Lead List'}</button>
-                              </div>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                      </Fragment>
                     )
                   })}
                   {visibleLeads.length === 0 && <tr><td className="px-5 py-12 text-center text-sm text-stone-400" colSpan="7">No leads in this list. Leads move here automatically when their status or follow-up changes.</td></tr>}
@@ -371,7 +270,7 @@ function AssistantDashboard({ user, onLogout }) {
           </>
         )}
       </div>
-      <LeadDetailsModal assistantMode defaultCommission={crmSettings.defaultCommissionPercent} initialStatus={selectedLead?.id === saleClosingLeadId ? 'Sale Closed' : ''} lead={selectedLead} onClose={() => { setSelectedLead(null); setSaleClosingLeadId('') }} onUpdated={updated} />
+      <LeadDetailsModal assistantMode defaultCommission={crmSettings.defaultCommissionPercent} lead={selectedLead} onClose={() => setSelectedLead(null)} onUpdated={updated} />
     </main>
   )
 }

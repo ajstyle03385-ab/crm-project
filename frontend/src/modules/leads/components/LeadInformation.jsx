@@ -40,10 +40,10 @@ function LeadInformation({ lead, assistantMode = false }) {
   return (
     <>
     <div className="grid gap-3 sm:grid-cols-2">
-      <DetailItem label="Phone" value={lead.phone?.trim() || 'Not provided'} />
-      <DetailItem label="Email" value={lead.email?.trim() || 'Not provided'} />
-      <DetailItem label="Budget" value={lead.budget?.trim() || 'Not provided'} />
-      <DetailItem label="Property type" value={lead.propertyType?.trim() || 'Not provided'} />
+      <DetailItem label="Phone" value={lead.phone} />
+      <DetailItem label="Email" value={lead.email} />
+      <DetailItem label="Budget" value={lead.budget} />
+      <DetailItem label="Property type" value={lead.propertyType} />
       <DetailItem label="Source" value={lead.source} />
       {!assistantMode && lead.assignmentEmailStatus && <DetailItem label="Assignment email" value={{
         sending: 'Sending — reopen this lead to refresh',
@@ -53,7 +53,7 @@ function LeadInformation({ lead, assistantMode = false }) {
         disabled: 'Not sent — new lead notifications are disabled',
       }[lead.assignmentEmailStatus] || 'No email status recorded'} />}
       {lead.metaCreatedAt && <DetailItem label="Meta submitted" value={new Date(lead.metaCreatedAt).toLocaleString()} />}
-      {lead.metaRecoverySource && <DetailItem label="Meta delivery path" value={lead.metaRecoverySource === 'reconciliation' ? 'Missed-lead recovery' : 'Webhook'} />}
+      {!assistantMode && lead.metaRecoverySource && <DetailItem label="Meta delivery path" value={lead.metaRecoverySource === 'reconciliation' ? 'Missed-lead recovery' : 'Webhook'} />}
       <DetailItem label="Rating" value={lead.rating ? `${lead.rating} / 5` : ''} />
       <DetailItem label="Current task" value={lead.task} />
       {lead.followUpAt && <DetailItem label="Next follow-up" value={new Date(lead.followUpAt).toLocaleString()} />}
@@ -74,7 +74,7 @@ function LeadInformation({ lead, assistantMode = false }) {
       <p className="mt-2 whitespace-pre-wrap text-base leading-7 text-stone-800 [overflow-wrap:anywhere]">{lead.message}</p>
     </div>}
 
-    {lead.lastContactNote && (
+    {lead.lastContactNote && !(lead.interactionHistory || []).length && (
       <div className="mt-5 rounded-xl bg-blue-50 p-4">
         <p className="text-[10px] font-bold uppercase tracking-wider text-blue-700">Last conversation</p>
         <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-blue-950">{lead.lastContactNote}</p>
