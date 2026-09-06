@@ -4,12 +4,26 @@ import { archiveLead, assignLead, getAssistants, updateAssignedLeadActivity, upd
 const leadStatuses = ['New', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
 
 function DetailItem({ label, value }) {
+  if (value === null || value === undefined || String(value).trim() === '') return null
   return (
-    <div className="rounded-xl bg-stone-50 p-4">
-      <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">{label}</p>
-      <p className="mt-1 break-words text-sm font-semibold text-stone-800">{value || 'Not specified'}</p>
+    <div className="min-w-0 rounded-xl bg-stone-50 p-4">
+      <p className="text-sm font-medium leading-5 text-stone-600 [overflow-wrap:anywhere]">{label}</p>
+      <p className="mt-2 whitespace-pre-wrap text-base font-semibold leading-6 text-stone-900 [overflow-wrap:anywhere]">{value}</p>
     </div>
   )
+}
+
+function readableLabel(label) {
+  const text = label.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
+  return text.charAt(0).toUpperCase() + text.slice(1).toLowerCase()
+}
+
+function readableAnswer(value) {
+  if (Array.isArray(value)) return value.map(readableAnswer).filter(Boolean).join(', ')
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'object') return JSON.stringify(value, null, 2)
+  const text = String(value).trim()
+  return /https?:\/\/|@/i.test(text) ? text : text.replace(/_/g, ' ')
 }
 
 function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initialStatus = '', lead, onArchived, onClose, onUpdated }) {
@@ -72,7 +86,7 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
   const hiddenCustomFields = new Set(['name', 'fullname', 'email', 'emailaddress', 'phone', 'contact', 'contactnumber', 'mobile', 'propertytype', 'property', 'ourvillas', 'villatype', 'villadetails', 'villaselection', 'selectvilla', 'villa', 'projectslug', 'projectid', 'date', 'time', 'pageurl', 'useragent', 'remoteip', 'poweredby', 'formid', 'formname'])
   const visibleCustomFields = Object.entries(lead.customFields || {}).filter(([key, value]) => {
     const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, '')
-    return value !== '' && value !== null && value !== undefined
+    return readableAnswer(value) !== ''
       && !hiddenCustomFields.has(normalizedKey)
       && !normalizedKey.includes('projectslug')
   })
@@ -155,10 +169,10 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 backdrop-blur-sm" onMouseDown={onClose} role="presentation">
-      <section aria-labelledby="lead-details-title" aria-modal="true" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl" onMouseDown={(event) => event.stopPropagation()} role="dialog">
-        <header className="sticky top-0 z-10 flex items-start justify-between border-b border-stone-100 bg-white px-6 py-5">
-          <div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-0 backdrop-blur-sm sm:p-4" onMouseDown={onClose} role="presentation">
+      <section aria-labelledby="lead-details-title" aria-modal="true" className="h-[100dvh] w-full max-w-3xl overflow-x-hidden overflow-y-auto overscroll-contain bg-white shadow-2xl sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl [&_input]:min-w-0 [&_input]:text-base [&_select]:min-w-0 [&_select]:text-base [&_textarea]:text-base" onMouseDown={(event) => event.stopPropagation()} role="dialog">
+        <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-stone-100 bg-white px-4 py-4 sm:px-6 sm:py-5">
+          <div className="min-w-0 [overflow-wrap:anywhere]">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-600">Lead details</p>
             <h2 className="mt-1 text-2xl font-bold text-stone-950" id="lead-details-title">{lead.name}</h2>
             <p className="mt-1 text-xs text-stone-400">Received {new Date(lead.createdAt).toLocaleString()}</p>
@@ -166,8 +180,8 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
           <button aria-label="Close lead details" className="grid h-10 w-10 place-items-center rounded-xl bg-stone-100 text-xl text-stone-500 transition hover:bg-stone-950 hover:text-white" onClick={onClose} type="button">×</button>
         </header>
 
-        <div className="p-6">
-          <div className="mb-5 flex items-center justify-between rounded-xl bg-amber-50 px-4 py-3">
+        <div className="p-4 sm:p-6">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 px-4 py-3">
             <span className="text-sm font-semibold text-amber-900">{lead.projectName}</span>
             <span className={`rounded-full px-3 py-1 text-xs font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' ? 'bg-rose-600 text-white' : 'bg-amber-200 text-amber-900'}`}>{lead.status}</span>
           </div>
@@ -192,7 +206,7 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
             <DetailItem label="Budget" value={lead.budget} />
             <DetailItem label="Property type" value={lead.propertyType} />
             <DetailItem label="Source" value={lead.source} />
-            {!assistantMode && <DetailItem label="Assignment email" value={{
+            {!assistantMode && lead.assignmentEmailStatus && <DetailItem label="Assignment email" value={{
               sending: 'Sending — reopen this lead to refresh',
               accepted: 'Accepted by email provider (inbox delivery not confirmed)',
               failed: 'Failed — check email provider settings and server logs',
@@ -201,23 +215,23 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
             }[lead.assignmentEmailStatus] || 'No email status recorded'} />}
             {lead.metaCreatedAt && <DetailItem label="Meta submitted" value={new Date(lead.metaCreatedAt).toLocaleString()} />}
             {lead.metaRecoverySource && <DetailItem label="Meta delivery path" value={lead.metaRecoverySource === 'reconciliation' ? 'Missed-lead recovery' : 'Webhook'} />}
-            <DetailItem label="Rating" value={lead.rating ? `${lead.rating} / 5` : 'Not rated'} />
-            <DetailItem label="Current task" value={lead.task || 'Contact Lead'} />
+            <DetailItem label="Rating" value={lead.rating ? `${lead.rating} / 5` : ''} />
+            <DetailItem label="Current task" value={lead.task} />
           </div>
 
           {visibleCustomFields.length > 0 && (
             <section className="mt-5 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-blue-800">Website form details</h3>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                {visibleCustomFields.map(([label, value]) => <DetailItem key={label} label={label} value={Array.isArray(value) ? value.join(', ') : String(value)} />)}
+              <h3 className="text-base font-bold text-blue-900">Client form answers</h3>
+              <div className="mt-3 grid gap-3">
+                {visibleCustomFields.map(([label, value]) => <DetailItem key={label} label={readableLabel(label)} value={readableAnswer(value)} />)}
               </div>
             </section>
           )}
 
-          <div className="mt-3 rounded-xl bg-stone-50 p-4">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">Client inquiry</p>
-            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-stone-700">{lead.message || 'No message provided.'}</p>
-          </div>
+          {lead.message?.trim() && <div className="mt-3 rounded-xl bg-stone-50 p-4">
+            <p className="text-sm font-medium text-stone-600">Client inquiry</p>
+            <p className="mt-2 whitespace-pre-wrap text-base leading-7 text-stone-800 [overflow-wrap:anywhere]">{lead.message}</p>
+          </div>}
 
           {lead.lastContactNote && (
             <div className="mt-5 rounded-xl bg-blue-50 p-4">
@@ -244,7 +258,7 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
           )}
 
           <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-            <a className="flex-1 rounded-xl bg-stone-950 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-amber-500 hover:text-stone-950" href={`tel:${lead.phone}`}>Call client</a>
+            {lead.phone?.trim() && <a className="flex-1 rounded-xl bg-stone-950 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-amber-500 hover:text-stone-950" href={`tel:${lead.phone}`}>Call client</a>}
             {lead.email && <a className="flex-1 rounded-xl border border-stone-200 px-4 py-3 text-center text-sm font-bold text-stone-700 transition hover:border-amber-400" href={`mailto:${lead.email}`}>Send email</a>}
           </div>
 
