@@ -52,7 +52,7 @@ function Icon({ name, className = 'h-5 w-5' }) {
 
 function StatCard({ title, value, change, icon, detail, positive = true }) {
   return (
-    <article className="group rounded-2xl border border-stone-200/80 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg">
+    <article className="crm-stat-card group rounded-2xl border border-stone-200/80 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg">
       <div className="flex items-start justify-between">
         <div className="grid h-11 w-11 place-items-center rounded-xl bg-amber-50 text-amber-700">
           <Icon name={icon} />
@@ -369,7 +369,7 @@ function AdminDashboard({ onLogout }) {
             <span className="mt-1 block text-xs text-emerald-800">{saleClosedAlert.name} · {saleClosedAlert.projectName} · Closed by {saleClosedAlert.saleClosedByName || 'team member'}</span>
           </button>
         )}
-        <header className="print:hidden sticky top-0 z-20 flex h-20 items-center justify-between border-b border-stone-200/80 bg-[#f7f6f2]/90 px-4 backdrop-blur-xl sm:px-7 lg:px-9">
+        <header className="crm-topbar print:hidden sticky top-0 z-20 flex h-20 items-center justify-between border-b border-stone-200/80 bg-[#f7f6f2]/90 px-4 backdrop-blur-xl sm:px-7 lg:px-9">
           <div className="flex items-center gap-4">
             <button className="grid h-10 w-10 place-items-center rounded-xl border border-stone-200 bg-white lg:hidden" onClick={() => setSidebarOpen(true)} aria-label="Open navigation">
               <span className="text-xl">☰</span>

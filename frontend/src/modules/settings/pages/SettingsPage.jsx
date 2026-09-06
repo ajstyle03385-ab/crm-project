@@ -115,7 +115,7 @@ function SettingsPage({ onSaved }) {
       <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
         <h3 className="text-lg font-bold text-stone-950">Lead Assignment</h3>
         <div className="mt-5 space-y-3">
-          <SwitchField checked={form.autoAssignment} description="Distribute each new lead fairly among active assistants using round-robin assignment." label="Automatic lead assignment" onChange={(value) => update('autoAssignment', value)} />
+          <SwitchField checked={form.autoAssignment} description="Assign each new lead to the eligible assistant with the fewest total assigned leads, matching dashboard counts. Archived leads are excluded; equal counts use rotation." label="Automatic lead assignment" onChange={(value) => update('autoAssignment', value)} />
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="text-sm font-semibold text-stone-700">Maximum open leads per assistant<input className="mt-2 w-full rounded-xl border border-stone-200 px-4 py-3 font-normal outline-none focus:border-amber-500" min="0" onChange={(event) => update('maxOpenLeadsPerAssistant', Number(event.target.value))} type="number" value={form.maxOpenLeadsPerAssistant} /><span className="mt-1 block text-xs font-normal text-stone-400">Use 0 for no limit.</span></label>
             <label className="text-sm font-semibold text-stone-700">Default task for new leads<select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 outline-none" onChange={(event) => update('defaultTask', event.target.value)} value={form.defaultTask}>{taskOptions.map((task) => <option key={task}>{task}</option>)}</select></label>

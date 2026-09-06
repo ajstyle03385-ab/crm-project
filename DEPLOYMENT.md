@@ -64,6 +64,10 @@ For key rotation, move the old key to `META_TOKEN_ENCRYPTION_KEY_PREVIOUS`, plac
 
 ## Container commands
 
+### Count-balanced assignment
+
+Automatic assignment selects the eligible active agent with the fewest non-archived assigned leads across all projects, matching the dashboard total (including completed leads and manual assignments). Existing assignments are not moved. The open-lead limit remains a separate eligibility check. Project teams and exclusive-team restrictions still apply. A rotation cursor breaks ties only between agents at the minimum count. The existing MongoDB assignment lease now covers count, selection and lead creation even when the open-lead limit is zero, so simultaneous incoming leads see preceding committed assignments.
+
 ### Assignment email delivery
 
 Set `RESEND_API_KEY` and `EMAIL_FROM` (an address on your verified sender domain) in the hosting environment. HTTPS Resend sending takes priority over legacy Gmail credentials. Render free services block outbound SMTP ports, so Gmail SMTP alone cannot send from those plans. Each assistant needs an email address in Team, and automatic assignment email requires the New Lead notification setting enabled.

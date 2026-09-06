@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createProject, deleteProject as deleteProjectApi, getProjects } from '../../../services/crmApi'
 import ProjectCRMEditor from '../components/ProjectCRMEditor'
 import LeadSourceConnector from '../components/LeadSourceConnector'
+import ProjectArtwork from '../components/ProjectArtwork'
 
 const emptyForm = {
   name: '',
@@ -92,16 +93,23 @@ function ProjectsPage({ onProjectsChanged }) {
   }
 
   return (
-    <section>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <section className="project-workspace">
+      <div className="project-page-heading">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-stone-950">Projects</h2>
-          <p className="mt-1 text-sm text-stone-500">Add projects and automatically generate a public CRM inquiry form.</p>
+          <p className="crm-eyebrow">YOUR PROPERTY WORKSPACE</p>
+          <h2>Your portfolio, connected.</h2>
+          <p className="project-page-description">Manage your properties, capture inquiries and connect every lead source.</p>
         </div>
-        <button onClick={() => setShowForm((current) => !current)} className="rounded-xl bg-stone-950 px-5 py-3 text-sm font-bold text-white transition hover:bg-amber-500 hover:text-stone-950">
+        <button onClick={() => setShowForm((current) => !current)} className="crm-button-primary">
           {showForm ? 'Close form' : '+ Add Project'}
         </button>
       </div>
+
+      {!loading && <div className="project-overview" aria-label="Portfolio overview">
+        <div><span className="project-metric-icon" aria-hidden="true">◈</span><div><span className="project-metric-value">{projects.length}</span><span className="project-metric-label">Total projects</span></div></div>
+        <div><span className="project-metric-dot" aria-hidden="true" /><div><span className="project-metric-value">{projects.filter((project) => project.status === 'active').length}</span><span className="project-metric-label">Active projects</span></div></div>
+        <p>Each project has its own inquiry form and lead connections.</p>
+      </div>}
 
       {error && <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
       {createdLink && (
@@ -148,7 +156,7 @@ function ProjectsPage({ onProjectsChanged }) {
               </div>
             </div>
           </div>
-          <button disabled={saving} className="mt-5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 px-6 py-3 text-sm font-bold text-stone-950 disabled:opacity-60">
+          <button disabled={saving} className="crm-button-primary mt-5 disabled:opacity-60">
             {saving ? 'Creating...' : 'Create project & CRM form'}
           </button>
         </form>
@@ -157,44 +165,41 @@ function ProjectsPage({ onProjectsChanged }) {
       {loading ? (
         <p className="mt-8 text-sm text-stone-500">Loading projects...</p>
       ) : (
-        <div className="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <div className={`project-grid ${projects.length === 1 ? 'project-grid-single' : ''}`}>
           {projects.map((project, index) => (
-            <article key={project.id} className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
-              <div className="relative h-24 bg-gradient-to-br from-stone-950 via-stone-800 to-amber-700 p-4 text-white">
-                <span className="rounded-full bg-amber-400 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-stone-950">Active</span>
-                <span className="absolute bottom-2 right-4 text-5xl font-black text-white/10">0{index + 1}</span>
-                <button aria-label={`Delete ${project.name}`} className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-lg bg-white/10 text-white transition hover:bg-rose-500 disabled:opacity-50" disabled={deletingProjectId === project.id} onClick={() => handleDeleteProject(project.id)} title="Delete project" type="button">
-                  <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m-9 0 1 15h8l1-15M10 10v7m4-7v7" /></svg>
-                </button>
+            <article key={project.id} className="project-card">
+              <div className="project-card-cover">
+                <div className="project-cover-top"><span className="project-cover-label">PROPERTY COLLECTION</span><span className="project-cover-number">{String(index + 1).padStart(2, '0')}</span></div>
+                <ProjectArtwork />
+                <div className="project-cover-bottom"><span>{project.type || 'Real estate'}</span><span>PROJECT</span></div>
               </div>
-              <div className="p-4">
-                <h3 className="text-lg font-bold text-stone-950">{project.name}</h3>
+              <div className="project-card-body">
+                <div className="project-card-topline">
+                  <span className={`project-status ${project.status === 'active' ? 'is-active' : ''}`}><i />{project.status === 'active' ? 'Active project' : 'Inactive project'}</span>
+                  <button aria-label={`Delete ${project.name}`} className="project-delete" disabled={deletingProjectId === project.id} onClick={() => handleDeleteProject(project.id)} title="Delete project" type="button"><svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-9 0 1 15h8l1-15M10 10v7m4-7v7" /></svg></button>
+                </div>
+                <h3 className="project-card-title">{project.name}</h3>
                 <p className="mt-1 text-xs font-medium text-amber-700">{project.type} · {project.location}</p>
-                <p className="mt-3 min-h-10 text-xs leading-5 text-stone-500">{project.description || 'Project details can be added later.'}</p>
-                <div className="mt-3 flex flex-wrap gap-1.5">
+                {project.description && <p className="project-card-description">{project.description}</p>}
+                <div className="project-property-tags">
                   {(project.propertyOptions?.length ? project.propertyOptions : defaultPropertyOptions).map((option) => (
-                    <span className="rounded-full bg-stone-100 px-2 py-1 text-[9px] font-bold text-stone-600" key={option}>{option}</span>
+                    <span key={option}>{option}</span>
                   ))}
                 </div>
-                <div className="mt-4 flex gap-2 border-t border-stone-100 pt-3">
-                  <a href={`/crm-form/${project.slug}`} target="_blank" rel="noreferrer" className="flex-1 rounded-lg bg-stone-950 px-3 py-2.5 text-center text-xs font-bold text-white">Open CRM Form</a>
-                  <button onClick={() => copyLink(project.slug)} className="rounded-lg border border-stone-200 px-3 py-2.5 text-xs font-bold text-stone-700 hover:border-amber-400">Copy link</button>
+                <div className="project-card-actions">
+                  <a href={`/crm-form/${project.slug}`} target="_blank" rel="noreferrer" className="crm-button-primary">Open inquiry form <span aria-hidden="true">↗</span></a>
+                  <button onClick={() => copyLink(project.slug)} className="crm-button-secondary">Copy link</button>
                 </div>
-                <button className="mr-2 mt-2 rounded-lg bg-amber-100 px-3 py-2.5 text-xs font-bold text-amber-900 transition hover:bg-amber-400" onClick={() => setEditingProject(project)} type="button">Edit CRM</button>
-                <button className="mt-2 rounded-lg bg-emerald-100 px-3 py-2.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-200" onClick={() => setConnectingProject(project)} type="button">Connect Source</button>
-                <button
-                  className="hidden"
-                  onClick={() => handleDeleteProject(project.id)}
-                  type="button"
-                  disabled={deletingProjectId === project.id}
-                >
-                  {deletingProjectId === project.id ? 'Deleting…' : 'Delete project'}
-                </button>
+                <div className="project-card-tools">
+                  <button onClick={() => setEditingProject(project)} type="button"><svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5L8 21H3v-5L16 3ZM13 6l5 5" /></svg>Edit form</button>
+                  <button onClick={() => setConnectingProject(project)} type="button"><svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 13 4-4m-6 7-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m2 1 2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0" /></svg>Connect source <span aria-hidden="true">→</span></button>
+                </div>
               </div>
             </article>
           ))}
         </div>
       )}
+      {!loading && projects.length === 0 && <div className="project-empty"><h3>Your next project starts here.</h3><p>Add a property to create its inquiry form and start collecting leads.</p><button className="crm-button-primary" onClick={() => setShowForm(true)} type="button">+ Add your first project</button></div>}
       <ProjectCRMEditor project={editingProject} onClose={() => setEditingProject(null)} onUpdated={handleProjectUpdated} />
       <LeadSourceConnector onClose={() => setConnectingProject(null)} project={connectingProject} />
     </section>

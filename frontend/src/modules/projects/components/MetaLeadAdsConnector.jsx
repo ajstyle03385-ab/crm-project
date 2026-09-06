@@ -230,7 +230,7 @@ function MetaLeadAdsConnector({ project }) {
     {message && <p className="rounded-xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">{message}</p>}
     {recoveryError && <p className="rounded-xl bg-amber-50 p-4 text-sm font-semibold text-amber-900">Lead recovery status is temporarily unavailable: {recoveryError}. Facebook connection controls remain available.</p>}
 
-    <section className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 to-white p-5">
+    <section className="crm-connection-feature rounded-2xl border p-5 sm:p-6">
       <p className="text-xs font-bold uppercase tracking-wider text-blue-600">Recommended setup</p>
       <h3 className="mt-1 text-lg font-bold text-stone-950">Connect Facebook automatically</h3>
       <p className="mt-2 text-sm leading-6 text-stone-600">Login with Meta, choose a Page, and the CRM will obtain the correct Page token, verify permissions, subscribe <code>leadgen</code>, encrypt the token and sync every current and future Instant Form.</p>

@@ -3,7 +3,7 @@ const Setting = require('../../models/Setting.model')
 const User = require('../../models/User.model')
 const Project = require('../../models/Project.model')
 
-const OPEN_LEAD_STATUSES = { $nin: ['Closed', 'Sale Closed', 'Lost'] }
+const FINISHED_LEAD_STATUSES = ['Closed', 'Sale Closed', 'Lost']
 const ASSIGNMENT_LOCK_MS = 30_000
 const ASSIGNMENT_LOCK_WAIT_MS = 10_000
 
@@ -105,19 +105,24 @@ function startCapacityLockHeartbeat(token) {
   return () => clearInterval(interval)
 }
 
-async function readOpenWorkloads(assistants) {
+async function readAssignmentWorkloads(assistants) {
   const assistantIds = assistants.map((assistant) => assistant._id)
   const counts = await Lead.aggregate([
     {
       $match: {
         assignedTo: { $in: assistantIds },
         archivedAt: null,
-        status: OPEN_LEAD_STATUSES,
       },
     },
-    { $group: { _id: '$assignedTo', count: { $sum: 1 } } },
+    {
+      $group: {
+        _id: '$assignedTo',
+        count: { $sum: 1 },
+        openCount: { $sum: { $cond: [{ $in: ['$status', FINISHED_LEAD_STATUSES] }, 0, 1] } },
+      },
+    },
   ])
-  return new Map(counts.map((item) => [String(item._id), item.count]))
+  return new Map(counts.map((item) => [String(item._id), item]))
 }
 
 async function selectAssistantForLead(settings, project = null) {
@@ -148,29 +153,30 @@ async function selectAssistantForLead(settings, project = null) {
   if (!assistants.length) return null
 
   const maximum = Number(settings?.maxOpenLeadsPerAssistant || 0)
-  let eligibleAssistantIds = assistants.map((assistant) => assistant._id)
-  if (maximum > 0) {
-    const workloads = await readOpenWorkloads(assistants)
-    eligibleAssistantIds = assistants
-      .filter((assistant) => (workloads.get(String(assistant._id)) || 0) < maximum)
-      .map((assistant) => assistant._id)
-  }
+  // Match the dashboard's assigned total across all projects: include completed
+  // leads and manual assignments, exclude archived leads. Open capacity is a
+  // separate eligibility check; it must not replace the fairness count.
+  const workloads = await readAssignmentWorkloads(assistants)
+  const eligibleAssistantIds = assistants
+    .filter((assistant) => maximum <= 0 || (workloads.get(String(assistant._id))?.openCount || 0) < maximum)
+    .map((assistant) => assistant._id)
   if (!eligibleAssistantIds.length) return null
 
-  // The global or project cursor gives every concurrent request a unique turn,
-  // including requests handled by different app instances.
+  const minimum = Math.min(...eligibleAssistantIds.map((id) => workloads.get(String(id))?.count || 0))
+  const leastAssignedIds = eligibleAssistantIds.filter((id) => (workloads.get(String(id))?.count || 0) === minimum)
+  // Rotation is only a tiebreaker among agents with the smallest assigned total.
+  // Callers must hold the assignment lock through the successful Lead.create.
   const cursor = usesDedicatedTeam && project?._id
     ? await reserveProjectAssignmentCursor(project._id)
     : await reserveAssignmentCursor()
-  return eligibleAssistantIds[cursor % eligibleAssistantIds.length]
+  return leastAssignedIds[cursor % leastAssignedIds.length]
 }
 
 async function withLeadAssignment(settings, project, createLead) {
-  const maximum = Number(settings?.maxOpenLeadsPerAssistant || 0)
-  if (settings?.autoAssignment === false || maximum <= 0) {
-    return createLead(await selectAssistantForLead(settings, project))
-  }
+  if (settings?.autoAssignment === false) return createLead(null)
 
+  // Count + choose + persist is serialized even when no capacity limit is set.
+  // Otherwise simultaneous requests can all choose the same lowest-count agent.
   const { token, release } = await acquireCapacityLock()
   const stopHeartbeat = startCapacityLockHeartbeat(token)
   try {

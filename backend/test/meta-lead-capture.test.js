@@ -6,6 +6,15 @@ const User = require('../src/models/User.model')
 const Project = require('../src/models/Project.model')
 const { createLead } = require('../src/modules/leads/lead.controller')
 
+// Capture tests have no eligible agents. Stub the database lease now acquired
+// for every automatic-assignment request; locking itself has dedicated tests.
+test.beforeEach((t) => {
+  t.mock.method(Setting, 'findOneAndUpdate', () => ({
+    select: async () => ({ _id: 'test-settings' }),
+  }))
+  t.mock.method(Setting, 'updateOne', async () => ({ matchedCount: 1 }))
+})
+
 function responseRecorder() {
   return {
     statusCode: 200,
