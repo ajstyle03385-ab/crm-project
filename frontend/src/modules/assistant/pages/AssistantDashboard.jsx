@@ -12,6 +12,8 @@ function AssistantDashboard({ user, onLogout }) {
   const [leads, setLeads] = useState([])
   const [selectedLead, setSelectedLead] = useState(null)
   const [leadDialogMode, setLeadDialogMode] = useState('details')
+  const [pendingCall, setPendingCall] = useState(null)
+  const [callReminderLeadId, setCallReminderLeadId] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [activeList, setActiveList] = useState('new')
@@ -21,6 +23,30 @@ function AssistantDashboard({ user, onLogout }) {
   const knownLeadIds = useRef(new Set())
   const hasLoadedLeads = useRef(false)
   const notifiedFollowUps = useRef(new Set())
+
+  useEffect(() => {
+    if (!pendingCall) return undefined
+    const showCallReminder = () => {
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return
+      setCallReminderLeadId(pendingCall.leadId)
+      setPendingCall(null)
+    }
+    window.addEventListener('focus', showCallReminder)
+    document.addEventListener('visibilitychange', showCallReminder)
+    // Some desktop dialers leave the CRM focused, so also show a quiet fallback.
+    const timeout = window.setTimeout(showCallReminder, 1500)
+    return () => {
+      window.clearTimeout(timeout)
+      window.removeEventListener('focus', showCallReminder)
+      document.removeEventListener('visibilitychange', showCallReminder)
+    }
+  }, [pendingCall])
+
+  const remindAfterCall = (lead) => {
+    if (!lead.phone?.trim() || ['Sale Closed', 'Lost', 'Closed'].includes(lead.status)) return
+    setCallReminderLeadId('')
+    setPendingCall({ leadId: lead.id })
+  }
 
   useEffect(() => {
     const loadLeads = () => getAssignedLeads().then((result) => {
@@ -94,6 +120,8 @@ function AssistantDashboard({ user, onLogout }) {
   }
 
   const updated = (lead) => {
+    setCallReminderLeadId((current) => current === lead.id ? '' : current)
+    setPendingCall((current) => current?.leadId === lead.id ? null : current)
     setLeads((current) => current.map((item) => item.id === lead.id ? lead : item))
     setSelectedLead(lead)
     if (lead.status === 'Sale Closed') setActiveList('sales')
@@ -126,6 +154,7 @@ function AssistantDashboard({ user, onLogout }) {
     sales: salesClosed,
   }
   const visibleLeads = leadLists[activeList]
+  const callReminderLead = leads.find((lead) => lead.id === callReminderLeadId && !['Sale Closed', 'Lost', 'Closed'].includes(lead.status))
   const summaryCards = [
     { label: 'New leads', value: newLeads.length, color: 'bg-amber-50 text-amber-800', list: 'new' },
     { label: 'Total assigned', value: leads.length, color: 'bg-stone-100 text-stone-700' },
@@ -243,7 +272,7 @@ function AssistantDashboard({ user, onLogout }) {
                         <td className="px-4 py-4">{lead.phone?.trim() ? (
                           <div className="flex items-center gap-2 whitespace-nowrap">
                             <span className="font-semibold text-stone-700">{lead.phone}</span>
-                            <a aria-label={`Call ${lead.name}`} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-xs font-bold text-stone-700 hover:border-amber-400 hover:text-amber-700" href={`tel:${lead.phone.trim()}`}>
+                            <a aria-label={`Call ${lead.name}`} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-xs font-bold text-stone-700 hover:border-amber-400 hover:text-amber-700" href={`tel:${lead.phone.trim()}`} onClick={() => remindAfterCall(lead)}>
                               <svg aria-hidden="true" className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z" /></svg>
                               Call
                             </a>
@@ -281,7 +310,19 @@ function AssistantDashboard({ user, onLogout }) {
           </>
         )}
       </div>
-      <LeadDetailsModal key={`${selectedLead?.id || ''}:${leadDialogMode}`} assistantMode defaultCommission={crmSettings.defaultCommissionPercent} mode={leadDialogMode} lead={selectedLead} onClose={() => { setSelectedLead(null); setLeadDialogMode('details') }} onUpdated={updated} onRequestUpdate={() => setLeadDialogMode('update')} />
+      <LeadDetailsModal key={`${selectedLead?.id || ''}:${leadDialogMode}`} assistantMode defaultCommission={crmSettings.defaultCommissionPercent} mode={leadDialogMode} lead={selectedLead} onClose={() => { setSelectedLead(null); setLeadDialogMode('details') }} onUpdated={updated} onRequestUpdate={() => setLeadDialogMode('update')} onCall={remindAfterCall} />
+      {callReminderLead && !(selectedLead?.id === callReminderLead.id && leadDialogMode === 'update') && (
+        <section className="fixed bottom-4 left-4 right-4 z-[60] rounded-2xl border border-amber-200 bg-white p-4 shadow-2xl sm:left-auto sm:w-96" aria-label="Call update reminder">
+          <div role="status">
+            <p className="text-sm font-bold text-stone-950">Update lead after your call</p>
+            <p className="mt-1 text-sm leading-6 text-stone-600">{callReminderLead.name}: Please record what was discussed, or note if the client did not answer.</p>
+          </div>
+          <div className="mt-3 flex justify-end gap-2">
+            <button className="rounded-lg px-3 py-2 text-xs font-bold text-stone-600" onClick={() => { setCallReminderLeadId(''); setPendingCall(null) }} type="button">Later</button>
+            <button className="rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-white hover:bg-amber-500" onClick={() => { setLeadDialogMode('update'); setSelectedLead(callReminderLead); setCallReminderLeadId(''); setPendingCall(null) }} type="button">Update Lead</button>
+          </div>
+        </section>
+      )}
     </main>
   )
 }
