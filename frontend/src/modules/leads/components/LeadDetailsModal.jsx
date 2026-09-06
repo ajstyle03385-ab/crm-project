@@ -10,7 +10,7 @@ function localDateTime(value) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
 
-function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommission = 0, initialStatus = '', lead, onArchived, onClose, onUpdated }) {
+function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommission = 0, initialStatus = '', lead, onArchived, onClose, onUpdated, onRequestUpdate }) {
   const showDetails = mode === 'full' || mode === 'details'
   const showEditor = mode !== 'details'
   const saleMode = mode === 'sale'
@@ -184,6 +184,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
           {showDetails && <LeadInformation lead={lead} assistantMode={assistantMode} />}
 
           {showDetails && <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+            {mode === 'details' && onRequestUpdate && !['Sale Closed', 'Lost', 'Closed'].includes(lead.status) && <button className="flex-1 rounded-xl bg-amber-400 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-amber-500" onClick={onRequestUpdate} type="button">Update Lead</button>}
             {lead.phone?.trim() && <a className="flex-1 rounded-xl bg-stone-950 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-amber-500 hover:text-stone-950" href={`tel:${lead.phone}`}>Call client</a>}
             {lead.email && <a className="flex-1 rounded-xl border border-stone-200 px-4 py-3 text-center text-sm font-bold text-stone-700 transition hover:border-amber-400" href={`mailto:${lead.email}`}>Send email</a>}
           </div>}

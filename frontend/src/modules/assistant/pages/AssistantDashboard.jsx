@@ -281,7 +281,7 @@ function AssistantDashboard({ user, onLogout }) {
           </>
         )}
       </div>
-      <LeadDetailsModal assistantMode defaultCommission={crmSettings.defaultCommissionPercent} mode={leadDialogMode} lead={selectedLead} onClose={() => { setSelectedLead(null); setLeadDialogMode('details') }} onUpdated={updated} />
+      <LeadDetailsModal key={`${selectedLead?.id || ''}:${leadDialogMode}`} assistantMode defaultCommission={crmSettings.defaultCommissionPercent} mode={leadDialogMode} lead={selectedLead} onClose={() => { setSelectedLead(null); setLeadDialogMode('details') }} onUpdated={updated} onRequestUpdate={() => setLeadDialogMode('update')} />
     </main>
   )
 }
