@@ -8,6 +8,7 @@ import {
 } from '../../services/authApi'
 import { useBranding } from '../../context/BrandingContext'
 import BrandLogo from '../BrandLogo'
+import ThemeToggle from '../ThemeToggle'
 
 function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
   const { branding } = useBranding()
@@ -151,24 +152,24 @@ function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
   }
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#11110f] p-4 font-sans sm:p-7">
-      <div className="absolute -left-32 top-1/4 h-96 w-96 rounded-full bg-amber-500/10 blur-3xl" />
-      <div className="absolute -right-36 bottom-0 h-[28rem] w-[28rem] rounded-full bg-yellow-600/10 blur-3xl" />
+    <main className="crm-theme crm-login relative min-h-screen overflow-hidden p-4 sm:p-7">
+      <div className="crm-login-glow pointer-events-none absolute -left-32 top-1/4 h-96 w-96 rounded-full blur-3xl" />
+      <div className="crm-login-glow pointer-events-none absolute -right-36 bottom-0 h-[28rem] w-[28rem] rounded-full blur-3xl" />
 
-      <div className="relative mx-auto grid min-h-[calc(100vh-2rem)] max-w-6xl overflow-hidden rounded-[2rem] border border-white/10 bg-[#191916] shadow-2xl sm:min-h-[calc(100vh-3.5rem)] lg:grid-cols-[1.08fr_0.92fr]">
+      <div className="relative mx-auto grid min-h-[calc(100vh-2rem)] max-w-6xl overflow-hidden rounded-[2rem] border border-stone-200 bg-white shadow-2xl sm:min-h-[calc(100vh-3.5rem)] lg:grid-cols-[1.08fr_0.92fr]">
         
         {/* Left Side: Branding & Info Banner */}
-        <section className="relative hidden overflow-hidden p-12 lg:flex lg:flex-col lg:justify-between">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_15%,rgba(251,191,36,0.17),transparent_30%)]" />
+        <section className="crm-login-brand relative hidden overflow-hidden p-12 lg:flex lg:flex-col lg:justify-between">
+          <div className="crm-login-brand-glow pointer-events-none absolute inset-0" />
           <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/50 to-transparent" />
           <div className="absolute bottom-0 left-0 right-0 flex items-end justify-center opacity-25">
             <svg viewBox="0 0 600 360" className="w-full" fill="none">
-              <path d="M0 320h600M80 320V180l95-70 95 70v140M330 320V115h185v205M360 155h40m45 0h40m-125 55h40m45 0h40m-125 55h40m45 0h40M135 220h30m25 0h30m-85 55h30m25 0h30" stroke="#fbbf24" strokeWidth="3" />
+              <path d="M0 320h600M80 320V180l95-70 95 70v140M330 320V115h185v205M360 155h40m45 0h40m-125 55h40m45 0h40m-125 55h40m45 0h40M135 220h30m25 0h30m-85 55h30m25 0h30" stroke="currentColor" strokeWidth="3" />
             </svg>
           </div>
 
           <div className="relative flex items-center gap-3">
-            <BrandLogo branding={branding} className="h-12 w-12 rounded-xl bg-white p-1" fallback={<svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.9"><path d="M3 21h18M5 21V5l7-3 7 3v16M9 9h2m2 0h2m-6 4h2m2 0h2m-6 4h2m2 0h2" /></svg>} fallbackClassName="grid h-12 w-12 place-items-center rounded-xl bg-gradient-to-br from-yellow-300 to-amber-600 text-stone-950 shadow-lg shadow-amber-500/20" />
+            <BrandLogo branding={branding} className="h-12 w-12 rounded-xl bg-white p-1" fallback={<svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.9"><path d="M3 21h18M5 21V5l7-3 7 3v16M9 9h2m2 0h2m-6 4h2m2 0h2m-6 4h2m2 0h2" /></svg>} fallbackClassName="grid h-12 w-12 place-items-center rounded-xl bg-amber-400 text-white shadow-lg shadow-amber-500/20" />
             <div>
               <p className="font-bold tracking-tight text-white">{branding.companyName}</p>
               <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-400">Real Estate CRM Portal</p>
@@ -200,12 +201,13 @@ function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
         </section>
 
         {/* Right Side: Role Selector & Login Forms */}
-        <section className="flex items-center justify-center bg-[#faf9f5] px-6 py-10 sm:px-12 lg:px-14">
+        <section className="flex items-center justify-center bg-white px-6 py-10 sm:px-12 lg:px-14">
           <div className="w-full max-w-md">
+            <div className="mb-6 flex justify-end"><ThemeToggle /></div>
             
             {/* Mobile Header Logo */}
             <div className="mb-6 flex items-center gap-3 lg:hidden">
-              <BrandLogo branding={branding} className="h-10 w-10 rounded-xl bg-white p-1" fallback={<svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 21h18M5 21V5l7-3 7 3v16" /></svg>} fallbackClassName="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-yellow-300 to-amber-600 text-stone-950" />
+              <BrandLogo branding={branding} className="h-10 w-10 rounded-xl bg-white p-1" fallback={<svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 21h18M5 21V5l7-3 7 3v16" /></svg>} fallbackClassName="grid h-10 w-10 place-items-center rounded-xl bg-amber-400 text-white" />
               <span className="font-bold text-stone-950">{branding.companyName} CRM</span>
             </div>
 
@@ -218,10 +220,11 @@ function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
                 <button
                   type="button"
                   onClick={() => switchRole('admin')}
+                  aria-pressed={role === 'admin'}
                   className={`flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-xs font-bold transition-all ${
                     role === 'admin'
-                      ? 'scale-[1.02] bg-stone-950 text-amber-400 shadow-md'
-                      : 'text-stone-700 hover:bg-white/60'
+                      ? 'bg-stone-950 text-white shadow-md'
+                      : 'text-stone-700 hover:bg-stone-50'
                   }`}
                 >
                   <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -233,10 +236,11 @@ function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
                 <button
                   type="button"
                   onClick={() => switchRole('assistant')}
+                  aria-pressed={role === 'assistant'}
                   className={`flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-xs font-bold transition-all ${
                     role === 'assistant'
-                      ? 'scale-[1.02] bg-stone-950 text-amber-400 shadow-md'
-                      : 'text-stone-700 hover:bg-white/60'
+                      ? 'bg-stone-950 text-white shadow-md'
+                      : 'text-stone-700 hover:bg-stone-50'
                   }`}
                 >
                   <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -411,7 +415,7 @@ function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
                       <button
                         disabled={isSubmitting}
                         type="submit"
-                        className="mt-2 w-full rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 px-5 py-3.5 text-sm font-bold text-stone-950 shadow-lg shadow-amber-500/20 transition hover:-translate-y-0.5 hover:from-amber-500 hover:to-yellow-600 disabled:cursor-wait disabled:opacity-60"
+                        className="mt-2 w-full rounded-xl bg-amber-400 px-5 py-3.5 text-sm font-bold text-stone-950 shadow-lg shadow-amber-500/20 transition hover:-translate-y-0.5 hover:bg-amber-500 disabled:cursor-wait disabled:opacity-60"
                       >
                         {isSubmitting ? 'Signing in...' : 'Sign in as Admin'}
                       </button>
@@ -504,7 +508,7 @@ function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
                   <button
                     disabled={isSubmitting}
                     type="submit"
-                    className="mt-2 w-full rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 px-5 py-3.5 text-sm font-bold text-stone-950 shadow-lg shadow-amber-500/20 transition hover:-translate-y-0.5 hover:from-amber-500 hover:to-yellow-600 disabled:cursor-wait disabled:opacity-60"
+                    className="mt-2 w-full rounded-xl bg-amber-400 px-5 py-3.5 text-sm font-bold text-stone-950 shadow-lg shadow-amber-500/20 transition hover:-translate-y-0.5 hover:bg-amber-500 disabled:cursor-wait disabled:opacity-60"
                   >
                     {isSubmitting ? 'Signing in...' : 'Sign in as Assistant'}
                   </button>

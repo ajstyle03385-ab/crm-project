@@ -116,6 +116,15 @@
 .crm-theme-toggle { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--color-stone-200); border-radius: 11px; background: var(--crm-surface); color: var(--color-stone-800); font-size: 12px; font-weight: 600; }
 .crm-theme-toggle:hover { border-color: var(--crm-focus); background: var(--color-stone-50); }
 .crm-theme-toggle svg { color: var(--crm-accent); }
+
+/* Login shares the dashboard palette and saved theme, including recovery forms. */
+.crm-login-glow { background: color-mix(in srgb, var(--crm-primary) 12%, transparent); }
+.crm-login-brand { background: var(--crm-sidebar); color: #b7a9fb; }
+.crm-login-brand-glow { background: radial-gradient(circle at 20% 15%, rgb(117 99 223 / 22%), transparent 55%); }
+.crm-login-brand :is(.text-stone-400, .text-stone-500) { color: #adb5ce; }
+.crm-login-brand :is(.text-amber-300, .text-amber-400) { color: #c5b9ff; }
+.crm-login-brand [class~='bg-amber-300/10'] { background: rgb(117 99 223 / 14%); border-color: rgb(183 169 251 / 25%); }
+
 .crm-theme .crm-stat-card { position: relative; overflow: hidden; box-shadow: var(--crm-card-shadow); border-radius: 18px; }
 .crm-theme .crm-stat-card::before { content: ''; position: absolute; top: 0; left: 24px; width: 30px; height: 2px; border-radius: 2px; background: var(--crm-primary); }
 .crm-theme :is(article, section, div).bg-white.shadow-sm { box-shadow: var(--crm-card-shadow); }

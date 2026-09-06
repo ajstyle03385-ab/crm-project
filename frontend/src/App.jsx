@@ -85,7 +85,7 @@ function AppRoutes() {
 
   if (isCheckingSession) {
     return (
-      <div className="grid min-h-screen place-items-center bg-[#11110f] text-sm font-semibold text-amber-400">
+      <div className="crm-theme grid min-h-screen place-items-center text-sm font-semibold text-amber-700">
         Verifying secure session...
       </div>
     )

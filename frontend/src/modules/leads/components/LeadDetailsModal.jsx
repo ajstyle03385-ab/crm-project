@@ -1,30 +1,9 @@
 import { useEffect, useState } from 'react'
 import { archiveLead, assignLead, getAssistants, updateAssignedLeadActivity, updateLeadActivity } from '../../../services/crmApi'
 
+import LeadInformation from './LeadInformation'
+
 const leadStatuses = ['New', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
-
-function DetailItem({ label, value }) {
-  if (value === null || value === undefined || String(value).trim() === '') return null
-  return (
-    <div className="min-w-0 rounded-xl bg-stone-50 p-4">
-      <p className="text-sm font-medium leading-5 text-stone-600 [overflow-wrap:anywhere]">{label}</p>
-      <p className="mt-2 whitespace-pre-wrap text-base font-semibold leading-6 text-stone-900 [overflow-wrap:anywhere]">{value}</p>
-    </div>
-  )
-}
-
-function readableLabel(label) {
-  const text = label.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
-  return text.charAt(0).toUpperCase() + text.slice(1).toLowerCase()
-}
-
-function readableAnswer(value) {
-  if (Array.isArray(value)) return value.map(readableAnswer).filter(Boolean).join(', ')
-  if (value === null || value === undefined) return ''
-  if (typeof value === 'object') return JSON.stringify(value, null, 2)
-  const text = String(value).trim()
-  return /https?:\/\/|@/i.test(text) ? text : text.replace(/_/g, ' ')
-}
 
 function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initialStatus = '', lead, onArchived, onClose, onUpdated }) {
   const [contactNote, setContactNote] = useState('')
@@ -82,14 +61,6 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
   }, [onClose])
 
   if (!lead) return null
-
-  const hiddenCustomFields = new Set(['name', 'fullname', 'email', 'emailaddress', 'phone', 'contact', 'contactnumber', 'mobile', 'propertytype', 'property', 'ourvillas', 'villatype', 'villadetails', 'villaselection', 'selectvilla', 'villa', 'projectslug', 'projectid', 'date', 'time', 'pageurl', 'useragent', 'remoteip', 'poweredby', 'formid', 'formname'])
-  const visibleCustomFields = Object.entries(lead.customFields || {}).filter(([key, value]) => {
-    const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, '')
-    return readableAnswer(value) !== ''
-      && !hiddenCustomFields.has(normalizedKey)
-      && !normalizedKey.includes('projectslug')
-  })
 
   const saveLeadUpdate = async () => {
     if (status !== 'Sale Closed' && !contactNote.trim()) {
@@ -200,62 +171,7 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
             </div>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <DetailItem label="Phone" value={lead.phone} />
-            <DetailItem label="Email" value={lead.email} />
-            <DetailItem label="Budget" value={lead.budget} />
-            <DetailItem label="Property type" value={lead.propertyType} />
-            <DetailItem label="Source" value={lead.source} />
-            {!assistantMode && lead.assignmentEmailStatus && <DetailItem label="Assignment email" value={{
-              sending: 'Sending — reopen this lead to refresh',
-              accepted: 'Accepted by email provider (inbox delivery not confirmed)',
-              failed: 'Failed — check email provider settings and server logs',
-              missing_email: 'Not sent — add an email address in Team',
-              disabled: 'Not sent — new lead notifications are disabled',
-            }[lead.assignmentEmailStatus] || 'No email status recorded'} />}
-            {lead.metaCreatedAt && <DetailItem label="Meta submitted" value={new Date(lead.metaCreatedAt).toLocaleString()} />}
-            {lead.metaRecoverySource && <DetailItem label="Meta delivery path" value={lead.metaRecoverySource === 'reconciliation' ? 'Missed-lead recovery' : 'Webhook'} />}
-            <DetailItem label="Rating" value={lead.rating ? `${lead.rating} / 5` : ''} />
-            <DetailItem label="Current task" value={lead.task} />
-          </div>
-
-          {visibleCustomFields.length > 0 && (
-            <section className="mt-5 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
-              <h3 className="text-base font-bold text-blue-900">Client form answers</h3>
-              <div className="mt-3 grid gap-3">
-                {visibleCustomFields.map(([label, value]) => <DetailItem key={label} label={readableLabel(label)} value={readableAnswer(value)} />)}
-              </div>
-            </section>
-          )}
-
-          {lead.message?.trim() && <div className="mt-3 rounded-xl bg-stone-50 p-4">
-            <p className="text-sm font-medium text-stone-600">Client inquiry</p>
-            <p className="mt-2 whitespace-pre-wrap text-base leading-7 text-stone-800 [overflow-wrap:anywhere]">{lead.message}</p>
-          </div>}
-
-          {lead.lastContactNote && (
-            <div className="mt-5 rounded-xl bg-blue-50 p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-blue-700">Last conversation</p>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-blue-950">{lead.lastContactNote}</p>
-              {lead.lastContactAt && <p className="mt-2 text-[10px] text-blue-500">{new Date(lead.lastContactAt).toLocaleString()}</p>}
-            </div>
-
-          )}
-
-          {(lead.interactionHistory || []).length > 0 && (
-            <section className="mt-5 rounded-xl border border-stone-200 p-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500">Complete activity timeline</h3>
-              <div className="mt-4 max-h-64 space-y-3 overflow-y-auto pr-1">
-                {[...(lead.interactionHistory || [])].sort((first, second) => new Date(second.contactedAt) - new Date(first.contactedAt)).map((activity, index) => (
-                  <article className="border-l-2 border-amber-300 pl-3" key={`${activity.contactedAt}-${index}`}>
-                    <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-bold text-stone-900">{activity.method} · {activity.status}</p><time className="text-[10px] font-semibold text-stone-400">{new Date(activity.contactedAt).toLocaleString()}</time></div>
-                    <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-stone-600">{activity.note}</p>
-                    <p className="mt-1 text-[10px] font-bold text-amber-700">By {activity.updatedByName || 'Admin'}</p>
-                  </article>
-                ))}
-              </div>
-            </section>
-          )}
+          <LeadInformation lead={lead} assistantMode={assistantMode} />
 
           <div className="mt-5 flex flex-col gap-3 sm:flex-row">
             {lead.phone?.trim() && <a className="flex-1 rounded-xl bg-stone-950 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-amber-500 hover:text-stone-950" href={`tel:${lead.phone}`}>Call client</a>}

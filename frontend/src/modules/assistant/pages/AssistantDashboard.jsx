@@ -4,6 +4,7 @@ import { getAssignedLeads, getAssistantSettings, updateAssignedLeadActivity, upd
 import { useBranding } from '../../../context/BrandingContext'
 import BrandLogo from '../../../Components/BrandLogo'
 import LeadDetailsModal from '../../leads/components/LeadDetailsModal'
+import LeadInformation from '../../leads/components/LeadInformation'
 
 const taskOptions = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
 
@@ -113,6 +114,11 @@ function AssistantDashboard({ user, onLogout }) {
     }
   }
 
+  const openLeadDetails = (lead) => {
+    setSaleClosingLeadId('')
+    setSelectedLead(lead)
+  }
+
   const openInlineUpdate = (lead) => {
     if (editingLeadId === lead.id) {
       setEditingLeadId('')
@@ -193,7 +199,7 @@ function AssistantDashboard({ user, onLogout }) {
       </header>
       <div className="mx-auto max-w-7xl p-4 sm:p-7">
         {newLeadAlert && (
-          <button className="mb-5 flex w-full items-start justify-between gap-4 rounded-2xl border border-amber-300 bg-amber-100 p-4 text-left shadow-lg shadow-amber-500/10" onClick={() => { setActiveList('new'); setNewLeadAlert(null) }} type="button">
+          <button className="mb-5 flex w-full items-start justify-between gap-4 rounded-2xl border border-amber-300 bg-amber-100 p-4 text-left shadow-lg shadow-amber-500/10" onClick={() => { setActiveList('new'); openLeadDetails(newLeadAlert); setNewLeadAlert(null) }} type="button">
             <span><span className="block text-sm font-bold text-amber-950">New lead assigned!</span><span className="mt-1 block text-xs text-amber-800">{newLeadAlert.name} · {newLeadAlert.projectName} · {newLeadAlert.phone}</span></span>
             <span className="text-xs font-bold text-amber-800">View lead →</span>
           </button>
@@ -288,8 +294,8 @@ function AssistantDashboard({ user, onLogout }) {
                     return (
                       <Fragment key={lead.id}>
                       <tr className="transition hover:bg-amber-50/40" key={lead.id}>
-                        <td className="px-5 py-4 font-bold text-stone-950">{lead.name}</td>
-                        <td className="px-4 py-4"><a className="font-semibold text-stone-700 hover:text-amber-700" href={`tel:${lead.phone}`}>{lead.phone}</a></td>
+                        <td className="px-5 py-4 font-bold text-stone-950"><button className="text-left underline decoration-stone-300 underline-offset-4 hover:text-amber-700" onClick={() => openLeadDetails(lead)} type="button">{lead.name}</button></td>
+                        <td className="px-4 py-4">{lead.phone?.trim() ? <a className="font-semibold text-stone-700 hover:text-amber-700" href={`tel:${lead.phone}`}>{lead.phone}</a> : <span className="text-xs text-stone-500">Not provided</span>}</td>
                         <td className="px-4 py-4 text-stone-600">{lead.projectName}</td>
                         <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${contacted ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>{contacted ? 'Contacted' : 'Uncontacted'}</span></td>
                         <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' ? 'bg-rose-600 text-white' : 'bg-stone-100 text-stone-700'}`}>{lead.status}</span></td>
@@ -305,10 +311,9 @@ function AssistantDashboard({ user, onLogout }) {
                           {lead.followUpAt && <p className={`mt-1 text-[9px] font-bold ${crmSettings.notifyOverdue && new Date(lead.followUpAt) < new Date() ? 'text-rose-600' : 'text-blue-600'}`}>{crmSettings.notifyOverdue && new Date(lead.followUpAt) < new Date() ? 'Overdue · ' : 'Due · '}{new Date(lead.followUpAt).toLocaleString()}</p>}
                         </td>
                         <td className="px-5 py-4">
-                          <div className="flex justify-end gap-2">
-                            {lead.status === 'Sale Closed' || lead.status === 'Lost'
-                              ? <button className="rounded-lg border border-stone-200 px-3 py-2 text-[10px] font-bold text-stone-700" onClick={() => { setSaleClosingLeadId(''); setSelectedLead(lead) }} type="button">View Details</button>
-                              : <button className="rounded-lg border border-stone-200 px-3 py-2 text-[10px] font-bold text-stone-700" onClick={() => openInlineUpdate(lead)} type="button">{editingLeadId === lead.id ? 'Close Update' : 'Update List'}</button>}
+                          <div className="flex flex-wrap justify-end gap-2">
+                            <button className="rounded-lg border border-stone-200 px-3 py-2 text-[10px] font-bold text-stone-700" onClick={() => openLeadDetails(lead)} type="button">View Details</button>
+                            {lead.status !== 'Sale Closed' && lead.status !== 'Lost' && <button className="rounded-lg border border-stone-200 px-3 py-2 text-[10px] font-bold text-stone-700" onClick={() => openInlineUpdate(lead)} type="button">{editingLeadId === lead.id ? 'Close Update' : 'Update List'}</button>}
                             {lead.status !== 'Sale Closed' && lead.status !== 'Lost' && <button className="rounded-lg bg-emerald-600 px-3 py-2 text-[10px] font-bold text-white" onClick={() => { setSaleClosingLeadId(lead.id); setSelectedLead(lead) }} type="button">Close sale</button>}
                           </div>
                         </td>
@@ -316,6 +321,10 @@ function AssistantDashboard({ user, onLogout }) {
                       {editingLeadId === lead.id && (
                         <tr className="bg-amber-50/40">
                           <td className="px-5 py-5" colSpan="7">
+                            <section className="mb-6 border-b border-stone-200 pb-6" aria-label={`Lead information for ${lead.name}`}>
+                              <h3 className="mb-3 text-base font-bold text-stone-950">Client details &amp; history</h3>
+                              <LeadInformation lead={lead} assistantMode />
+                            </section>
                             <div className="grid gap-4 lg:grid-cols-2">
                               <label className="text-xs font-bold uppercase tracking-wider text-stone-500 lg:col-span-2">
                                 Conversation description *
