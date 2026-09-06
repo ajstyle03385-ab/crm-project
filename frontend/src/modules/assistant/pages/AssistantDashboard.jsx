@@ -173,6 +173,12 @@ function AssistantDashboard({ user, onLogout }) {
     sales: salesClosed,
   }
   const visibleLeads = leadLists[activeList]
+  const summaryCards = [
+    { label: 'New leads', value: newLeads.length, color: 'bg-amber-50 text-amber-800', list: 'new' },
+    { label: 'Total assigned', value: leads.length, color: 'bg-stone-100 text-stone-700' },
+    { label: 'Due today', value: followUpsDueToday.length, color: 'bg-blue-50 text-blue-800', list: 'followUps' },
+    { label: 'Overdue', value: overdue.length, color: 'bg-rose-50 text-rose-700', list: 'followUps', lead: overdue[0] },
+  ]
 
   return (
     <main className="min-h-screen bg-[#f7f6f2]">
@@ -224,9 +230,33 @@ function AssistantDashboard({ user, onLogout }) {
             </div>
           </section>
         )}
-        <div><h1 className="text-2xl font-bold text-stone-950">My Assigned Leads</h1><p className="mt-1 text-sm text-stone-500">Contact, update and schedule follow-ups for your assigned clients.</p></div>
-        <div className="mt-6 grid gap-4 sm:grid-cols-3">
-          {[['Assigned leads', leads.length, 'bg-amber-50 text-amber-800'], ['Scheduled follow-ups', followUps.length, 'bg-blue-50 text-blue-800'], ['Overdue', overdue.length, 'bg-rose-50 text-rose-700']].map(([label, value, color]) => <button className="rounded-2xl border border-stone-200 bg-white p-5 text-left shadow-sm transition hover:border-amber-400 disabled:cursor-default disabled:hover:border-stone-200" disabled={label === 'Assigned leads'} key={label} onClick={() => { setActiveList('followUps'); if (label === 'Overdue' && overdue[0]) setSelectedLead(overdue[0]) }} type="button"><span className={`rounded-lg px-2.5 py-1 text-[10px] font-bold uppercase ${color}`}>{label}</span><p className="mt-4 text-3xl font-black text-stone-950">{value}</p></button>)}
+        <div>
+          <h1 className="text-2xl font-bold text-stone-950">My Assigned Leads</h1>
+          <p className="mt-1 text-sm text-stone-500">Contact, update and schedule follow-ups for your assigned clients.</p>
+          {!loading && (
+            <p className={`mt-3 inline-flex rounded-xl px-4 py-2 text-sm font-bold ${newLeads.length ? 'bg-amber-100 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`} aria-live="polite">
+              {newLeads.length
+                ? `You have ${newLeads.length} new lead${newLeads.length === 1 ? '' : 's'} waiting for contact.`
+                : 'You have no new leads waiting for contact.'}
+            </p>
+          )}
+        </div>
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {summaryCards.map((card) => (
+            <button
+              className="rounded-2xl border border-stone-200 bg-white p-5 text-left shadow-sm transition hover:border-amber-400 disabled:cursor-default disabled:hover:border-stone-200"
+              disabled={!card.list}
+              key={card.label}
+              onClick={() => {
+                if (card.list) setActiveList(card.list)
+                if (card.lead) setSelectedLead(card.lead)
+              }}
+              type="button"
+            >
+              <span className={`rounded-lg px-2.5 py-1 text-[10px] font-bold uppercase ${card.color}`}>{card.label}</span>
+              <p className="mt-4 text-3xl font-black text-stone-950">{card.value}</p>
+            </button>
+          ))}
         </div>
         {error && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
         {loading ? <p className="mt-6 text-sm text-stone-500">Loading assigned leads...</p> : (
