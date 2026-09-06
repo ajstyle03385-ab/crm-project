@@ -93,7 +93,8 @@ function AdminDashboard({ onLogout }) {
   const visibleProjects = projectExpanded ? dashboardProjects : dashboardProjects.slice(0, 4)
   const isDashboardHome = location.pathname === '/'
   const activeModule = [...navigation, settingsNavigation].find((item) => item.path === location.pathname)
-  const pendingFollowUps = dashboardLeads.filter((lead) => lead.followUpAt && new Date(lead.followUpAt) >= new Date())
+  const pendingFollowUps = dashboardLeads.filter((lead) => lead.followUpAt && !['Closed', 'Sale Closed', 'Lost'].includes(lead.status) && Number.isFinite(new Date(lead.followUpAt).getTime()))
+  const overdueFollowUpCount = pendingFollowUps.filter((lead) => new Date(lead.followUpAt) < new Date()).length
   const followUpsDueToday = pendingFollowUps.filter((lead) => new Date(lead.followUpAt).toDateString() === new Date().toDateString()).length
   const closedLeads = dashboardLeads.filter((lead) => lead.status === 'Sale Closed')
   const overallCloseRate = dashboardLeads.length ? Math.round((closedLeads.length / dashboardLeads.length) * 100) : 0
@@ -454,7 +455,7 @@ function AdminDashboard({ onLogout }) {
             <StatCard title="Total Leads" value={dashboardLeads.length} change="Live" icon="users" detail="Submitted through CRM forms" />
             <StatCard title="Active Projects" value={dashboardProjects.length} change="Live" icon="building" detail="With automatic CRM forms" />
             <StatCard title="Closed Leads" value={closedLeads.length} change={`${overallCloseRate}%`} icon="briefcase" detail="Close rate across all CRM leads" />
-            <StatCard title="Pending Follow-ups" value={pendingFollowUps.length} change="Live" icon="calendar" detail={`${followUpsDueToday} due today`} positive={followUpsDueToday === 0} />
+            <StatCard title="Pending Follow-ups" value={pendingFollowUps.length} change="Live" icon="calendar" detail={`${followUpsDueToday} due today · ${overdueFollowUpCount} overdue`} positive={overdueFollowUpCount === 0} />
           </section>
 
           <section className="mt-7 grid gap-6 xl:grid-cols-[1.5fr_1fr]">

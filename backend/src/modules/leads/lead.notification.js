@@ -1,7 +1,26 @@
 const User = require('../../models/User.model')
+const Lead = require('../../models/Lead.model')
 const Setting = require('../../models/Setting.model')
 const emailService = require('../auth/email.service')
 const { escapeHtml } = emailService
+
+async function recordAssignmentEmail(lead, assistantId, status) {
+  if (!lead._id) return
+  await Lead.updateOne({ _id: lead._id, assignedTo: assistantId }, {
+    $set: { assignmentEmailStatus: status, assignmentEmailUpdatedAt: new Date() },
+  }).catch((error) => console.error('Unable to record assignment email status:', error.message))
+}
+
+async function sendAssignmentEmail(lead, assistantId, message) {
+  await recordAssignmentEmail(lead, assistantId, 'sending')
+  try {
+    await emailService.sendEmail(message)
+    await recordAssignmentEmail(lead, assistantId, 'accepted')
+  } catch (error) {
+    await recordAssignmentEmail(lead, assistantId, 'failed')
+    throw error
+  }
+}
 
 function getFrontendUrl() {
   const urls = String(process.env.FRONTEND_URL || 'http://localhost:5173')
@@ -81,6 +100,8 @@ async function notifyNewLead({ lead, assistantId, settings }) {
       assistant = await User.findById(assistantId).catch(() => null)
     }
 
+    if (assistantId && !assistant?.email) await recordAssignmentEmail(lead, assistantId, 'missing_email')
+    if (assistantId && activeSettings?.notifyNewLead === false) await recordAssignmentEmail(lead, assistantId, 'disabled')
     if (assistant && assistant.email && activeSettings?.notifyNewLead !== false) {
       const assistantPortalUrl = `${frontendUrl}/assistant`
       const leadDetails = buildLeadDetailsHtml(lead)
@@ -110,7 +131,7 @@ async function notifyNewLead({ lead, assistantId, settings }) {
         </div>
       `
 
-      await emailService.sendEmail({
+      await sendAssignmentEmail(lead, assistantId, {
         to: assistant.email,
         subject: `🔥 New Lead Assigned: ${lead.name} (${lead.projectName})`,
         html,
@@ -174,7 +195,10 @@ async function notifyLeadAssigned({ lead, assistantId }) {
   try {
     if (!assistantId) return
     const assistant = await User.findById(assistantId).catch(() => null)
-    if (!assistant || !assistant.email) return
+    if (!assistant || !assistant.email) {
+      await recordAssignmentEmail(lead, assistantId, 'missing_email')
+      return
+    }
 
     const frontendUrl = getFrontendUrl()
     const assistantPortalUrl = `${frontendUrl}/assistant`
@@ -201,7 +225,7 @@ async function notifyLeadAssigned({ lead, assistantId }) {
       </div>
     `
 
-    await emailService.sendEmail({
+    await sendAssignmentEmail(lead, assistantId, {
       to: assistant.email,
       subject: `📋 Lead Assigned: ${lead.name} (${lead.projectName})`,
       html,

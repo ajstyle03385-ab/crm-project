@@ -373,7 +373,7 @@ async function assignLead(request, response, next) {
     }
     const lead = await Lead.findByIdAndUpdate(
       request.params.id,
-      { assignedTo },
+      { assignedTo, assignmentEmailStatus: '', assignmentEmailUpdatedAt: null },
       { returnDocument: 'after', runValidators: true },
     )
     if (!lead) return response.status(404).json({ success: false, message: 'Lead not found' })

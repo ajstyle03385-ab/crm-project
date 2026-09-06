@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer')
+const { randomUUID } = require('crypto')
 
 let cachedTransporter = null
 
@@ -9,37 +10,57 @@ function getTransporter() {
 
   if (!cachedTransporter) {
     cachedTransporter = nodemailer.createTransport({
-      service: 'gmail',
+      ...(process.env.SMTP_HOST ? {
+        host: process.env.SMTP_HOST,
+        port: Number(process.env.SMTP_PORT || 587),
+        secure: process.env.SMTP_SECURE === 'true',
+        requireTLS: process.env.SMTP_SECURE !== 'true',
+      } : { service: 'gmail' }),
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 20000,
       auth: { user, pass },
     })
   }
   return { transporter: cachedTransporter, user }
 }
 
-async function sendEmail({ to, subject, html }) {
+async function sendEmail({ to, subject, html, idempotencyKey = randomUUID() }) {
   const smtp = getTransporter()
   const from = String(process.env.EMAIL_FROM || (smtp ? `Nexora CRM <${smtp.user}>` : '')).trim()
 
-  if (smtp) {
-    return smtp.transporter.sendMail({
+  const apiKey = String(process.env.RESEND_API_KEY || '').trim()
+  // Prefer HTTPS when configured: hosting providers can block SMTP ports.
+  if (!apiKey && smtp) {
+    const result = await smtp.transporter.sendMail({
       from,
       to,
       subject,
       html,
     })
+    if (result.rejected?.length || !result.accepted?.length) throw new Error('SMTP server did not accept the recipient')
+    return result
   }
 
-  const apiKey = String(process.env.RESEND_API_KEY || '')
   if (!apiKey || !from) throw new Error('Email service is not configured')
 
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to: [to], subject, html }),
-  })
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.message || 'Unable to send password recovery email')
-  return data
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ from, to: [to], subject, html }),
+    })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      if ((response.status === 429 || response.status >= 500) && attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 1000 * (2 ** attempt)))
+        continue
+      }
+      throw new Error(`Email provider rejected request (${response.status}): ${data.message || 'Unable to send email'}`)
+    }
+    return data
+  }
 }
 
 async function sendPasswordResetEmail({ email, name, resetUrl }) {

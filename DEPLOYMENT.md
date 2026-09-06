@@ -64,6 +64,14 @@ For key rotation, move the old key to `META_TOKEN_ENCRYPTION_KEY_PREVIOUS`, plac
 
 ## Container commands
 
+### Assignment email delivery
+
+Set `RESEND_API_KEY` and `EMAIL_FROM` (an address on your verified sender domain) in the hosting environment. HTTPS Resend sending takes priority over legacy Gmail credentials. Render free services block outbound SMTP ports, so Gmail SMTP alone cannot send from those plans. Each assistant needs an email address in Team, and automatic assignment email requires the New Lead notification setting enabled.
+
+SMTP-only installations can use `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_SECURE=true` for implicit TLS, `SMTP_USER`, and `SMTP_PASS`. Without a custom host, Gmail is used. Resend rate-limit and server-error responses retry up to three attempts using one idempotency key. This is an in-process retry, not a durable delivery queue; failed emails do not automatically replay after a restart.
+
+Admin lead details show the latest assignment email status. “Accepted” means the provider accepted the request, not proof of inbox delivery; check provider delivery/bounce events to confirm receipt. Status is recorded for new notification attempts, not historical emails.
+
 ```bash
 docker build -t crm-app .
 docker run --env-file .env.production -p 5000:5000 crm-app

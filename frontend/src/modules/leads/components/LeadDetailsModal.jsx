@@ -192,6 +192,13 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
             <DetailItem label="Budget" value={lead.budget} />
             <DetailItem label="Property type" value={lead.propertyType} />
             <DetailItem label="Source" value={lead.source} />
+            {!assistantMode && <DetailItem label="Assignment email" value={{
+              sending: 'Sending — reopen this lead to refresh',
+              accepted: 'Accepted by email provider (inbox delivery not confirmed)',
+              failed: 'Failed — check email provider settings and server logs',
+              missing_email: 'Not sent — add an email address in Team',
+              disabled: 'Not sent — new lead notifications are disabled',
+            }[lead.assignmentEmailStatus] || 'No email status recorded'} />}
             {lead.metaCreatedAt && <DetailItem label="Meta submitted" value={new Date(lead.metaCreatedAt).toLocaleString()} />}
             {lead.metaRecoverySource && <DetailItem label="Meta delivery path" value={lead.metaRecoverySource === 'reconciliation' ? 'Missed-lead recovery' : 'Webhook'} />}
             <DetailItem label="Rating" value={lead.rating ? `${lead.rating} / 5` : 'Not rated'} />
