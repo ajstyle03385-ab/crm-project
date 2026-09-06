@@ -1,0 +1,164 @@
+/* Estate Atelier: forest, warm ivory and restrained copper. */
+.crm-theme {
+  color-scheme: light;
+  --crm-canvas: #f5f3ee;
+  --crm-surface: #fffefa;
+  --crm-sidebar: #142c28;
+  --crm-primary: #286454;
+  --crm-primary-hover: #1b4d40;
+  --crm-accent: #a35d37;
+  --crm-focus: #368471;
+  --crm-card-shadow: 0 2px 3px rgb(32 48 41 / 3%), 0 8px 24px rgb(32 48 41 / 4%);
+  --color-stone-50: #f6f5f0;
+  --color-stone-100: #eceee7;
+  --color-stone-200: #dce1d7;
+  --color-stone-300: #bfc9bc;
+  --color-stone-400: #718175;
+  --color-stone-500: #627165;
+  --color-stone-600: #506154;
+  --color-stone-700: #3b5144;
+  --color-stone-800: #2b4336;
+  --color-stone-900: #20382e;
+  --color-stone-950: #142c23;
+  /* Legacy amber utilities are the shared brand accents, not status colors. */
+  --color-amber-50: #eef4ee;
+  --color-amber-100: #e0ece1;
+  --color-amber-200: #bfd8c6;
+  --color-amber-300: #8bbba1;
+  --color-amber-400: #286454;
+  --color-amber-500: #235b4c;
+  --color-amber-600: #286454;
+  --color-amber-700: #245643;
+  --color-amber-800: #234b3c;
+  --color-amber-900: #203e33;
+  --color-amber-950: #142c23;
+  color: var(--color-stone-900);
+  background-color: var(--crm-canvas);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+[data-theme='dark'] .crm-theme {
+  color-scheme: dark;
+  --crm-canvas: #101a18;
+  --crm-surface: #1a2824;
+  --crm-sidebar: #0d1714;
+  --crm-primary: #347663;
+  --crm-primary-hover: #286451;
+  --crm-accent: #e4b18b;
+  --crm-focus: #8bc9ac;
+  --crm-card-shadow: 0 2px 4px rgb(0 0 0 / 8%), 0 10px 28px rgb(0 0 0 / 10%);
+  --color-stone-50: #20302a;
+  --color-stone-100: #293c33;
+  --color-stone-200: #374b40;
+  --color-stone-300: #526a5b;
+  --color-stone-400: #96aa9b;
+  --color-stone-500: #a5b7a8;
+  --color-stone-600: #b6c5b7;
+  --color-stone-700: #c9d4c7;
+  --color-stone-800: #dce4d7;
+  --color-stone-900: #e9eee3;
+  --color-stone-950: #f5f6ed;
+  --color-amber-50: #223b30;
+  --color-amber-100: #2c4a3b;
+  --color-amber-200: #365c47;
+  --color-amber-300: #528568;
+  --color-amber-600: #9fcdac;
+  --color-amber-700: #b1d9bc;
+  --color-amber-800: #c4e4cb;
+  --color-amber-900: #d9ebd8;
+  --color-amber-950: #ecf5e8;
+}
+
+.crm-theme [class~='bg-[#f7f6f2]'],
+.crm-theme [class~='bg-[#f7f6f2]/90'] { background-color: var(--crm-canvas); }
+.crm-theme .bg-white { background-color: var(--crm-surface); }
+.crm-theme [class~='bg-white/50'] { background-color: color-mix(in srgb, var(--crm-surface) 50%, transparent); }
+.crm-theme [class~='bg-white/80'] { background-color: color-mix(in srgb, var(--crm-surface) 80%, transparent); }
+.crm-theme :is(.bg-stone-950, .bg-stone-900) { background-color: var(--crm-primary); color: #fff; }
+.crm-theme .bg-amber-400 { background-color: var(--crm-primary); color: #fff; }
+.crm-theme [class~='hover:bg-amber-500']:hover,
+.crm-theme [class~='hover:bg-amber-300']:hover,
+.crm-theme [class~='hover:bg-stone-950']:hover { background-color: var(--crm-primary-hover); color: #fff; }
+.crm-theme [class~='bg-[#171714]'] { background-color: var(--crm-sidebar); }
+.crm-theme aside {
+  background-image: radial-gradient(ellipse at 0 0, rgb(151 182 151 / 9%), transparent 60%);
+  box-shadow: 8px 0 32px rgb(20 44 35 / 6%);
+  border-right: 1px solid rgb(255 255 255 / 7%);
+}
+.crm-theme aside :is(.text-stone-400, .text-stone-500, .text-stone-600),
+.crm-theme header[class~='bg-[#171714]'] .text-stone-500 { color: #b1c1b4; }
+.crm-theme aside .text-amber-400 { color: #e4b18b; }
+.crm-theme aside [aria-current='page'] {
+  background: #dce8d9;
+  color: #183c2e;
+  font-weight: 650;
+  box-shadow: inset 3px 0 0 #ca936b, 0 4px 16px rgb(0 0 0 / 8%);
+}
+.crm-theme aside [aria-current='page'] .bg-stone-950 { background: #24513d; color: #fff; }
+.crm-theme aside [aria-current='page'] svg { color: #24513d; }
+.crm-theme aside .from-yellow-300 { background: linear-gradient(145deg, #eedac1, #ca936b); color: #183c2e; }
+.crm-theme img.bg-white { background: #fff; }
+.crm-theme :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid var(--crm-focus);
+  outline-offset: 3px;
+}
+.crm-theme :is(input, textarea)::placeholder { color: var(--color-stone-400); opacity: 1; }
+.crm-theme * { scrollbar-width: thin; scrollbar-color: var(--color-stone-300) transparent; }
+.crm-theme aside * { scrollbar-color: #3d584a transparent; }
+.crm-theme .accent-amber-500 { accent-color: var(--crm-primary); }
+
+.crm-theme-toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid var(--color-stone-200);
+  border-radius: 12px;
+  background: var(--crm-surface);
+  color: var(--color-stone-800);
+  font-size: 12px;
+  font-weight: 650;
+}
+.crm-theme-toggle:hover { border-color: var(--crm-focus); background: var(--color-stone-50); }
+.crm-theme-toggle svg { color: var(--crm-accent); }
+
+/* Quiet surfaces, deliberate hierarchy, and consistent table treatment. */
+.crm-theme :is(article, section, div).bg-white.shadow-sm { box-shadow: var(--crm-card-shadow); }
+.crm-theme :is(h1, h2, h3) { letter-spacing: -0.025em; }
+.crm-theme h1 { line-height: 1.2; }
+.crm-theme thead { background: var(--color-stone-50); }
+.crm-theme th { color: var(--color-stone-600); font-weight: 650; }
+.crm-theme tbody tr:hover { background-color: color-mix(in srgb, var(--color-amber-100) 40%, transparent); }
+.crm-theme [class~='bg-[#f7f6f2]/90'] {
+  background-color: color-mix(in srgb, var(--crm-canvas) 92%, transparent);
+}
+.crm-theme [role='dialog'] { box-shadow: 0 24px 100px rgb(0 0 0 / 25%); }
+.crm-theme .shadow-amber-500\/20 { --tw-shadow-color: rgb(40 100 84 / 12%); }
+.crm-theme .text-orange-700 { color: var(--crm-accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .crm-theme .crm-theme-toggle { transition: background-color 150ms ease, border-color 150ms ease; }
+}
+
+/* Keep semantic status colors distinct and readable on dark surfaces. */
+[data-theme='dark'] .crm-theme :is(.bg-blue-50, .bg-blue-100, [class~='bg-blue-50/50']) { background: #183653; }
+[data-theme='dark'] .crm-theme :is(.text-blue-500, .text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900, .text-blue-950) { color: #abd3ff; }
+[data-theme='dark'] .crm-theme :is(.border-blue-100, .border-blue-200, .border-blue-300) { border-color: #335c83; }
+[data-theme='dark'] .crm-theme :is(.bg-rose-50, .bg-rose-100, .bg-red-50, .bg-red-100) { background: #442638; }
+[data-theme='dark'] .crm-theme :is(.text-rose-500, .text-rose-600, .text-rose-700, .text-rose-800, .text-rose-900, .text-rose-950, .text-red-600, .text-red-700) { color: #ffb1bf; }
+[data-theme='dark'] .crm-theme :is(.border-rose-100, .border-rose-200, .border-rose-300) { border-color: #784055; }
+[data-theme='dark'] .crm-theme :is(.bg-emerald-50, .bg-emerald-100, .bg-green-50, .bg-green-100) { background: #153d37; }
+[data-theme='dark'] .crm-theme :is(.text-emerald-500, .text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900, .text-emerald-950, .text-green-600, .text-green-700) { color: #89e0c2; }
+[data-theme='dark'] .crm-theme :is(.border-emerald-100, .border-emerald-200, .border-emerald-300) { border-color: #306759; }
+[data-theme='dark'] .crm-theme :is(.bg-orange-50, .bg-orange-100, .bg-yellow-50, .bg-yellow-100) { background: #433328; }
+[data-theme='dark'] .crm-theme :is(.text-orange-600, .text-orange-700, .text-orange-800, .text-yellow-700, .text-yellow-800) { color: #ffc396; }
+
+@media print {
+  [data-theme] .crm-theme { color-scheme: light; --crm-canvas: #fff; --crm-surface: #fff; --color-stone-50: #f8fafc; --color-stone-100: #eee; --color-stone-200: #ccc; --color-stone-400: #666; --color-stone-500: #555; --color-stone-600: #444; --color-stone-700: #333; --color-stone-800: #222; --color-stone-900: #111; --color-stone-950: #000; }
+  .crm-theme-toggle { display: none; }
+}

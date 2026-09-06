@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import ThemeToggle from '../../../Components/ThemeToggle'
 import { getAssignedLeads, getAssistantSettings, updateAssignedLeadActivity, updateAssignedLeadTask } from '../../../services/crmApi'
 import { useBranding } from '../../../context/BrandingContext'
 import BrandLogo from '../../../Components/BrandLogo'
@@ -181,10 +182,11 @@ function AssistantDashboard({ user, onLogout }) {
   ]
 
   return (
-    <main className="min-h-screen bg-[#f7f6f2]">
-      <header className="flex items-center justify-between border-b border-stone-200 bg-[#171714] px-5 py-4 text-white sm:px-8">
+    <main className="crm-theme min-h-screen bg-[#f7f6f2]">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-[#171714] px-4 py-4 text-white sm:px-8">
         <div className="flex min-w-0 items-center gap-3"><BrandLogo branding={branding} className="h-10 w-10 shrink-0 rounded-xl bg-white p-1" fallbackClassName="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-400 font-black text-stone-950" /><div className="min-w-0"><p className="truncate font-bold">{branding.companyName} Assistant CRM</p><p className="text-xs text-stone-500">{user?.name}</p></div></div>
         <div className="flex items-center gap-2">
+          <ThemeToggle />
           {!notificationsEnabled && <button className="rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-stone-950" onClick={enableNotifications} type="button">Enable notifications</button>}
           <button className="rounded-lg bg-white/10 px-4 py-2 text-xs font-bold" onClick={onLogout} type="button">Logout</button>
         </div>

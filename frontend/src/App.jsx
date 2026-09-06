@@ -17,6 +17,7 @@ import AssistantLoginPage from './modules/assistant/pages/AssistantLoginPage'
 import AssistantDashboard from './modules/assistant/pages/AssistantDashboard'
 import { assistantLogout, getCurrentAssistant } from './services/authApi'
 import { BrandingProvider } from './context/BrandingContext'
+import { ThemeProvider } from './context/ThemeContext'
 
 function ProtectedAdminRoute({ admin }) {
   if (!admin) return <Navigate to="/admin/login" replace />
@@ -135,11 +136,11 @@ function AppRoutes() {
 
 function App() {
   return (
-    <BrandingProvider>
+    <ThemeProvider><BrandingProvider>
       <BrowserRouter>
         <AppRoutes />
       </BrowserRouter>
-    </BrandingProvider>
+    </BrandingProvider></ThemeProvider>
   )
 }
 

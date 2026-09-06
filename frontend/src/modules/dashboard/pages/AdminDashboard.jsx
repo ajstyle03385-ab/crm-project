@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import ThemeToggle from '../../../Components/ThemeToggle'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import ProjectsPage from '../../projects/pages/ProjectsPage'
 import LeadsPage from '../../leads/pages/LeadsPage'
@@ -300,7 +301,7 @@ function AdminDashboard({ onLogout }) {
   ]
 
   return (
-    <div className="min-h-screen bg-[#f7f6f2] text-stone-900">
+    <div className="crm-theme min-h-screen bg-[#f7f6f2] text-stone-900">
       {sidebarOpen && <button className="fixed inset-0 z-30 bg-stone-950/50 lg:hidden" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
 
       <aside className={`print:hidden fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-[#171714] text-stone-300 transition-transform duration-300 lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
@@ -382,7 +383,8 @@ function AdminDashboard({ onLogout }) {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <ThemeToggle />
             <label className="hidden items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 shadow-sm transition hover:border-amber-300 sm:flex">
               <Icon name="calendar" className="h-4 w-4 shrink-0" />
               <span className="sr-only">Filter leads by received date</span>
