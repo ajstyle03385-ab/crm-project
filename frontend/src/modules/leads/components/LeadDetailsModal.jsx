@@ -5,9 +5,18 @@ import LeadInformation from './LeadInformation'
 
 const leadStatuses = ['New', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
 
-function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initialStatus = '', lead, onArchived, onClose, onUpdated }) {
+function localDateTime(value) {
+  const date = new Date(value)
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+
+function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommission = 0, initialStatus = '', lead, onArchived, onClose, onUpdated }) {
+  const showDetails = mode === 'full' || mode === 'details'
+  const showEditor = mode !== 'details'
+  const saleMode = mode === 'sale'
+  const startingStatus = saleMode ? 'Sale Closed' : initialStatus || (mode === 'update' && lead?.status === 'New' ? 'Contacted' : lead?.status || 'New')
   const [contactNote, setContactNote] = useState('')
-  const [status, setStatus] = useState(lead?.status || 'New')
+  const [status, setStatus] = useState(startingStatus)
   const [closeReason, setCloseReason] = useState('')
   const [saleForm, setSaleForm] = useState({ saleProperty: '', saleAmount: '', saleDate: '', salePaymentStatus: 'Pending', saleCommission: '' })
   const [rating, setRating] = useState(lead?.rating || 0)
@@ -24,7 +33,7 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
 
   useEffect(() => {
     setContactNote('')
-    setStatus(initialStatus || lead?.status || 'New')
+    setStatus(startingStatus)
     setCloseReason(lead?.closeReason || '')
     setSaleForm({
       saleProperty: lead?.saleProperty || lead?.propertyType || '',
@@ -34,19 +43,19 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
       saleCommission: String(lead?.saleCommission || defaultCommission || '').replace('%', ''),
     })
     setRating(lead?.rating || 0)
-    setScheduleFollowUp(Boolean(lead?.followUpAt))
-    setFollowUpAt(lead?.followUpAt ? new Date(lead.followUpAt).toISOString().slice(0, 16) : '')
+    setScheduleFollowUp(!saleMode && Boolean(lead?.followUpAt))
+    setFollowUpAt(lead?.followUpAt ? localDateTime(lead.followUpAt) : '')
     setFollowUpNote(lead?.followUpNote || '')
     setError('')
     setAssignedTo(lead?.assignedTo || '')
     setShowArchive(false)
     setArchiveReason('')
-  }, [defaultCommission, initialStatus, lead])
+  }, [defaultCommission, startingStatus, saleMode, lead])
 
   useEffect(() => {
-    if (!lead || assistantMode) return
+    if (!lead || assistantMode || mode !== 'full') return
     getAssistants().then((result) => setAssistants(result.users.filter((user) => user.isActive))).catch(() => {})
-  }, [assistantMode, lead])
+  }, [assistantMode, mode, lead])
 
   useEffect(() => {
     setAssignmentMessage('')
@@ -63,11 +72,12 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
   if (!lead) return null
 
   const saveLeadUpdate = async () => {
+    if (!showEditor) return
     if (status !== 'Sale Closed' && !contactNote.trim()) {
       setError('Please write what was discussed with the lead')
       return
     }
-    if (scheduleFollowUp && !followUpAt) {
+    if (status !== 'Sale Closed' && scheduleFollowUp && !followUpAt) {
       setError('Please select the next follow-up date and time')
       return
     }
@@ -144,11 +154,11 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
       <section aria-labelledby="lead-details-title" aria-modal="true" className="h-[100dvh] w-full max-w-3xl overflow-x-hidden overflow-y-auto overscroll-contain bg-white shadow-2xl sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl [&_input]:min-w-0 [&_input]:text-base [&_select]:min-w-0 [&_select]:text-base [&_textarea]:text-base" onMouseDown={(event) => event.stopPropagation()} role="dialog">
         <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-stone-100 bg-white px-4 py-4 sm:px-6 sm:py-5">
           <div className="min-w-0 [overflow-wrap:anywhere]">
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-600">Lead details</p>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-600">{saleMode ? 'Close sale' : mode === 'update' ? 'Update lead' : 'Lead details'}</p>
             <h2 className="mt-1 text-2xl font-bold text-stone-950" id="lead-details-title">{lead.name}</h2>
             <p className="mt-1 text-xs text-stone-400">Received {new Date(lead.createdAt).toLocaleString()}</p>
           </div>
-          <button aria-label="Close lead details" className="grid h-10 w-10 place-items-center rounded-xl bg-stone-100 text-xl text-stone-500 transition hover:bg-stone-950 hover:text-white" onClick={onClose} type="button">×</button>
+          <button aria-label="Close lead dialog" className="grid h-10 w-10 place-items-center rounded-xl bg-stone-100 text-xl text-stone-500 transition hover:bg-stone-950 hover:text-white" onClick={onClose} type="button">×</button>
         </header>
 
         <div className="p-4 sm:p-6">
@@ -157,7 +167,7 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
             <span className={`rounded-full px-3 py-1 text-xs font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' ? 'bg-rose-600 text-white' : 'bg-amber-200 text-amber-900'}`}>{lead.status}</span>
           </div>
 
-          {!assistantMode && (
+          {!assistantMode && mode === 'full' && (
             <div className="mb-5 flex flex-col gap-3 rounded-xl border border-stone-200 p-4 sm:flex-row sm:flex-wrap sm:items-end">
               <label className="flex-1 text-xs font-bold uppercase tracking-wider text-stone-500">
                 Assigned assistant
@@ -171,18 +181,18 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
             </div>
           )}
 
-          <LeadInformation lead={lead} assistantMode={assistantMode} />
+          {showDetails && <LeadInformation lead={lead} assistantMode={assistantMode} />}
 
-          <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+          {showDetails && <div className="mt-5 flex flex-col gap-3 sm:flex-row">
             {lead.phone?.trim() && <a className="flex-1 rounded-xl bg-stone-950 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-amber-500 hover:text-stone-950" href={`tel:${lead.phone}`}>Call client</a>}
             {lead.email && <a className="flex-1 rounded-xl border border-stone-200 px-4 py-3 text-center text-sm font-bold text-stone-700 transition hover:border-amber-400" href={`mailto:${lead.email}`}>Send email</a>}
-          </div>
+          </div>}
 
-          <section className="mt-7 border-t border-stone-200 pt-6">
+          {showEditor && <section className={showDetails ? "mt-7 border-t border-stone-200 pt-6" : ""}>
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-700">Update lead</p>
-              <h3 className="mt-1 text-lg font-bold text-stone-950">Record the conversation</h3>
-              <p className="mt-1 text-xs text-stone-500">Write what the client said and schedule another contact only when needed.</p>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-700">{saleMode ? 'Close sale' : 'Update lead'}</p>
+              <h3 className="mt-1 text-lg font-bold text-stone-950">{saleMode ? 'Record the sale' : 'Record the conversation'}</h3>
+              <p className="mt-1 text-xs text-stone-500">{saleMode ? 'Enter the agreed property, amount and payment details.' : 'Write what the client said and schedule another contact only when needed.'}</p>
             </div>
 
             {status !== 'Sale Closed' && <label className="mt-4 block text-xs font-bold uppercase tracking-wider text-stone-500">
@@ -190,11 +200,11 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
               <textarea className="mt-2 min-h-28 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm font-medium normal-case tracking-normal outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10" onChange={(event) => setContactNote(event.target.value)} placeholder="Client requirement, budget discussion, response and agreed next step..." value={contactNote} />
             </label>}
 
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {!saleMode && <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
                 Lead status
                 <select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-semibold normal-case tracking-normal text-stone-800 outline-none focus:border-amber-500" onChange={(event) => setStatus(event.target.value)} value={status}>
-                  {leadStatuses.map((item) => <option key={item}>{item}</option>)}
+                  {leadStatuses.filter((item) => mode !== 'update' || item !== 'Sale Closed').map((item) => <option key={item}>{item}</option>)}
                 </select>
               </label>
               <div>
@@ -206,7 +216,7 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
                   {rating > 0 && <button className="ml-2 text-xs font-semibold text-stone-400" onClick={() => setRating(0)} type="button">Clear</button>}
                 </div>
               </div>
-            </div>
+            </div>}
 
             {status === 'Sale Closed' && (
               <div className="mt-4 grid gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 sm:grid-cols-2">
@@ -229,7 +239,7 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
                     Follow-up date &amp; time *
-                    <input className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-medium normal-case tracking-normal outline-none focus:border-amber-500" min={new Date().toISOString().slice(0, 16)} onChange={(event) => setFollowUpAt(event.target.value)} type="datetime-local" value={followUpAt} />
+                    <input className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-medium normal-case tracking-normal outline-none focus:border-amber-500" min={localDateTime(new Date())} onChange={(event) => setFollowUpAt(event.target.value)} type="datetime-local" value={followUpAt} />
                   </label>
                   <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
                     Follow-up note
@@ -243,8 +253,8 @@ function LeadDetailsModal({ assistantMode = false, defaultCommission = 0, initia
             <button className="mt-5 w-full rounded-xl bg-amber-400 px-5 py-4 text-sm font-bold text-stone-950 shadow-lg shadow-amber-500/20 transition hover:bg-stone-950 hover:text-white disabled:opacity-50" disabled={saving} onClick={saveLeadUpdate} type="button">
               {saving ? 'Updating lead...' : status === 'Sale Closed' ? 'Confirm & Close Sale' : scheduleFollowUp ? 'Update Lead & Schedule Follow-up' : 'Update Lead'}
             </button>
-          </section>
-          {!assistantMode && (
+          </section>}
+          {!assistantMode && mode === 'full' && (
             <section className="mt-7 border-t border-rose-100 pt-5">
               {!showArchive ? <button className="text-xs font-bold text-rose-600" onClick={() => setShowArchive(true)} type="button">Archive this lead</button> : (
                 <div className="rounded-xl border border-rose-200 bg-rose-50 p-4">

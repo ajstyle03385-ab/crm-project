@@ -11,7 +11,7 @@ function AssistantDashboard({ user, onLogout }) {
   const { branding } = useBranding()
   const [leads, setLeads] = useState([])
   const [selectedLead, setSelectedLead] = useState(null)
-  const [saleClosingLeadId, setSaleClosingLeadId] = useState('')
+  const [leadDialogMode, setLeadDialogMode] = useState('details')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [activeList, setActiveList] = useState('new')
@@ -257,8 +257,9 @@ function AssistantDashboard({ user, onLogout }) {
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex flex-wrap justify-end gap-2">
-                            <button className="rounded-lg border border-stone-200 px-3 py-2 text-[10px] font-bold text-stone-700" onClick={() => setSelectedLead(lead)} type="button">View Details</button>
-                            {['Contacted', 'Follow-up', 'Qualified', 'Negotiation'].includes(lead.status) && <button className="rounded-lg bg-emerald-600 px-3 py-2 text-[10px] font-bold text-white" onClick={() => { setSaleClosingLeadId(lead.id); setSelectedLead(lead) }} type="button">Close Sale</button>}
+                            <button className="rounded-lg border border-stone-200 px-3 py-2 text-[10px] font-bold text-stone-700" onClick={() => { setLeadDialogMode('details'); setSelectedLead(lead) }} type="button">View Details</button>
+                            {!['Sale Closed', 'Lost', 'Closed'].includes(lead.status) && <button className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-bold text-white" onClick={() => { setLeadDialogMode('update'); setSelectedLead(lead) }} type="button">Update Lead</button>}
+                            {['Contacted', 'Follow-up', 'Qualified', 'Negotiation'].includes(lead.status) && <button className="rounded-lg bg-emerald-600 px-3 py-2 text-[10px] font-bold text-white" onClick={() => { setLeadDialogMode('sale'); setSelectedLead(lead) }} type="button">Close Sale</button>}
                           </div>
                         </td>
                       </tr>
@@ -272,7 +273,7 @@ function AssistantDashboard({ user, onLogout }) {
           </>
         )}
       </div>
-      <LeadDetailsModal assistantMode defaultCommission={crmSettings.defaultCommissionPercent} initialStatus={selectedLead?.id === saleClosingLeadId ? 'Sale Closed' : ''} lead={selectedLead} onClose={() => { setSelectedLead(null); setSaleClosingLeadId('') }} onUpdated={updated} />
+      <LeadDetailsModal assistantMode defaultCommission={crmSettings.defaultCommissionPercent} mode={leadDialogMode} lead={selectedLead} onClose={() => { setSelectedLead(null); setLeadDialogMode('details') }} onUpdated={updated} />
     </main>
   )
 }

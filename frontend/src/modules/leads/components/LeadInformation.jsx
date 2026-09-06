@@ -60,6 +60,20 @@ function LeadInformation({ lead, assistantMode = false }) {
       <DetailItem label="Follow-up note" value={lead.followUpNote} />
     </div>
 
+    {lead.status === 'Sale Closed' && (
+      <section className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+        <h3 className="text-base font-bold text-emerald-800">Closed sale</h3>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <DetailItem label="Property / unit" value={lead.saleProperty} />
+          <DetailItem label="Sale amount" value={lead.saleAmount} />
+          {lead.saleDate && <DetailItem label="Closing date" value={new Date(lead.saleDate).toLocaleDateString()} />}
+          <DetailItem label="Payment status" value={lead.salePaymentStatus} />
+          <DetailItem label="Commission" value={lead.saleCommission} />
+          <DetailItem label="Closed by" value={lead.saleClosedByName} />
+        </div>
+      </section>
+    )}
+
     {visibleCustomFields.length > 0 && (
       <section className="mt-5 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
         <h3 className="text-base font-bold text-blue-900">Client form answers</h3>
