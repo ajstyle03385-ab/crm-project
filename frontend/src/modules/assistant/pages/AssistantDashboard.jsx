@@ -240,7 +240,15 @@ function AssistantDashboard({ user, onLogout }) {
                     return (
                       <tr className="transition hover:bg-amber-50/40" key={lead.id}>
                         <td className="px-5 py-4 font-bold text-stone-950">{lead.name}</td>
-                        <td className="px-4 py-4">{lead.phone?.trim() ? <a className="font-semibold text-stone-700 hover:text-amber-700" href={`tel:${lead.phone}`}>{lead.phone}</a> : <span className="text-xs text-stone-500">Not provided</span>}</td>
+                        <td className="px-4 py-4">{lead.phone?.trim() ? (
+                          <div className="flex items-center gap-2 whitespace-nowrap">
+                            <span className="font-semibold text-stone-700">{lead.phone}</span>
+                            <a aria-label={`Call ${lead.name}`} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-2 text-xs font-bold text-stone-700 hover:border-amber-400 hover:text-amber-700" href={`tel:${lead.phone.trim()}`}>
+                              <svg aria-hidden="true" className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z" /></svg>
+                              Call
+                            </a>
+                          </div>
+                        ) : <span className="text-xs text-stone-500">Not provided</span>}</td>
                         <td className="px-4 py-4 text-stone-600">{lead.projectName}</td>
                         <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${contacted ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>{contacted ? 'Contacted' : 'Uncontacted'}</span></td>
                         <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' ? 'bg-rose-600 text-white' : 'bg-stone-100 text-stone-700'}`}>{lead.status}</span></td>
