@@ -16,6 +16,7 @@ import { useBranding } from '../../../context/BrandingContext'
 import BrandLogo from '../../../Components/BrandLogo'
 import SecurityPage from '../../security/pages/SecurityPage'
 import useDailyLeadSummary from '../../../hooks/useDailyLeadSummary'
+import useLeadArrivals from '../../../hooks/useLeadArrivals'
 
 const navigation = [
   { label: 'Dashboard', icon: 'grid', path: '/' },
@@ -86,11 +87,10 @@ function AdminDashboard({ user, onLogout }) {
   const [notifications, setNotifications] = useState([])
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const knownClosedLeadIds = useRef(new Set())
-  const knownLeadIds = useRef(new Set())
+  const recordLeadArrivals = useLeadArrivals(user?.id, 'admin')
   const knownFollowUpDueCount = useRef(0)
   const knownOverdueCount = useRef(0)
   const hasLoadedClosedLeads = useRef(false)
-  const hasLoadedLeads = useRef(false)
   const location = useLocation()
   const navigate = useNavigate()
   const visibleProjects = projectExpanded ? dashboardProjects : dashboardProjects.slice(0, 4)
@@ -156,6 +156,7 @@ function AdminDashboard({ user, onLogout }) {
   const refreshDashboard = useCallback(() => (
     Promise.all([getProjects(), getLeads(), getAssistants(), getSettings()])
       .then(([projectData, leadData, assistantData, settingsData]) => {
+        const newArrivals = recordLeadArrivals(leadData.leads)
         const dailySummary = recordDailyLeadVisit(leadData.leads, settingsData.settings.timezone)
         if (dailySummary) setNotifications((current) => [dailySummary, ...current.filter((item) => item.type !== 'daily-leads')])
         const colors = ['from-amber-300 to-amber-600', 'from-orange-300 to-orange-600', 'from-yellow-200 to-yellow-600', 'from-stone-300 to-stone-600', 'from-lime-200 to-amber-500']
@@ -170,24 +171,22 @@ function AdminDashboard({ user, onLogout }) {
           })(),
           color: colors[index % colors.length],
         })).sort((first, second) => second.leads - first.leads))
-        if (hasLoadedLeads.current) {
-          const newWebsiteLead = leadData.leads.find((lead) => !knownLeadIds.current.has(lead.id))
+        if (!dailySummary) {
+          const newWebsiteLead = newArrivals[0]
           if (newWebsiteLead) {
             setNewLeadAlert(newWebsiteLead)
             setNotifications((current) => [{
               id: `new-lead-${newWebsiteLead.id}`,
-              title: 'New website lead',
+              title: 'New lead',
               message: `${newWebsiteLead.name} · ${newWebsiteLead.projectName}`,
               lead: newWebsiteLead,
               type: 'new-lead',
             }, ...current.filter((item) => item.id !== `new-lead-${newWebsiteLead.id}`)])
             if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-              new Notification('New website lead', { body: `${newWebsiteLead.name} · ${newWebsiteLead.projectName} · ${newWebsiteLead.phone}` })
+              new Notification('New lead', { body: `${newWebsiteLead.name} · ${newWebsiteLead.projectName} · ${newWebsiteLead.phone}` })
             }
           }
         }
-        knownLeadIds.current = new Set(leadData.leads.map((lead) => lead.id))
-        hasLoadedLeads.current = true
 
         const currentClosedLeads = leadData.leads.filter((lead) => lead.status === 'Sale Closed')
         if (hasLoadedClosedLeads.current && settingsData.settings.notifySaleClosed !== false) {
@@ -253,7 +252,7 @@ function AdminDashboard({ user, onLogout }) {
       .catch(() => {
         // Individual modules show API errors; dashboard keeps its safe empty state.
       })
-  ), [recordDailyLeadVisit])
+  ), [recordDailyLeadVisit, recordLeadArrivals])
 
   useEffect(() => {
     refreshDashboard()
@@ -368,7 +367,7 @@ function AdminDashboard({ user, onLogout }) {
       <div className="print:pl-0 lg:pl-72">
         {newLeadAlert && (
           <button className="fixed right-5 top-24 z-50 max-w-sm rounded-2xl border border-amber-300 bg-amber-50 p-4 text-left shadow-xl" onClick={() => { setSelectedLead(newLeadAlert); setNewLeadAlert(null) }} type="button">
-            <span className="block text-sm font-bold text-amber-950">New lead from website!</span>
+            <span className="block text-sm font-bold text-amber-950">New lead received!</span>
             <span className="mt-1 block text-xs text-amber-800">{newLeadAlert.name} · {newLeadAlert.projectName} · {newLeadAlert.phone}</span>
           </button>
         )}

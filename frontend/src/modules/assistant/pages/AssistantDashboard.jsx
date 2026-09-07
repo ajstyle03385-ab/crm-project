@@ -5,6 +5,7 @@ import { useBranding } from '../../../context/BrandingContext'
 import BrandLogo from '../../../Components/BrandLogo'
 import LeadDetailsModal from '../../leads/components/LeadDetailsModal'
 import useDailyLeadSummary from '../../../hooks/useDailyLeadSummary'
+import useLeadArrivals from '../../../hooks/useLeadArrivals'
 import { matchesLeadSummary } from '../../dashboard/dailyLeadSummary'
 
 const taskOptions = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
@@ -25,8 +26,7 @@ function AssistantDashboard({ user, onLogout }) {
   const [newLeadAlert, setNewLeadAlert] = useState(null)
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted')
   const [crmSettings, setCrmSettings] = useState({ notifyNewLead: true, notifyFollowUpDue: true, notifyOverdue: true, followUpReminderHours: 24, defaultCommissionPercent: 0 })
-  const knownLeadIds = useRef(new Set())
-  const hasLoadedLeads = useRef(false)
+  const recordLeadArrivals = useLeadArrivals(user?.id, 'assistant')
   const notifiedFollowUps = useRef(new Set())
 
   useEffect(() => {
@@ -56,9 +56,9 @@ function AssistantDashboard({ user, onLogout }) {
   useEffect(() => {
     const loadLeads = () => getAssignedLeads().then((result) => {
       const incomingLeads = result.leads
-      recordDailyLeadVisit(incomingLeads, branding.timezone)
-      if (hasLoadedLeads.current) {
-        const newlyAssigned = incomingLeads.filter((lead) => !knownLeadIds.current.has(lead.id))
+      const newlyAssigned = recordLeadArrivals(incomingLeads)
+      const dailyNotification = recordDailyLeadVisit(incomingLeads, branding.timezone)
+      if (!dailyNotification) {
         if (newlyAssigned.length > 0) {
           const newestLead = newlyAssigned[0]
           if (crmSettings.notifyNewLead) setNewLeadAlert(newestLead)
@@ -70,8 +70,6 @@ function AssistantDashboard({ user, onLogout }) {
           }
         }
       }
-      knownLeadIds.current = new Set(incomingLeads.map((lead) => lead.id))
-      hasLoadedLeads.current = true
       setLeads(incomingLeads)
     }).catch((requestError) => setError(requestError.message)).finally(() => setLoading(false))
     loadLeads()
@@ -82,7 +80,7 @@ function AssistantDashboard({ user, onLogout }) {
       window.clearInterval(interval)
       window.removeEventListener('focus', loadLeads)
     }
-  }, [crmSettings.notifyNewLead, branding.timezone, recordDailyLeadVisit])
+  }, [crmSettings.notifyNewLead, branding.timezone, recordDailyLeadVisit, recordLeadArrivals])
 
   useEffect(() => {
     if (!newLeadAlert) return undefined
@@ -242,13 +240,7 @@ function AssistantDashboard({ user, onLogout }) {
         <div>
           <h1 className="text-2xl font-bold text-stone-950">My Assigned Leads</h1>
           <p className="mt-1 text-sm text-stone-500">Contact, update and schedule follow-ups for your assigned clients.</p>
-          {!loading && (
-            <p className={`mt-3 inline-flex rounded-xl px-4 py-2 text-sm font-bold ${newLeads.length ? 'bg-amber-100 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`} aria-live="polite">
-              {newLeads.length
-                ? `You have ${newLeads.length} new lead${newLeads.length === 1 ? '' : 's'} waiting for contact.`
-                : 'You have no new leads waiting for contact.'}
-            </p>
-          )}
+
         </div>
         <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {summaryCards.map((card) => (

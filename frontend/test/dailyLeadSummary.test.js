@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildDailyLeadSummary, crmDateKey, matchesLeadSummary } from '../src/modules/dashboard/dailyLeadSummary.js'
+import { buildDailyLeadSummary, crmDateKey, matchesLeadSummary, recordDailyLeadVisit, collectLeadArrivals } from '../src/modules/dashboard/dailyLeadSummary.js'
 
 test('first visit counts today in the CRM timezone, regardless of lead status or source', () => {
   const summary = buildDailyLeadSummary([
@@ -57,4 +57,52 @@ test('summary destination matches its count and excludes later arrivals', () => 
   const summary = buildDailyLeadSummary(leads, { now: '2026-09-07T04:00:00Z', timezone: 'Asia/Karachi' })
   assert.equal(leads.filter((lead) => matchesLeadSummary(lead, summary.range)).length, summary.count)
   assert.equal(matchesLeadSummary({ createdAt: '2026-09-07T05:00:00Z' }, summary.range), false)
+})
+
+for (const role of ['admin', 'assistant']) {
+  test(`${role}: the same six leads do not notify again after reload or login`, () => {
+    const leads = Array.from({ length: 6 }, (_, i) => ({ id: `lead-${i}`, createdAt: '2026-09-07T03:00:00Z' }))
+    const initial = recordDailyLeadVisit(leads, { now: '2026-09-07T04:00:00Z', role })
+    assert.equal(initial.notification.count, 6)
+    let saved = JSON.parse(JSON.stringify(initial.saved))
+    for (const time of ['2026-09-07T04:00:10Z', '2026-09-07T05:00:00Z', '2026-09-07T10:00:00Z']) {
+      const reloaded = recordDailyLeadVisit(leads, { saved, now: time, role })
+      assert.equal(reloaded.notification, null)
+      saved = JSON.parse(JSON.stringify(reloaded.saved))
+    }
+    const nextDay = recordDailyLeadVisit(leads, { saved, now: '2026-09-08T04:00:00Z', role })
+    assert.equal(nextDay.notification, null, 'Old leads must not cause a new-day alert')
+  })
+
+  test(`${role}: next-day summary counts only new arrivals and is shown once`, () => {
+    const original = [{ id: 'old', createdAt: '2026-09-07T03:00:00Z' }]
+    const initial = recordDailyLeadVisit(original, { now: '2026-09-07T04:00:00Z', role })
+    const leads = [...original, { id: 'overnight', createdAt: '2026-09-07T20:00:00Z' }]
+    const nextDay = recordDailyLeadVisit(leads, { saved: initial.saved, now: '2026-09-08T04:00:00Z', role })
+    assert.equal(nextDay.notification.count, 1)
+    assert.equal(recordDailyLeadVisit(leads, { saved: nextDay.saved, now: '2026-09-08T04:00:10Z', role }).notification, null)
+  })
+}
+
+test('existing saved summaries from before the fix are treated as already notified', () => {
+  const summary = buildDailyLeadSummary([{ id: 'seen', createdAt: '2026-09-07T03:00:00Z' }], { now: '2026-09-07T04:00:00Z' })
+  assert.equal(recordDailyLeadVisit([], { saved: { summary }, now: '2026-09-07T05:00:00Z', role: 'admin' }).notification, null)
+})
+
+test('reload alerts only for actual unseen leads, including same-day arrivals while away', () => {
+  const leads = Array.from({ length: 6 }, (_, i) => ({ id: `lead-${i}`, createdAt: '2026-09-07T03:00:00Z' }))
+  const baseline = collectLeadArrivals(leads)
+  assert.equal(baseline.arrivals.length, 0, 'First fetch establishes a baseline')
+  const reload = collectLeadArrivals(leads, { seenIds: JSON.parse(JSON.stringify(baseline.seenIds)) })
+  assert.equal(reload.arrivals.length, 0)
+  const actualNew = [...leads, { id: 'new-arrival', createdAt: '2026-09-07T10:00:00Z' }]
+  const next = collectLeadArrivals(actualNew, { seenIds: reload.seenIds })
+  assert.deepEqual(next.arrivals.map((lead) => lead.id), ['new-arrival'])
+  const stale = collectLeadArrivals(leads, { seenIds: next.seenIds })
+  assert.equal(collectLeadArrivals(actualNew, { seenIds: stale.seenIds }).arrivals.length, 0, 'An older poll must not make a seen lead new again')
+})
+
+test('existing last-visit data suppresses old leads when upgrading the tracker', () => {
+  const result = collectLeadArrivals([{ id: 'old', createdAt: '2026-09-07T03:00:00Z' }, { id: 'new', createdAt: '2026-09-07T10:00:00Z' }], { previousVisit: '2026-09-07T04:00:00Z' })
+  assert.deepEqual(result.arrivals.map((lead) => lead.id), ['new'])
 })

@@ -45,3 +45,28 @@ export function matchesLeadSummary(lead, range) {
     && (!range.until || received <= new Date(range.until).getTime())
     && (!range.day || crmDateKey(lead.createdAt, range.timezone) === range.day)
 }
+
+export function recordDailyLeadVisit(leads, { saved = {}, now = new Date(), timezone = 'Asia/Karachi', role } = {}) {
+  const day = crmDateKey(now, timezone)
+  const alreadyNotified = saved.summary?.day === day
+  const summary = alreadyNotified ? saved.summary : buildDailyLeadSummary(leads, {
+    now, timezone, previousVisit: saved.lastVisit, knownLeadIds: role === 'assistant' ? saved.leadIds : null,
+  })
+  return {
+    // A stored summary is history, not a new notification on every page load.
+    notification: !alreadyNotified && summary.count > 0 ? summary : null,
+    saved: {
+      ...saved,
+      summary,
+      lastVisit: new Date(now).toISOString(),
+      ...(role === 'assistant' ? { leadIds: leads.map((lead) => lead.id) } : {}),
+    },
+  }
+}
+
+export function collectLeadArrivals(leads, { seenIds = null, previousVisit = null } = {}) {
+  const known = Array.isArray(seenIds) ? new Set(seenIds) : null
+  const previous = previousVisit ? new Date(previousVisit).getTime() : NaN
+  const arrivals = leads.filter((lead) => known ? !known.has(lead.id) : Number.isFinite(previous) && new Date(lead.createdAt).getTime() > previous)
+  return { arrivals, seenIds: [...new Set([...(seenIds || []), ...leads.map((lead) => lead.id)])] }
+}
