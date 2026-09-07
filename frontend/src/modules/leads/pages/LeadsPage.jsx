@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { getAssistants, getLeads } from '../../../services/crmApi'
 import LeadDetailsModal from '../components/LeadDetailsModal'
 import LeadTableRow from '../components/LeadTableRow'
+import { crmDateKey } from '../../dashboard/dailyLeadSummary'
 
 function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
   const [leads, setLeads] = useState([])
@@ -14,11 +15,16 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const projectFilter = searchParams.get('project') || ''
   const dateFilter = searchParams.get('date') || ''
+  const receivedFrom = searchParams.get('receivedFrom') || ''
+  const receivedTo = searchParams.get('receivedTo') || ''
+  const timezoneFilter = searchParams.get('timezone') || ''
   const filteredLeads = leads.filter((lead) => {
     if (projectFilter && lead.projectId !== projectFilter) return false
+    if (receivedFrom && new Date(lead.createdAt) <= new Date(receivedFrom)) return false
+    if (receivedTo && new Date(lead.createdAt) > new Date(receivedTo)) return false
     if (dateFilter) {
       const received = new Date(lead.createdAt)
-      const receivedDate = `${received.getFullYear()}-${String(received.getMonth() + 1).padStart(2, '0')}-${String(received.getDate()).padStart(2, '0')}`
+      const receivedDate = timezoneFilter ? crmDateKey(received, timezoneFilter) : `${received.getFullYear()}-${String(received.getMonth() + 1).padStart(2, '0')}-${String(received.getDate()).padStart(2, '0')}`
       if (receivedDate !== dateFilter) return false
     }
     const query = filters.query.trim().toLowerCase()
@@ -36,6 +42,10 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
   const clearFilter = (filterName) => {
     const nextParams = new URLSearchParams(searchParams)
     nextParams.delete(filterName)
+    if (filterName === 'date' || filterName === 'receivedFrom') {
+      nextParams.delete('receivedTo')
+      nextParams.delete('timezone')
+    }
     setSearchParams(nextParams)
   }
 
@@ -86,6 +96,12 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
         <div className="m-5 flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm font-semibold text-blue-900">Leads received on: <b>{selectedDateLabel}</b> · {filteredLeads.length} result{filteredLeads.length === 1 ? '' : 's'}</p>
           <button className="text-xs font-bold text-blue-800 underline" onClick={() => clearFilter('date')} type="button">Show all dates / total results</button>
+        </div>
+      )}
+      {receivedFrom && (
+        <div className="m-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
+          <p className="text-sm font-semibold text-blue-900">Leads received since your last visit: {new Date(receivedFrom).toLocaleString()}</p>
+          <button className="text-xs font-bold text-blue-800 underline" onClick={() => clearFilter('receivedFrom')} type="button">Show all leads</button>
         </div>
       )}
       {error && <p className="m-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}

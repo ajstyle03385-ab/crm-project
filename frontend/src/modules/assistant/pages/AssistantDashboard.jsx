@@ -4,11 +4,16 @@ import { getAssignedLeads, getAssistantSettings, updateAssignedLeadTask } from '
 import { useBranding } from '../../../context/BrandingContext'
 import BrandLogo from '../../../Components/BrandLogo'
 import LeadDetailsModal from '../../leads/components/LeadDetailsModal'
+import useDailyLeadSummary from '../../../hooks/useDailyLeadSummary'
+import { matchesLeadSummary } from '../../dashboard/dailyLeadSummary'
 
 const taskOptions = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
 
 function AssistantDashboard({ user, onLogout }) {
   const { branding } = useBranding()
+  const { summary: dailySummary, alert: dailyLeadAlert, dismissAlert: dismissDailyLeadAlert, recordVisit: recordDailyLeadVisit } = useDailyLeadSummary(user?.id, 'assistant')
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [arrivalSummary, setArrivalSummary] = useState(null)
   const [leads, setLeads] = useState([])
   const [selectedLead, setSelectedLead] = useState(null)
   const [leadDialogMode, setLeadDialogMode] = useState('details')
@@ -51,6 +56,7 @@ function AssistantDashboard({ user, onLogout }) {
   useEffect(() => {
     const loadLeads = () => getAssignedLeads().then((result) => {
       const incomingLeads = result.leads
+      recordDailyLeadVisit(incomingLeads, branding.timezone)
       if (hasLoadedLeads.current) {
         const newlyAssigned = incomingLeads.filter((lead) => !knownLeadIds.current.has(lead.id))
         if (newlyAssigned.length > 0) {
@@ -76,7 +82,7 @@ function AssistantDashboard({ user, onLogout }) {
       window.clearInterval(interval)
       window.removeEventListener('focus', loadLeads)
     }
-  }, [crmSettings.notifyNewLead])
+  }, [crmSettings.notifyNewLead, branding.timezone, recordDailyLeadVisit])
 
   useEffect(() => {
     if (!newLeadAlert) return undefined
@@ -120,6 +126,7 @@ function AssistantDashboard({ user, onLogout }) {
   }
 
   const updated = (lead) => {
+    setArrivalSummary(null)
     setCallReminderLeadId((current) => current === lead.id ? '' : current)
     setPendingCall((current) => current?.leadId === lead.id ? null : current)
     setLeads((current) => current.map((item) => item.id === lead.id ? lead : item))
@@ -153,7 +160,12 @@ function AssistantDashboard({ user, onLogout }) {
     pipeline,
     sales: salesClosed,
   }
-  const visibleLeads = leadLists[activeList]
+  const visibleLeads = arrivalSummary ? leads.filter((lead) => matchesLeadSummary(lead, arrivalSummary.range)) : leadLists[activeList]
+  const viewDailyLeads = () => {
+    setArrivalSummary(dailySummary)
+    dismissDailyLeadAlert()
+    setNotificationsOpen(false)
+  }
   const callReminderLead = leads.find((lead) => lead.id === callReminderLeadId && !['Sale Closed', 'Lost', 'Closed'].includes(lead.status))
   const summaryCards = [
     { label: 'New leads', value: newLeads.length, color: 'bg-amber-50 text-amber-800', list: 'new' },
@@ -168,11 +180,25 @@ function AssistantDashboard({ user, onLogout }) {
         <div className="flex min-w-0 items-center gap-3"><BrandLogo branding={branding} className="h-10 w-10 shrink-0 rounded-xl bg-white p-1" fallbackClassName="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-400 font-black text-stone-950" /><div className="min-w-0"><p className="truncate font-bold">{branding.companyName} Assistant CRM</p><p className="text-xs text-stone-500">{user?.name}</p></div></div>
         <div className="flex items-center gap-2">
           <ThemeToggle />
+          <div className="relative">
+            <button className="relative grid h-10 w-10 place-items-center rounded-lg bg-white/10" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen((current) => !current)} type="button">
+              <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>
+              {dailyLeadAlert && <span className="absolute -right-1 -top-1 rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white">1</span>}
+            </button>
+            {notificationsOpen && <div className="absolute right-0 top-12 z-30 w-64 rounded-xl border border-stone-200 bg-white p-4 text-stone-950 shadow-xl">
+              <p className="text-sm font-bold">Notifications</p>
+              {dailySummary ? <button className="mt-3 w-full text-left" onClick={viewDailyLeads} type="button"><span className="block text-sm font-semibold">{dailySummary.title}</span><span className="mt-1 block text-xs text-stone-500">New leads assigned to you. View leads.</span></button> : <p className="mt-3 text-xs text-stone-500">No new notifications</p>}
+            </div>}
+          </div>
           {!notificationsEnabled && <button className="rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-stone-950" onClick={enableNotifications} type="button">Enable notifications</button>}
           <button className="rounded-lg bg-white/10 px-4 py-2 text-xs font-bold" onClick={onLogout} type="button">Logout</button>
         </div>
       </header>
       <div className="mx-auto max-w-7xl p-4 sm:p-7">
+        {dailyLeadAlert && <section className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4" aria-label="Daily assigned lead summary">
+          <div role="status"><p className="text-base font-bold text-amber-950">{dailyLeadAlert.title}</p><p className="mt-1 text-sm text-amber-800">New leads assigned to you.</p></div>
+          <div className="flex gap-2"><button className="rounded-lg px-3 py-2 text-xs font-bold text-stone-600" onClick={dismissDailyLeadAlert} type="button">Dismiss</button><button className="rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-white" onClick={viewDailyLeads} type="button">View Leads</button></div>
+        </section>}
         {newLeadAlert && (
           <button className="mb-5 flex w-full items-start justify-between gap-4 rounded-2xl border border-amber-300 bg-amber-100 p-4 text-left shadow-lg shadow-amber-500/10" onClick={() => { setActiveList('new'); setSelectedLead(newLeadAlert); setNewLeadAlert(null) }} type="button">
             <span><span className="block text-sm font-bold text-amber-950">New lead assigned!</span><span className="mt-1 block text-xs text-amber-800">{newLeadAlert.name} · {newLeadAlert.projectName} · {newLeadAlert.phone}</span></span>
@@ -231,6 +257,7 @@ function AssistantDashboard({ user, onLogout }) {
               disabled={!card.list}
               key={card.label}
               onClick={() => {
+                setArrivalSummary(null)
                 if (card.list) setActiveList(card.list)
                 if (card.lead) setSelectedLead(card.lead)
               }}
@@ -251,12 +278,13 @@ function AssistantDashboard({ user, onLogout }) {
               ['pipeline', 'Pipeline', pipeline.length],
               ['sales', 'Sales Closed', salesClosed.length],
             ].map(([key, label, count]) => (
-              <button className={`flex items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition ${activeList === key ? 'bg-stone-950 text-white' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-950'}`} key={key} onClick={() => setActiveList(key)} type="button">
+              <button className={`flex items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition ${!arrivalSummary && activeList === key ? 'bg-stone-950 text-white' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-950'}`} key={key} onClick={() => { setArrivalSummary(null); setActiveList(key) }} type="button">
                 <span>{label}</span>
                 <span className={`rounded-full px-2 py-0.5 text-[10px] ${activeList === key ? 'bg-amber-400 text-stone-950' : 'bg-stone-100 text-stone-600'}`}>{count}</span>
               </button>
             ))}
           </div>
+          {arrivalSummary && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4"><p className="text-sm font-semibold text-blue-900">Daily summary: {visibleLeads.length} assigned lead{visibleLeads.length === 1 ? '' : 's'}</p><button className="text-xs font-bold text-blue-800 underline" onClick={() => setArrivalSummary(null)} type="button">Show all lists</button></div>}
           <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[920px] text-left text-sm">

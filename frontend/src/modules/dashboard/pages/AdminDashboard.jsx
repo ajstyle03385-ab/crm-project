@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import ThemeToggle from '../../../Components/ThemeToggle'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import ProjectsPage from '../../projects/pages/ProjectsPage'
@@ -15,6 +15,7 @@ import NewLeadModal from '../../leads/components/NewLeadModal'
 import { useBranding } from '../../../context/BrandingContext'
 import BrandLogo from '../../../Components/BrandLogo'
 import SecurityPage from '../../security/pages/SecurityPage'
+import useDailyLeadSummary from '../../../hooks/useDailyLeadSummary'
 
 const navigation = [
   { label: 'Dashboard', icon: 'grid', path: '/' },
@@ -68,7 +69,7 @@ function StatCard({ title, value, change, icon, detail, positive = true }) {
   )
 }
 
-function AdminDashboard({ onLogout }) {
+function AdminDashboard({ user, onLogout }) {
   const { branding } = useBranding()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [projectExpanded, setProjectExpanded] = useState(false)
@@ -81,6 +82,7 @@ function AdminDashboard({ onLogout }) {
   const [adminSettings, setAdminSettings] = useState({ notifySaleClosed: true })
   const [saleClosedAlert, setSaleClosedAlert] = useState(null)
   const [newLeadAlert, setNewLeadAlert] = useState(null)
+  const { alert: dailyLeadAlert, dismissAlert: dismissDailyLeadAlert, recordVisit: recordDailyLeadVisit } = useDailyLeadSummary(user?.id, 'admin')
   const [notifications, setNotifications] = useState([])
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const knownClosedLeadIds = useRef(new Set())
@@ -132,6 +134,11 @@ function AdminDashboard({ onLogout }) {
   const handleNotificationClick = (notification) => {
     setNotificationsOpen(false)
     setNotifications((current) => current.filter((item) => item.id !== notification.id))
+    if (notification.type === 'daily-leads') {
+      dismissDailyLeadAlert()
+      navigate(notification.url)
+      return
+    }
     if (notification.lead) {
       if (notification.type === 'follow-up-due' || notification.type === 'follow-up-overdue') navigate('/follow-ups')
       else if (notification.type === 'new-lead') navigate('/leads')
@@ -146,9 +153,11 @@ function AdminDashboard({ onLogout }) {
     }
   }
 
-  const refreshDashboard = () => (
+  const refreshDashboard = useCallback(() => (
     Promise.all([getProjects(), getLeads(), getAssistants(), getSettings()])
       .then(([projectData, leadData, assistantData, settingsData]) => {
+        const dailySummary = recordDailyLeadVisit(leadData.leads, settingsData.settings.timezone)
+        if (dailySummary) setNotifications((current) => [dailySummary, ...current.filter((item) => item.type !== 'daily-leads')])
         const colors = ['from-amber-300 to-amber-600', 'from-orange-300 to-orange-600', 'from-yellow-200 to-yellow-600', 'from-stone-300 to-stone-600', 'from-lime-200 to-amber-500']
         setDashboardProjects(projectData.projects.map((project, index) => ({
           ...project,
@@ -244,7 +253,7 @@ function AdminDashboard({ onLogout }) {
       .catch(() => {
         // Individual modules show API errors; dashboard keeps its safe empty state.
       })
-  )
+  ), [recordDailyLeadVisit])
 
   useEffect(() => {
     refreshDashboard()
@@ -254,7 +263,7 @@ function AdminDashboard({ onLogout }) {
       window.clearInterval(interval)
       window.removeEventListener('focus', refreshDashboard)
     }
-  }, [])
+  }, [refreshDashboard])
 
   useEffect(() => {
     if (!saleClosedAlert) return undefined
@@ -431,6 +440,15 @@ function AdminDashboard({ onLogout }) {
         </header>
 
         <main className="print:p-0 p-4 sm:p-7 lg:p-9">
+          {dailyLeadAlert && (
+            <section className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-300 bg-amber-50 p-4" aria-label="Daily lead summary">
+              <div role="status"><p className="text-base font-bold text-amber-950">{dailyLeadAlert.title}</p><p className="mt-1 text-sm text-amber-800">{dailyLeadAlert.message}</p></div>
+              <div className="flex gap-2">
+                <button className="rounded-lg px-3 py-2 text-xs font-bold text-stone-600" onClick={() => dismissDailyLeadAlert()} type="button">Dismiss</button>
+                <button className="rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-white" onClick={() => handleNotificationClick(dailyLeadAlert)} type="button">View Leads</button>
+              </div>
+            </section>
+          )}
           {!isDashboardHome ? (
             location.pathname === '/projects'
               ? <ProjectsPage onProjectsChanged={refreshDashboard} />
