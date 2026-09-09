@@ -3,6 +3,16 @@ import { createAssistant, deleteAssistant, getAssistants, getLeads, updateAssist
 
 const emptyForm = { name: '', username: '', email: '', phone: '', password: '' }
 
+function AssistantPasswordInput({ className, ...props }) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <span className="relative mt-2 block">
+      <input {...props} autoComplete="new-password" className={`${className} pr-20`} type={visible ? 'text' : 'password'} />
+      <button aria-label={visible ? 'Hide password' : 'Show password'} aria-pressed={visible} className="absolute inset-y-0 right-1 my-1 rounded-lg px-3 text-xs font-bold normal-case tracking-normal text-amber-800 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-amber-500" onClick={() => setVisible((current) => !current)} type="button">{visible ? 'Hide' : 'Show'}</button>
+    </span>
+  )
+}
+
 function activityDetails(user) {
   if (!user.isActive) return { label: 'Disabled', tone: 'bg-rose-100 text-rose-700' }
   if (!user.lastActivityAt) return { label: 'No activity yet', tone: 'bg-stone-100 text-stone-600' }
@@ -153,7 +163,7 @@ function TeamPage() {
           </label>
           <label className="text-sm font-semibold text-stone-700 sm:col-span-2 lg:col-span-2">
             Temporary password *
-            <input className="mt-2 w-full rounded-xl border border-stone-200 px-4 py-3 outline-none focus:border-amber-500" minLength="8" onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} placeholder="Minimum 8 characters" required type="password" value={form.password} />
+            <AssistantPasswordInput className="w-full rounded-xl border border-stone-200 px-4 py-3 outline-none focus:border-amber-500" minLength="8" onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} placeholder="Minimum 8 characters" required value={form.password} />
           </label>
           <div className="flex items-center gap-3 sm:col-span-2 lg:col-span-3">
             <button className="rounded-xl bg-amber-400 px-6 py-3.5 text-sm font-bold text-stone-950 transition hover:bg-amber-300 disabled:opacity-50" disabled={saving} type="submit">
@@ -255,8 +265,9 @@ function TeamPage() {
                 <div className="mt-4 rounded-xl bg-stone-50 p-3">
                   <label className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
                     New password
-                    <input className="mt-2 w-full rounded-lg border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-amber-500" minLength="8" onChange={(event) => setNewPassword(event.target.value)} placeholder="Minimum 8 characters" type="password" value={newPassword} />
+                    <AssistantPasswordInput className="w-full rounded-lg border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-amber-500" minLength="8" onChange={(event) => setNewPassword(event.target.value)} placeholder="Minimum 8 characters" value={newPassword} />
                   </label>
+                  <p className="mt-2 text-xs leading-5 text-stone-500">Existing passwords cannot be displayed. Enter a new password and use Show to check it before saving.</p>
                   <div className="mt-2 flex gap-2">
                     <button className="flex-1 rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-stone-950 disabled:opacity-50" disabled={saving} onClick={() => savePassword(user)} type="button">
                       {saving ? 'Saving...' : 'Save password'}
