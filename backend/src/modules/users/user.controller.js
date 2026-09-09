@@ -3,6 +3,7 @@ const User = require('../../models/User.model')
 const Lead = require('../../models/Lead.model')
 const SecurityEvent = require('../../models/SecurityEvent.model')
 const Project = require('../../models/Project.model')
+const { isValidObjectId } = require('mongoose')
 
 async function listAssistants(_request, response, next) {
   try {
@@ -112,12 +113,9 @@ async function updateAssistant(request, response, next) {
       set.passwordHash = await bcrypt.hash(String(request.body.password), 12)
     }
     const update = { $set: set }
-    if (request.body.password) update.$inc = { tokenVersion: 1 }
+    if (request.body.password || request.body.isActive === false) update.$inc = { tokenVersion: 1 }
     const user = await User.findOneAndUpdate({ _id: request.params.id, role: 'agent' }, update, { returnDocument: 'after', runValidators: true })
     if (!user) return response.status(404).json({ success: false, message: 'Assistant not found' })
-    if (request.body.isActive === false) {
-      await Project.updateMany({ leadAssigneeIds: user._id }, { $pull: { leadAssigneeIds: user._id } })
-    }
     return response.json({ success: true, message: 'Assistant updated', user })
   } catch (error) {
     if (error.code === 11000) return response.status(409).json({ success: false, message: 'This username is already in use' })
@@ -140,4 +138,15 @@ async function deleteAssistant(request, response, next) {
   }
 }
 
-module.exports = { createAssistant, deleteAssistant, listAssistants, updateAssistant }
+async function unassignAllAssistantLeads(request, response, next) {
+  try {
+    if (!isValidObjectId(request.params.id)) return response.status(400).json({ success: false, message: 'Invalid assistant ID' })
+    const user = await User.findOne({ _id: request.params.id, role: 'agent' })
+    if (!user) return response.status(404).json({ success: false, message: 'Assistant not found' })
+    // Include all statuses and archived leads; preserve activity and sale history.
+    const result = await Lead.updateMany({ assignedTo: user._id }, { $set: { assignedTo: null } })
+    return response.json({ success: true, unassignedCount: result.modifiedCount, message: `${result.modifiedCount} leads unassigned from ${user.name}` })
+  } catch (error) { return next(error) }
+}
+
+module.exports = { createAssistant, deleteAssistant, listAssistants, updateAssistant, unassignAllAssistantLeads }

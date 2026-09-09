@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createAssistant, deleteAssistant, getAssistants, getLeads, updateAssistant } from '../../../services/crmApi'
+import { createAssistant, deleteAssistant, getAssistants, getLeads, updateAssistant, unassignAssistantLeads } from '../../../services/crmApi'
 
 const emptyForm = { name: '', username: '', email: '', phone: '', password: '' }
 
@@ -102,6 +102,7 @@ function TeamPage() {
     try {
       const result = await updateAssistant(user.id, { isActive: !user.isActive })
       setUsers((current) => current.map((item) => item.id === user.id ? { ...item, ...result.user } : item))
+      setMessage(`${user.name} ${result.user.isActive ? 'activated' : 'disabled'}. Project team membership is preserved.`)
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -323,7 +324,11 @@ function TeamPage() {
         {users.length === 0 && <p className="text-sm text-stone-400">No assistant accounts created yet.</p>}
       </div>
 
-      {performanceUser && <PerformanceModal leads={leads} onClose={() => setPerformanceUser(null)} user={performanceUser} />}
+      {performanceUser && <PerformanceModal leads={leads} onClose={() => setPerformanceUser(null)} user={performanceUser} onUnassigned={async () => {
+        setLeads((current) => current.map((lead) => lead.assignedTo === performanceUser.id ? { ...lead, assignedTo: null } : lead))
+        const result = await getLeads()
+        setLeads(result.leads)
+      }} />}
     </section>
   )
 }
@@ -346,7 +351,23 @@ function SavedAssistantPassword({ password, onClear }) {
   )
 }
 
-function PerformanceModal({ leads, onClose, user }) {
+function PerformanceModal({ leads, onClose, user, onUnassigned }) {
+  const [unassigning, setUnassigning] = useState(false)
+  const [unassignMessage, setUnassignMessage] = useState('')
+  const [unassignError, setUnassignError] = useState('')
+  const unassignAll = async () => {
+    if (unassigning) return
+    setUnassigning(true)
+    setUnassignMessage('')
+    setUnassignError('')
+    try {
+      const result = await unassignAssistantLeads(user.id)
+      setUnassignMessage(result.message)
+      try { await onUnassigned() } catch { setUnassignError('Leads were unassigned, but the latest counts could not be loaded. Refresh this page.') }
+    } catch (error) {
+      setUnassignError(error.message)
+    } finally { setUnassigning(false) }
+  }
   const assigned = leads.filter((lead) => lead.assignedTo === user.id)
   const followUps = assigned.filter((lead) => lead.followUpAt && !['Sale Closed', 'Lost'].includes(lead.status))
   const overdue = followUps.filter((lead) => new Date(lead.followUpAt) < new Date())
@@ -357,7 +378,7 @@ function PerformanceModal({ leads, onClose, user }) {
   const statuses = ['New', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-stone-950/60 p-4 backdrop-blur-sm" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-stone-950/60 p-4 backdrop-blur-sm" onMouseDown={() => { if (!unassigning) onClose() }}>
       <section className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-[#f7f6f2] shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
         <header className="sticky top-0 z-10 flex items-start justify-between border-b border-stone-200 bg-white p-6">
           <div>
@@ -367,9 +388,21 @@ function PerformanceModal({ leads, onClose, user }) {
               @{user.username} {user.email && `· ✉️ ${user.email}`} {user.phone && `· 📞 ${user.phone}`} · {user.isActive ? 'Active account' : 'Inactive account'}
             </p>
           </div>
-          <button className="grid h-10 w-10 place-items-center rounded-xl bg-stone-100 text-xl text-stone-500" onClick={onClose} type="button">×</button>
+          <button aria-label="Close performance" className="grid h-10 w-10 place-items-center rounded-xl bg-stone-100 text-xl text-stone-500" disabled={unassigning} onClick={onClose} type="button">×</button>
         </header>
         <div className="p-6">
+          <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="font-bold text-stone-950">Unassign all leads</h3>
+                <p className="mt-1 text-xs leading-5 text-stone-600">Remove this assistant from all their leads, including completed and archived leads. Lead records, notes and sale details stay saved.</p>
+                {user.isActive && <p className="mt-1 text-xs leading-5 text-amber-800">This assistant is active and can still receive new leads. Disable their account first if you want to stop new assignments.</p>}
+              </div>
+              <button className="shrink-0 rounded-xl bg-amber-400 px-4 py-3 text-sm font-bold text-stone-950 disabled:opacity-50" disabled={unassigning} onClick={unassignAll} type="button">{unassigning ? 'Unassigning...' : 'Unassign All Leads'}</button>
+            </div>
+            {unassignMessage && <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700" role="status">{unassignMessage}</p>}
+            {unassignError && <p className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700" role="alert">{unassignError}</p>}
+          </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[['Assigned leads', assigned.length, 'text-stone-950'], ['Lead updates', updates.length, 'text-blue-700'], ['Follow-ups', followUps.length, 'text-amber-700'], ['Overdue', overdue.length, 'text-rose-700'], ['Pipeline', pipeline.length, 'text-stone-700'], ['Sales closed', sales.length, 'text-emerald-700'], ['Conversion', `${conversion}%`, 'text-emerald-700'], ['Rating average', assigned.filter((lead) => lead.rating).length ? `${(assigned.filter((lead) => lead.rating).reduce((sum, lead) => sum + lead.rating, 0) / assigned.filter((lead) => lead.rating).length).toFixed(1)}/5` : '0/5', 'text-amber-700']].map(([label, value, color]) => (
               <article className="rounded-xl border border-stone-200 bg-white p-4" key={label}>

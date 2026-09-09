@@ -65,6 +65,7 @@ export const updateLeadActivity = (leadId, activity) => request(`/leads/${leadId
   body: JSON.stringify(activity),
 })
 export const getAssistants = () => request('/users')
+export const unassignAssistantLeads = (assistantId) => request(`/users/${assistantId}/unassign-leads`, { method: 'POST' })
 export const createAssistant = (assistant) => request('/users', {
   method: 'POST',
   body: JSON.stringify(assistant),
