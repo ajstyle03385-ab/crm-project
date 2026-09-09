@@ -357,6 +357,8 @@ function PerformanceModal({ leads, onClose, user, onUnassigned }) {
   const [unassignError, setUnassignError] = useState('')
   const unassignAll = async () => {
     if (unassigning) return
+    const confirmed = window.confirm(`Unassign ALL leads from ${user.name} (@${user.username})?\n\nThis includes completed and archived leads. Lead records, notes and sale details will stay saved.\n\nPress OK to unassign, or Cancel to keep the current assignments.`)
+    if (!confirmed) return
     setUnassigning(true)
     setUnassignMessage('')
     setUnassignError('')
