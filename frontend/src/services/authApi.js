@@ -28,6 +28,8 @@ export function getCurrentAdmin() {
   return apiRequest('/auth/me')
 }
 
+export const updateAdminAccount = (payload) => apiRequest('/auth/admin/account', { method: 'PATCH', body: JSON.stringify(payload) })
+
 export function adminLogout() {
   return apiRequest('/auth/logout', { method: 'POST' })
 }

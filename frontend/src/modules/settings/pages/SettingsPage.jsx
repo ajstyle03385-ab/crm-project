@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getSettings, saveSettings } from '../../../services/crmApi'
 import { useBranding } from '../../../context/BrandingContext'
+import AccountSettings from '../components/AccountSettings'
 
 const taskOptions = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
 
@@ -13,7 +14,7 @@ function SwitchField({ checked, description, label, onChange }) {
   )
 }
 
-function SettingsPage({ onSaved }) {
+function SettingsPage({ onSaved, user, onUserUpdated }) {
   const { updateBranding } = useBranding()
   const [form, setForm] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -27,7 +28,7 @@ function SettingsPage({ onSaved }) {
     }).catch((requestError) => setError(requestError.message))
   }, [])
 
-  if (!form) return <p className="text-sm text-stone-500">Loading CRM settings...</p>
+  if (!form) return <p className="text-sm text-stone-500" role={error ? 'alert' : 'status'}>{error || 'Loading CRM settings...'}</p>
 
   const update = (field, value) => {
     setForm((current) => ({ ...current, [field]: value }))
@@ -80,7 +81,8 @@ function SettingsPage({ onSaved }) {
   }
 
   return (
-    <form className="mx-auto max-w-5xl" onSubmit={submit}>
+    <div className="mx-auto max-w-5xl">
+    <form onSubmit={submit}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700">Administration</p><h2 className="mt-1 text-3xl font-bold text-stone-950">CRM Settings</h2><p className="mt-1 text-sm text-stone-500">Configure company information, assignment rules, alerts and sale defaults.</p></div>
         <div className="flex flex-col items-stretch gap-2 sm:items-end">
@@ -145,6 +147,8 @@ function SettingsPage({ onSaved }) {
 
       <button className="mt-6 w-full rounded-xl bg-amber-400 px-6 py-4 text-sm font-bold text-stone-950 disabled:opacity-50" disabled={saving} type="submit">{saving ? 'Saving settings...' : 'Save All Settings'}</button>
     </form>
+    <AccountSettings user={user} onUserUpdated={onUserUpdated} />
+    </div>
   )
 }
 

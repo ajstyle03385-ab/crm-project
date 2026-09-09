@@ -158,6 +158,39 @@ async function changePassword(request, response, next) {
   }
 }
 
+async function updateAccount(request, response, next) {
+  try {
+    const username = typeof request.body.username === 'string' ? request.body.username.trim().toLowerCase() : ''
+    const currentPassword = typeof request.body.currentPassword === 'string' ? request.body.currentPassword : ''
+    const newPassword = request.body.newPassword ?? ''
+    if (!/^[a-z0-9_.-]{3,40}$/.test(username)) return response.status(400).json({ success: false, message: 'Username must contain 3–40 letters, numbers, dots, dashes or underscores' })
+    if (!currentPassword) return response.status(400).json({ success: false, message: 'Current password is required' })
+    if (typeof newPassword !== 'string' || (newPassword && (newPassword.length < 8 || Buffer.byteLength(newPassword, 'utf8') > 72))) return response.status(400).json({ success: false, message: 'New password must contain at least 8 characters and at most 72 bytes' })
+    const admin = await User.findOne({ _id: request.admin.id, isActive: true, role: { $in: ['super_admin', 'admin'] } }).select('+passwordHash')
+    if (!admin || !(await bcrypt.compare(currentPassword, admin.passwordHash))) return response.status(401).json({ success: false, message: 'Current password is incorrect' })
+    if (username === admin.username && !newPassword) return response.status(400).json({ success: false, message: 'Enter a different username or a new password' })
+    if (await User.exists({ username, _id: { $ne: admin._id } })) return response.status(409).json({ success: false, message: 'This username is already in use' })
+    const updates = { username, passwordResetTokenHash: '', passwordResetExpiresAt: null }
+    if (newPassword) updates.passwordHash = await bcrypt.hash(newPassword, 12)
+    // Prevent a concurrent password reset or account update from being overwritten.
+    const updated = await User.findOneAndUpdate(
+      { _id: admin._id, tokenVersion: admin.tokenVersion, passwordHash: admin.passwordHash, isActive: true },
+      { $set: updates, $inc: { tokenVersion: 1 } },
+      { returnDocument: 'after', runValidators: true },
+    )
+    if (!updated) return response.status(409).json({ success: false, message: 'Your account changed. Sign in again and retry.' })
+    response.cookie(cookieName, createToken(updated), cookieOptions())
+    return response.json({
+      success: true,
+      message: 'Account updated successfully. Other sessions have been signed out.',
+      user: { id: updated.id, name: updated.name, username: updated.username, email: updated.email || '', phone: updated.phone || '', role: updated.role, accountSetupCompleted: Boolean(updated.accountSetupCompleted) },
+    })
+  } catch (error) {
+    if (error.code === 11000) return response.status(409).json({ success: false, message: 'This username is already in use' })
+    return next(error)
+  }
+}
+
 async function requestPasswordReset(request, response, next) {
   try {
     const identifier = String(request.body.username || request.body.email || '').trim().toLowerCase()
@@ -258,6 +291,7 @@ async function completeAccountSetup(request, response, next) {
 }
 
 module.exports = {
+  updateAccount,
   changePassword,
   login,
   logout,

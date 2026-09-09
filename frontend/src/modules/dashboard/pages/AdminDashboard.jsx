@@ -70,7 +70,7 @@ function StatCard({ title, value, change, icon, detail, positive = true }) {
   )
 }
 
-function AdminDashboard({ user, onLogout }) {
+function AdminDashboard({ user, onLogout, onUserUpdated }) {
   const { branding } = useBranding()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [projectExpanded, setProjectExpanded] = useState(false)
@@ -466,7 +466,7 @@ function AdminDashboard({ user, onLogout }) {
                       : location.pathname === '/team'
                         ? <TeamPage />
                         : location.pathname === '/settings'
-                          ? <SettingsPage onSaved={setAdminSettings} />
+                          ? <SettingsPage onSaved={setAdminSettings} user={user} onUserUpdated={onUserUpdated} />
                 : <ModulePlaceholder module={activeModule} />
           ) : (
             <>

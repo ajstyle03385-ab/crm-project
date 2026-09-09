@@ -126,7 +126,7 @@ function AppRoutes() {
       </Route>
 
       <Route element={<ProtectedAdminRoute admin={admin} />}>
-        <Route path="/*" element={<AdminDashboard user={admin} onLogout={handleAdminLogout} />} />
+        <Route path="/*" element={<AdminDashboard user={admin} onUserUpdated={setAdmin} onLogout={handleAdminLogout} />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

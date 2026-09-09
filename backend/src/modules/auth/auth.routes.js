@@ -1,5 +1,6 @@
 const express = require('express')
 const {
+  updateAccount,
   changePassword,
   login,
   logout,
@@ -15,6 +16,7 @@ const router = express.Router()
 
 router.post('/admin/login', loginLimiter, login)
 router.get('/me', requireAdmin, me)
+router.patch('/admin/account', requireAdmin, loginLimiter, updateAccount)
 router.post('/logout', logout)
 router.post('/admin/change-password', loginLimiter, changePassword)
 router.post('/admin/forgot-password', loginLimiter, requestPasswordReset)
