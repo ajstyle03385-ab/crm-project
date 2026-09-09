@@ -9,7 +9,7 @@ const Setting = require('../src/models/Setting.model')
 const { withLeadAssignment } = require('../src/modules/leads/lead.assignment')
 
 // Explicitly local, isolated test database; never loads the application's .env.
-test('real MongoDB: unequal dashboard totals catch up under simultaneous incoming leads', {
+test('real MongoDB: concurrent leads rotate equally without balancing historical totals', {
   skip: process.env.RUN_ASSIGNMENT_MONGO_TEST !== '1',
   timeout: 60000,
 }, async () => {
@@ -28,17 +28,18 @@ test('real MongoDB: unequal dashboard totals catch up under simultaneous incomin
       status: ['New', 'Contacted', 'Closed', 'Sale Closed', 'Lost'][i],
       ...(i === 0 ? { projectId: otherProject._id, projectName: otherProject.name, projectSlug: otherProject.slug } : {}),
     })))
-    // Archived leads must not unfairly disqualify the two lowest-count agents.
+    // Archived and historical lead counts must not affect rotation.
     fixtures.push(...[3, 4].flatMap((index) => Array.from({ length: 10 }, () => leadData(users[index]._id, { archivedAt: new Date() }))))
     await Lead.insertMany(fixtures)
     const create = (id) => Lead.create(leadData(id))
     const firstTwo = await Promise.all(Array.from({ length: 2 }, () => withLeadAssignment(settings, project, create)))
-    assert.deepEqual(new Set(firstTwo.map((lead) => String(lead.assignedTo))), new Set([String(users[3]._id), String(users[4]._id)]))
+    const orderedUsers = await User.find({ role: 'agent' }).sort({ createdAt: 1, _id: 1 })
+    assert.deepEqual(new Set(firstTwo.map((lead) => String(lead.assignedTo))), new Set(orderedUsers.slice(0, 2).map((user) => String(user._id))))
     await Promise.all(Array.from({ length: 3 }, () => withLeadAssignment(settings, project, create)))
     const counts = () => Promise.all(users.map((user) => Lead.countDocuments({ assignedTo: user._id, archivedAt: null })))
-    assert.deepEqual(await counts(), [5, 5, 5, 5, 5])
+    assert.deepEqual(await counts(), [6, 6, 5, 4, 4])
     await Promise.all(Array.from({ length: 30 }, () => withLeadAssignment(settings, project, create)))
-    assert.deepEqual(await counts(), [11, 11, 11, 11, 11])
+    assert.deepEqual(await counts(), [12, 12, 11, 10, 10])
   } finally {
     if (mongoose.connection.readyState === 1 && mongoose.connection.name === databaseName && databaseName.startsWith('crm_assignment_test_')) {
       await mongoose.connection.db.dropDatabase()

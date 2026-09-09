@@ -64,9 +64,9 @@ For key rotation, move the old key to `META_TOKEN_ENCRYPTION_KEY_PREVIOUS`, plac
 
 ## Container commands
 
-### Count-balanced assignment
+### One-by-one lead assignment
 
-Automatic assignment selects the eligible active agent with the fewest non-archived assigned leads across all projects, matching the dashboard total (including completed leads and manual assignments). Existing assignments are not moved. The open-lead limit remains a separate eligibility check. Project teams and exclusive-team restrictions still apply. A rotation cursor breaks ties only between agents at the minimum count. The existing MongoDB assignment lease now covers count, selection and lead creation even when the open-lead limit is zero, so simultaneous incoming leads see preceding committed assignments.
+Automatic assignment rotates one by one through eligible active agents in stable creation order, using a persisted cursor. Historical lead totals do not affect assignment, and new assistants join the rotation without catch-up leads. Existing assignments are not moved. Project teams, exclusive-team restrictions and open-lead limits still apply. Selected project teams use their own cursor; default teams use the global cursor. The MongoDB assignment lease covers selection and lead creation, so concurrent incoming leads preserve rotation and respect open capacity.
 
 ### Assignment email delivery
 

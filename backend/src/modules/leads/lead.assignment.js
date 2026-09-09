@@ -117,7 +117,6 @@ async function readAssignmentWorkloads(assistants) {
     {
       $group: {
         _id: '$assignedTo',
-        count: { $sum: 1 },
         openCount: { $sum: { $cond: [{ $in: ['$status', FINISHED_LEAD_STATUSES] }, 0, 1] } },
       },
     },
@@ -153,30 +152,27 @@ async function selectAssistantForLead(settings, project = null) {
   if (!assistants.length) return null
 
   const maximum = Number(settings?.maxOpenLeadsPerAssistant || 0)
-  // Match the dashboard's assigned total across all projects: include completed
-  // leads and manual assignments, exclude archived leads. Open capacity is a
-  // separate eligibility check; it must not replace the fairness count.
-  const workloads = await readAssignmentWorkloads(assistants)
+  // Counts only determine capacity eligibility. Historical totals never affect
+  // whose turn comes next, including when a new assistant joins the team.
+  const workloads = maximum > 0 ? await readAssignmentWorkloads(assistants) : new Map()
   const eligibleAssistantIds = assistants
     .filter((assistant) => maximum <= 0 || (workloads.get(String(assistant._id))?.openCount || 0) < maximum)
     .map((assistant) => assistant._id)
   if (!eligibleAssistantIds.length) return null
 
-  const minimum = Math.min(...eligibleAssistantIds.map((id) => workloads.get(String(id))?.count || 0))
-  const leastAssignedIds = eligibleAssistantIds.filter((id) => (workloads.get(String(id))?.count || 0) === minimum)
-  // Rotation is only a tiebreaker among agents with the smallest assigned total.
+  // Give each eligible assistant one turn in stable creation order.
   // Callers must hold the assignment lock through the successful Lead.create.
   const cursor = usesDedicatedTeam && project?._id
     ? await reserveProjectAssignmentCursor(project._id)
     : await reserveAssignmentCursor()
-  return leastAssignedIds[cursor % leastAssignedIds.length]
+  return eligibleAssistantIds[cursor % eligibleAssistantIds.length]
 }
 
 async function withLeadAssignment(settings, project, createLead) {
   if (settings?.autoAssignment === false) return createLead(null)
 
-  // Count + choose + persist is serialized even when no capacity limit is set.
-  // Otherwise simultaneous requests can all choose the same lowest-count agent.
+  // Serialize selection and persistence so concurrent arrivals preserve rotation
+  // and observe capacity consumed by previously saved leads.
   const { token, release } = await acquireCapacityLock()
   const stopHeartbeat = startCapacityLockHeartbeat(token)
   try {

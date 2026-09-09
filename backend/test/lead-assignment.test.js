@@ -45,36 +45,39 @@ function fixture(t, initial = { a: 0, b: 0, c: 0 }, { open = initial, cursor = 0
   return { ...state, state, totals, create }
 }
 
-test('screenshot regression: next two leads go to Amad and Sameer, not agents already at 5', async (t) => {
+test('unequal historical totals do not override the next rotation turns', async (t) => {
   const f = fixture(t, { zargham: 5, zeeshan: 5, faisal: 4, sameer: 3, amad: 3 }, { cursor: 21 })
   const next = await Promise.all(Array.from({ length: 2 }, () => withLeadAssignment({ autoAssignment: true, maxOpenLeadsPerAssistant: 0 }, null, f.create)))
-  assert.deepEqual(new Set(next), new Set(['amad', 'sameer']))
-  assert.deepEqual(Object.fromEntries(f.totals), { zargham: 5, zeeshan: 5, faisal: 4, sameer: 4, amad: 4 })
+  assert.deepEqual(next, ['zeeshan', 'faisal'])
+  assert.deepEqual(Object.fromEntries(f.totals), { zargham: 5, zeeshan: 6, faisal: 5, sameer: 3, amad: 3 })
   await Promise.all(Array.from({ length: 3 }, () => withLeadAssignment({ autoAssignment: true }, null, f.create)))
-  assert.deepEqual([...f.totals.values()], [5, 5, 5, 5, 5])
+  assert.deepEqual([...f.totals.values()], [6, 6, 5, 4, 4])
 })
 
 test('300 simultaneous requests without an open limit leave equal final totals', async (t) => {
   const f = fixture(t)
   await Promise.all(Array.from({ length: 300 }, () => withLeadAssignment({ autoAssignment: true }, null, f.create)))
   assert.deepEqual(Object.fromEntries(f.totals), { a: 100, b: 100, c: 100 })
+  assert.deepEqual(f.state.selections, Array.from({ length: 300 }, (_, i) => ['a', 'b', 'c'][i % 3]))
   assert.equal(f.state.locked, false)
 })
 
-test('historical and manual totals are balanced, regardless of the existing rotation cursor', async (t) => {
+test('historical and manual totals do not trigger catch-up assignment', async (t) => {
   const f = fixture(t, { a: 10, b: 2, c: 6 }, { cursor: 900 })
-  for (let index = 0; index < 4; index++) assert.equal(await withLeadAssignment({}, null, f.create), 'b')
-  assert.deepEqual(Object.fromEntries(f.totals), { a: 10, b: 6, c: 6 })
+  for (const expected of ['a', 'b', 'c', 'a']) assert.equal(await withLeadAssignment({}, null, f.create), expected)
+  assert.deepEqual(Object.fromEntries(f.totals), { a: 12, b: 3, c: 7 })
+  assert.equal(f.state.aggregates.length, 0)
 })
 
-test('a newly added agent with no lead records receives catch-up leads', async (t) => {
+test('a newly added agent gets one turn per round without catch-up leads', async (t) => {
   const f = fixture(t, { a: 3, b: 3, newAgent: 0 })
-  for (let index = 0; index < 3; index++) assert.equal(await withLeadAssignment({}, null, f.create), 'newAgent')
-  assert.deepEqual([...f.totals.values()], [3, 3, 3])
+  for (const expected of ['a', 'b', 'newAgent', 'a', 'b', 'newAgent']) assert.equal(await withLeadAssignment({}, null, f.create), expected)
+  assert.deepEqual([...f.totals.values()], [5, 5, 2])
 })
 
-test('fairness uses all non-archived statuses; capacity uses open leads separately', async (t) => {
+test('rotation ignores totals while open capacity excludes completed and archived leads', async (t) => {
   const f = fixture(t, { a: 8, b: 3 }, { open: { a: 0, b: 2 } })
+  assert.equal(await withLeadAssignment({ maxOpenLeadsPerAssistant: 3 }, null, f.create), 'a')
   assert.equal(await withLeadAssignment({ maxOpenLeadsPerAssistant: 3 }, null, f.create), 'b')
   assert.equal(await withLeadAssignment({ maxOpenLeadsPerAssistant: 3 }, null, f.create), 'a')
   const match = f.state.aggregates[0][0].$match
@@ -96,17 +99,17 @@ test('inactive and exclusive agents are skipped, even when they have fewer leads
   assert.deepEqual(f.state.filters[0], { role: 'agent', isActive: true, _id: { $nin: ['b'] } })
 })
 
-test('selected team balances its eligible agents using their overall totals', async (t) => {
+test('selected team uses its own rotation regardless of overall totals', async (t) => {
   const f = fixture(t, { a: 0, b: 5, c: 2 })
   const project = { _id: 'project', leadAssignmentMode: 'selected', leadAssigneeIds: ['b', 'c'] }
   const results = await Promise.all(Array.from({ length: 3 }, () => withLeadAssignment({}, project, f.create)))
-  assert.deepEqual(results, ['c', 'c', 'c'])
-  assert.deepEqual(Object.fromEntries(f.totals), { a: 0, b: 5, c: 5 })
+  assert.deepEqual(results, ['b', 'c', 'b'])
+  assert.deepEqual(Object.fromEntries(f.totals), { a: 0, b: 7, c: 3 })
   assert.equal(f.state.globalCursor, 0)
   assert.equal(f.state.projectCursor, 3)
 })
 
-test('equal counts still use the persisted rotation cursor as a tiebreaker', async (t) => {
+test('rotation resumes from the persisted cursor', async (t) => {
   fixture(t, { a: 2, b: 2, c: 2 }, { cursor: 1 })
   assert.equal(await selectAssistantForLead({}), 'b')
 })
