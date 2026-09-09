@@ -4,6 +4,7 @@ import { getAssignedLeads, getAssistantSettings, updateAssignedLeadTask } from '
 import { useBranding } from '../../../context/BrandingContext'
 import BrandLogo from '../../../Components/BrandLogo'
 import LeadDetailsModal from '../../leads/components/LeadDetailsModal'
+import NewLeadModal from '../../leads/components/NewLeadModal'
 import useDailyLeadSummary from '../../../hooks/useDailyLeadSummary'
 import useLeadArrivals from '../../../hooks/useLeadArrivals'
 import { matchesLeadSummary } from '../../dashboard/dailyLeadSummary'
@@ -16,6 +17,8 @@ function AssistantDashboard({ user, onLogout }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [arrivalSummary, setArrivalSummary] = useState(null)
   const [leads, setLeads] = useState([])
+  const [addLeadOpen, setAddLeadOpen] = useState(false)
+  const [leadCreatedMessage, setLeadCreatedMessage] = useState('')
   const [selectedLead, setSelectedLead] = useState(null)
   const [leadDialogMode, setLeadDialogMode] = useState('details')
   const [pendingCall, setPendingCall] = useState(null)
@@ -176,7 +179,8 @@ function AssistantDashboard({ user, onLogout }) {
     <main className="crm-theme min-h-screen bg-[#f7f6f2]">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-[#171714] px-4 py-4 text-white sm:px-8">
         <div className="flex min-w-0 items-center gap-3"><BrandLogo branding={branding} className="h-10 w-10 shrink-0 rounded-xl bg-white p-1" fallbackClassName="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-400 font-black text-stone-950" /><div className="min-w-0"><p className="truncate font-bold">{branding.companyName} Assistant CRM</p><p className="text-xs text-stone-500">{user?.name}</p></div></div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button className="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950 hover:bg-amber-300" onClick={() => setAddLeadOpen(true)} type="button">+ Add Lead</button>
           <ThemeToggle />
           <div className="relative">
             <button className="relative grid h-10 w-10 place-items-center rounded-lg bg-white/10" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen((current) => !current)} type="button">
@@ -192,6 +196,13 @@ function AssistantDashboard({ user, onLogout }) {
           <button className="rounded-lg bg-white/10 px-4 py-2 text-xs font-bold" onClick={onLogout} type="button">Logout</button>
         </div>
       </header>
+      {leadCreatedMessage && <p className="mx-4 mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700 sm:mx-8" role="status">{leadCreatedMessage}</p>}
+      <NewLeadModal mode="assistant" open={addLeadOpen} onClose={() => setAddLeadOpen(false)} onCreated={({ lead }) => {
+        setLeads((current) => [lead, ...current.filter((item) => item.id !== lead.id)])
+        setArrivalSummary(null)
+        setActiveList('new')
+        setLeadCreatedMessage(`Lead added: ${lead.name}. It is assigned to you.`)
+      }} />
       <div className="mx-auto max-w-7xl p-4 sm:p-7">
         {dailyLeadAlert && <section className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4" aria-label="Daily assigned lead summary">
           <div role="status"><p className="text-base font-bold text-amber-950">{dailyLeadAlert.title}</p><p className="mt-1 text-sm text-amber-800">New leads assigned to you.</p></div>

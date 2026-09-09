@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createLead, getProjects } from '../../../services/crmApi'
+import { createLead, getProjects, createAssistantLead, getAssistantProjects } from '../../../services/crmApi'
 
 const emptyForm = {
   name: '',
@@ -11,21 +11,30 @@ const emptyForm = {
   message: '',
 }
 
-function NewLeadModal({ open, onClose, onCreated }) {
+function NewLeadModal({ open, onClose, onCreated, mode = 'admin' }) {
   const [form, setForm] = useState(emptyForm)
   const [projects, setProjects] = useState([])
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [loadingProjects, setLoadingProjects] = useState(false)
 
   useEffect(() => {
     if (!open) return
-    getProjects()
+    let active = true
+    setLoadingProjects(true)
+    setError('')
+    setProjects([])
+    const loadProjects = mode === 'assistant' ? getAssistantProjects : getProjects
+    loadProjects()
       .then((result) => {
+        if (!active) return
         setProjects(result.projects)
-        setForm((current) => ({ ...current, projectSlug: current.projectSlug || result.projects[0]?.slug || '' }))
+        setForm((current) => ({ ...current, projectSlug: result.projects.some((project) => project.slug === current.projectSlug) ? current.projectSlug : result.projects[0]?.slug || '' }))
       })
-      .catch((requestError) => setError(requestError.message))
-  }, [open])
+      .catch((requestError) => { if (active) setError(requestError.message) })
+      .finally(() => { if (active) setLoadingProjects(false) })
+    return () => { active = false }
+  }, [open, mode])
 
   if (!open) return null
 
@@ -38,8 +47,8 @@ function NewLeadModal({ open, onClose, onCreated }) {
     setSaving(true)
     setError('')
     try {
-      await createLead(form)
-      const refreshed = await onCreated()
+      const result = await (mode === 'assistant' ? createAssistantLead : createLead)(form)
+      const refreshed = await onCreated(result)
       setForm({ ...emptyForm, projectSlug: projects[0]?.slug || '' })
       onClose(refreshed)
     } catch (requestError) {
@@ -50,17 +59,18 @@ function NewLeadModal({ open, onClose, onCreated }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-stone-950/60 p-4 backdrop-blur-sm" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-stone-950/60 p-4 backdrop-blur-sm" onMouseDown={() => { if (!saving) onClose() }}>
       <section className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
         <header className="flex items-start justify-between border-b border-stone-100 p-6">
           <div><p className="text-xs font-bold uppercase tracking-wider text-amber-600">CRM lead</p><h2 className="mt-1 text-2xl font-bold text-stone-950">Add new lead</h2></div>
-          <button className="grid h-10 w-10 place-items-center rounded-xl bg-stone-100 text-xl" onClick={onClose} type="button">×</button>
+          <button aria-label="Close add lead" className="grid h-10 w-10 place-items-center rounded-xl bg-stone-100 text-xl" disabled={saving} onClick={onClose} type="button">×</button>
         </header>
         <form className="grid gap-4 p-6 sm:grid-cols-2" onSubmit={submit}>
+          {mode === 'assistant' && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800 sm:col-span-2">This lead will be assigned to you and will also appear in the admin CRM.</p>}
           {[
             ['name', 'Client name', 'text', true],
             ['phone', 'Phone number', 'tel', true],
-            ['email', 'Email address', 'email', true],
+            ['email', mode === 'assistant' ? 'Email address (optional)' : 'Email address', 'email', mode !== 'assistant'],
             ['budget', 'Budget', 'text', false],
             ['propertyType', 'Property type', 'text', false],
           ].map(([name, label, type, required]) => (
@@ -71,18 +81,20 @@ function NewLeadModal({ open, onClose, onCreated }) {
           ))}
           <label className="text-sm font-semibold text-stone-700">
             Project
-            <select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 outline-none focus:border-amber-500" name="projectSlug" onChange={updateField} required value={form.projectSlug}>
+            <select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 outline-none focus:border-amber-500" disabled={loadingProjects} name="projectSlug" onChange={updateField} required value={form.projectSlug}>
+              {!projects.length && <option value="">{loadingProjects ? 'Loading projects...' : 'No available projects'}</option>}
               {projects.map((project) => <option key={project.id} value={project.slug}>{project.name}</option>)}
             </select>
           </label>
+          {!loadingProjects && !projects.length && !error && <p className="text-sm text-amber-800 sm:col-span-2">{mode === 'assistant' ? 'No active projects are available to you. Ask your admin to add you to a project team.' : 'Create an active project before adding a lead.'}</p>}
           <label className="text-sm font-semibold text-stone-700 sm:col-span-2">
             Notes / message
             <textarea className="mt-2 min-h-24 w-full rounded-xl border border-stone-200 px-4 py-3 outline-none focus:border-amber-500" name="message" onChange={updateField} value={form.message} />
           </label>
           {error && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700 sm:col-span-2">{error}</p>}
           <div className="flex justify-end gap-3 sm:col-span-2">
-            <button className="rounded-xl px-5 py-3 text-sm font-bold text-stone-500" onClick={onClose} type="button">Cancel</button>
-            <button className="rounded-xl bg-stone-950 px-6 py-3 text-sm font-bold text-white disabled:opacity-50" disabled={saving} type="submit">{saving ? 'Saving...' : 'Save lead'}</button>
+            <button className="rounded-xl px-5 py-3 text-sm font-bold text-stone-500" disabled={saving} onClick={onClose} type="button">Cancel</button>
+            <button className="rounded-xl bg-stone-950 px-6 py-3 text-sm font-bold text-white disabled:opacity-50" disabled={saving || loadingProjects || !projects.length} type="submit">{saving ? 'Saving...' : 'Save lead'}</button>
           </div>
         </form>
       </section>

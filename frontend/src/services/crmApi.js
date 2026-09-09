@@ -81,6 +81,8 @@ export const assignLead = (leadId, assignedTo) => request(`/leads/${leadId}/assi
   body: JSON.stringify({ assignedTo }),
 })
 export const getAssignedLeads = () => request('/assistant/leads')
+export const getAssistantProjects = () => request('/assistant/projects')
+export const createAssistantLead = (lead) => request('/assistant/leads', { method: 'POST', body: JSON.stringify(lead) })
 export const updateAssignedLeadActivity = (leadId, activity) => request(`/assistant/leads/${leadId}/activity`, {
   method: 'PATCH',
   body: JSON.stringify(activity),
