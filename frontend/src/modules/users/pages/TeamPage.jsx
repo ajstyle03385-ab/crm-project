@@ -35,7 +35,9 @@ function TeamPage() {
   const [editingPasswordId, setEditingPasswordId] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [editingProfileUser, setEditingProfileUser] = useState(null)
-  const [editProfileForm, setEditProfileForm] = useState({ name: '', email: '', phone: '' })
+  const [editProfileForm, setEditProfileForm] = useState({ name: '', username: '', email: '', phone: '' })
+  const [savedPasswords, setSavedPasswords] = useState({})
+  const [message, setMessage] = useState('')
   const [leads, setLeads] = useState([])
   const [performanceUser, setPerformanceUser] = useState(null)
 
@@ -52,6 +54,8 @@ function TeamPage() {
     try {
       const result = await createAssistant(form)
       setUsers((current) => [result.user, ...current])
+      setSavedPasswords((current) => ({ ...current, [result.user.id]: form.password }))
+      setMessage('Assistant created. Login details are shown on their card below.')
       setForm(emptyForm)
       setShowForm(false)
     } catch (requestError) {
@@ -65,6 +69,7 @@ function TeamPage() {
     setEditingProfileUser(user)
     setEditProfileForm({
       name: user.name || '',
+      username: user.username || '',
       email: user.email || '',
       phone: user.phone || '',
     })
@@ -79,11 +84,13 @@ function TeamPage() {
     try {
       const result = await updateAssistant(editingProfileUser.id, {
         name: editProfileForm.name,
+        username: editProfileForm.username,
         email: editProfileForm.email,
         phone: editProfileForm.phone,
       })
       setUsers((current) => current.map((item) => item.id === editingProfileUser.id ? { ...item, ...result.user } : item))
       setEditingProfileUser(null)
+      setMessage('Assistant profile and login username updated.')
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -109,6 +116,8 @@ function TeamPage() {
     setError('')
     try {
       await updateAssistant(user.id, { password: newPassword })
+      setSavedPasswords((current) => ({ ...current, [user.id]: newPassword }))
+      setMessage(`Password updated for ${user.name}. You can reveal it on their card below.`)
       setEditingPasswordId('')
       setNewPassword('')
     } catch (requestError) {
@@ -125,6 +134,7 @@ function TeamPage() {
     try {
       await deleteAssistant(user.id)
       setUsers((current) => current.filter((item) => item.id !== user.id))
+      setSavedPasswords((current) => { const next = { ...current }; delete next[user.id]; return next })
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -142,6 +152,7 @@ function TeamPage() {
         </button>
       </div>
       {error && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
+      {message && <p className="mt-5 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-700" role="status">{message}</p>}
 
       {showForm && (
         <form className="mt-6 grid gap-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-3" onSubmit={submit}>
@@ -191,6 +202,11 @@ function TeamPage() {
                 <input className="mt-1.5 w-full rounded-xl border border-stone-200 px-4 py-2.5 text-sm outline-none focus:border-amber-500" onChange={(e) => setEditProfileForm((cur) => ({ ...cur, name: e.target.value }))} required value={editProfileForm.name} />
               </label>
               <label className="block text-sm font-semibold text-stone-700">
+                Login username
+                <input autoComplete="off" className="mt-1.5 w-full rounded-xl border border-stone-200 px-4 py-2.5 text-sm outline-none focus:border-amber-500" maxLength={40} minLength={3} onChange={(e) => setEditProfileForm((cur) => ({ ...cur, username: e.target.value }))} required value={editProfileForm.username} />
+                <span className="mt-1 block text-xs text-stone-500">Use this username for assistant login. 3-40 letters, numbers, dots, dashes or underscores.</span>
+              </label>
+              <label className="block text-sm font-semibold text-stone-700">
                 Notification email
                 <input className="mt-1.5 w-full rounded-xl border border-stone-200 px-4 py-2.5 text-sm outline-none focus:border-amber-500" onChange={(e) => setEditProfileForm((cur) => ({ ...cur, email: e.target.value }))} placeholder="assistant@example.com" type="email" value={editProfileForm.email} />
                 <span className="mt-1 block text-xs text-stone-400">All incoming lead alerts for this assistant are delivered here.</span>
@@ -200,6 +216,7 @@ function TeamPage() {
                 <input className="mt-1.5 w-full rounded-xl border border-stone-200 px-4 py-2.5 text-sm outline-none focus:border-amber-500" onChange={(e) => setEditProfileForm((cur) => ({ ...cur, phone: e.target.value }))} placeholder="0300 1234567" type="tel" value={editProfileForm.phone} />
               </label>
             </div>
+            {error && <p className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700" role="alert">{error}</p>}
             <div className="mt-6 flex items-center justify-end gap-3 border-t border-stone-100 pt-4">
               <button className="rounded-xl px-4 py-2.5 text-sm font-bold text-stone-500 hover:bg-stone-100" onClick={() => setEditingProfileUser(null)} type="button">Cancel</button>
               <button className="rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-bold text-stone-950 transition hover:bg-amber-300 disabled:opacity-50" disabled={saving} type="submit">
@@ -223,8 +240,13 @@ function TeamPage() {
               </div>
               
               <div className="mt-4">
-                <h3 className="font-bold text-stone-950">{user.name}</h3>
-                <p className="text-xs text-stone-500">@{user.username}</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">Full name</p>
+                <h3 className="mt-1 break-words font-bold text-stone-950">{user.name}</h3>
+                <div className="mt-3 rounded-xl border border-amber-100 bg-amber-50/50 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">Login username</p>
+                  <p className="mt-1 break-all font-mono text-sm font-bold text-stone-900">{user.username}</p>
+                  <SavedAssistantPassword key={savedPasswords[user.id] ? `${user.id}-available` : user.id} password={savedPasswords[user.id]} onClear={() => setSavedPasswords((current) => { const next = { ...current }; delete next[user.id]; return next })} />
+                </div>
                 
                 <div className="mt-2 space-y-1">
                   {user.email ? (
@@ -283,13 +305,13 @@ function TeamPage() {
               
               <div className="mt-2 grid grid-cols-3 gap-2">
                 <button className="rounded-xl border border-stone-200 bg-white px-2 py-2.5 text-xs font-bold text-stone-700 hover:bg-stone-50" onClick={() => startEditProfile(user)} type="button">
-                  Edit Info
+                  Edit Profile
                 </button>
                 <button className="rounded-xl border border-stone-200 px-2 py-2.5 text-xs font-bold text-stone-700 hover:bg-stone-50" onClick={() => toggleActive(user)} type="button">
                   {user.isActive ? 'Disable' : 'Activate'}
                 </button>
                 <button className="rounded-xl border border-amber-200 bg-amber-50 px-2 py-2.5 text-xs font-bold text-amber-800 hover:bg-amber-100" onClick={() => { setEditingPasswordId(user.id); setNewPassword('') }} type="button">
-                  Password
+                  Change Password
                 </button>
                 <button className="col-span-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-bold text-rose-700 transition hover:bg-rose-600 hover:text-white" onClick={() => removeUser(user)} type="button">
                   Delete assistant
@@ -303,6 +325,24 @@ function TeamPage() {
 
       {performanceUser && <PerformanceModal leads={leads} onClose={() => setPerformanceUser(null)} user={performanceUser} />}
     </section>
+  )
+}
+
+function SavedAssistantPassword({ password, onClear }) {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => { setVisible(false) }, [password])
+  return (
+    <div className="mt-3 border-t border-amber-100 pt-3">
+      <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">Password</p>
+      {password ? <>
+        <div className="mt-1 flex items-center gap-2">
+          <code className="min-w-0 flex-1 break-all text-sm text-stone-900">{visible ? password : '••••••••'}</code>
+          <button aria-label={visible ? 'Hide saved password' : 'Show saved password'} aria-pressed={visible} className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-amber-800" onClick={() => setVisible((current) => !current)} type="button">{visible ? 'Hide' : 'Show'}</button>
+        </div>
+        <p className="mt-2 text-xs leading-5 text-stone-500">Just set on this page. Available until you leave or refresh.</p>
+        <button className="mt-2 text-xs font-bold text-stone-600 underline" onClick={onClear} type="button">Clear password preview</button>
+      </> : <p className="mt-1 text-xs leading-5 text-stone-500">Saved securely. Use Change Password to set and view a new one.</p>}
+    </div>
   )
 }
 

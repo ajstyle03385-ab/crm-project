@@ -59,6 +59,7 @@ async function createAssistant(request, response, next) {
     if (!name || !username || password.length < 8) {
       return response.status(400).json({ success: false, message: 'Name, username and an 8-character password are required' })
     }
+    if (!/^[a-z0-9_.-]{3,40}$/.test(username)) return response.status(400).json({ success: false, message: 'Username must contain 3-40 letters, numbers, dots, dashes or underscores' })
     if (email && !/^\S+@\S+\.\S+$/.test(email)) {
       return response.status(400).json({ success: false, message: 'Please enter a valid email address' })
     }
@@ -83,6 +84,13 @@ async function createAssistant(request, response, next) {
 async function updateAssistant(request, response, next) {
   try {
     const set = {}
+    if (Object.hasOwn(request.body, 'username')) {
+      const username = typeof request.body.username === 'string' ? request.body.username.trim().toLowerCase() : ''
+      if (!/^[a-z0-9_.-]{3,40}$/.test(username)) return response.status(400).json({ success: false, message: 'Username must contain 3-40 letters, numbers, dots, dashes or underscores' })
+      if (await User.exists({ username, _id: { $ne: request.params.id } })) return response.status(409).json({ success: false, message: 'This username is already in use' })
+      set.username = username
+    }
+    if (Object.hasOwn(request.body, 'name') && (typeof request.body.name !== 'string' || !request.body.name.trim())) return response.status(400).json({ success: false, message: 'Full name is required' })
     if (typeof request.body.name === 'string' && request.body.name.trim()) {
       set.name = request.body.name.trim()
     }
@@ -105,13 +113,14 @@ async function updateAssistant(request, response, next) {
     }
     const update = { $set: set }
     if (request.body.password) update.$inc = { tokenVersion: 1 }
-    const user = await User.findOneAndUpdate({ _id: request.params.id, role: 'agent' }, update, { returnDocument: 'after' })
+    const user = await User.findOneAndUpdate({ _id: request.params.id, role: 'agent' }, update, { returnDocument: 'after', runValidators: true })
     if (!user) return response.status(404).json({ success: false, message: 'Assistant not found' })
     if (request.body.isActive === false) {
       await Project.updateMany({ leadAssigneeIds: user._id }, { $pull: { leadAssigneeIds: user._id } })
     }
     return response.json({ success: true, message: 'Assistant updated', user })
   } catch (error) {
+    if (error.code === 11000) return response.status(409).json({ success: false, message: 'This username is already in use' })
     return next(error)
   }
 }
