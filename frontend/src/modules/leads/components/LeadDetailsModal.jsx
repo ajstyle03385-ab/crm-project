@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { archiveLead, assignLead, getAssistants, updateAssignedLeadActivity, updateLeadActivity } from '../../../services/crmApi'
 
 import LeadInformation from './LeadInformation'
+import { finishedStatuses, retryStatuses } from '../workflow'
 
-const leadStatuses = ['New', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
+const leadStatuses = ['New', 'No Answer', 'Call Disconnected', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
 
 function localDateTime(value) {
   const date = new Date(value)
@@ -30,6 +31,8 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
   const [showArchive, setShowArchive] = useState(false)
   const [archiveReason, setArchiveReason] = useState('')
   const [assignmentMessage, setAssignmentMessage] = useState('')
+  const needsRetry = retryStatuses.includes(status)
+  const needsFollowUp = !finishedStatuses.includes(status) && (scheduleFollowUp || needsRetry)
 
   useEffect(() => {
     setContactNote('')
@@ -77,8 +80,12 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
       setError('Please write what was discussed with the lead')
       return
     }
-    if (status !== 'Sale Closed' && scheduleFollowUp && !followUpAt) {
+    if (needsFollowUp && !followUpAt) {
       setError('Please select the next follow-up date and time')
+      return
+    }
+    if (needsRetry && (!Number.isFinite(new Date(followUpAt).getTime()) || new Date(followUpAt) <= new Date())) {
+      setError('Choose a future date and time for the next call attempt')
       return
     }
     if (status === 'Closed' && !closeReason.trim()) {
@@ -100,9 +107,9 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
         closeReason,
         ...saleForm,
         rating,
-        scheduleFollowUp: status === 'Sale Closed' ? false : scheduleFollowUp,
-        followUpAt: status !== 'Sale Closed' && scheduleFollowUp ? new Date(followUpAt).toISOString() : null,
-        followUpNote: status !== 'Sale Closed' && scheduleFollowUp ? followUpNote : '',
+        scheduleFollowUp: needsFollowUp,
+        followUpAt: needsFollowUp ? new Date(followUpAt).toISOString() : null,
+        followUpNote: needsFollowUp ? followUpNote : '',
       })
       onUpdated?.(result.lead)
       onClose()
@@ -197,7 +204,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
             </div>
 
             {status !== 'Sale Closed' && <label className="mt-4 block text-xs font-bold uppercase tracking-wider text-stone-500">
-              Conversation description *
+              {status === 'Lost' ? 'Why was this lead lost? *' : needsRetry ? 'Call attempt note *' : 'Conversation description *'}
               <textarea className="mt-2 min-h-28 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm font-medium normal-case tracking-normal outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10" onChange={(event) => setContactNote(event.target.value)} placeholder="Client requirement, budget discussion, response and agreed next step..." value={contactNote} />
             </label>}
 
@@ -205,7 +212,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
               <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
                 Lead status
                 <select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-semibold normal-case tracking-normal text-stone-800 outline-none focus:border-amber-500" onChange={(event) => setStatus(event.target.value)} value={status}>
-                  {leadStatuses.filter((item) => mode !== 'update' || item !== 'Sale Closed').map((item) => <option key={item}>{item}</option>)}
+                  {leadStatuses.filter((item) => mode !== 'update' || item !== 'Sale Closed').map((item) => <option key={item} value={item}>{item === 'No Answer' ? 'No Answer (call not picked)' : item}</option>)}
                 </select>
               </label>
               <div>
@@ -230,17 +237,19 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
               </div>
             )}
 
-            {status !== 'Sale Closed' && <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+            {status === 'Lost' && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-800">This lead will leave Follow-ups and Overdue. Its notes and activity history stay saved under Lost.</p>}
+            {!finishedStatuses.includes(status) && <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
               <label className="flex cursor-pointer items-center justify-between gap-4">
-                <span><span className="block text-sm font-bold text-amber-950">Schedule a follow-up?</span><span className="mt-1 block text-xs text-amber-700">Only scheduled leads appear in the Follow-ups section.</span></span>
-                <input checked={scheduleFollowUp} className="h-5 w-5 accent-amber-500" onChange={(event) => setScheduleFollowUp(event.target.checked)} type="checkbox" />
+                <span><span className="block text-sm font-bold text-amber-950">{needsRetry ? 'Schedule the next call attempt' : 'Schedule a follow-up?'}</span><span className="mt-1 block text-xs text-amber-700">{needsRetry ? `${status} stays in Follow-ups with a Call Back task. Choose when to try again; it is not marked Lost automatically.` : 'Only scheduled leads appear in the Follow-ups section.'}</span></span>
+                <input checked={needsFollowUp} disabled={needsRetry} className="h-5 w-5 accent-amber-500" onChange={(event) => setScheduleFollowUp(event.target.checked)} type="checkbox" />
               </label>
 
-              {scheduleFollowUp && (
+              {needsFollowUp && (
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
                     Follow-up date &amp; time *
                     <input className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-medium normal-case tracking-normal outline-none focus:border-amber-500" min={localDateTime(new Date())} onChange={(event) => setFollowUpAt(event.target.value)} type="datetime-local" value={followUpAt} />
+                    {needsRetry && <span className="mt-2 flex gap-2 normal-case tracking-normal">{[[1, 'In 1 hour'], [24, 'Tomorrow']].map(([hours, label]) => <button className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs font-bold text-amber-800" key={hours} onClick={() => setFollowUpAt(localDateTime(Date.now() + hours * 3600000))} type="button">{label}</button>)}</span>}
                   </label>
                   <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
                     Follow-up note
@@ -252,7 +261,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
 
             {error && <p className="mt-4 rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-600">{error}</p>}
             <button className="mt-5 w-full rounded-xl bg-amber-400 px-5 py-4 text-sm font-bold text-stone-950 shadow-lg shadow-amber-500/20 transition hover:bg-stone-950 hover:text-white disabled:opacity-50" disabled={saving} onClick={saveLeadUpdate} type="button">
-              {saving ? 'Updating lead...' : status === 'Sale Closed' ? 'Confirm & Close Sale' : scheduleFollowUp ? 'Update Lead & Schedule Follow-up' : 'Update Lead'}
+              {saving ? 'Updating lead...' : status === 'Sale Closed' ? 'Confirm & Close Sale' : status === 'Lost' ? 'Mark Lead Lost' : needsRetry ? `Save ${status} & Schedule Call Back` : needsFollowUp ? 'Update Lead & Schedule Follow-up' : 'Update Lead'}
             </button>
           </section>}
           {!assistantMode && mode === 'full' && (

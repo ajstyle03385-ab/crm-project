@@ -1,3 +1,4 @@
+import { isScheduledLead, isPipelineLead } from '../../leads/workflow'
 import { useEffect, useState } from 'react'
 import { createAssistant, deleteAssistant, getAssistants, getLeads, updateAssistant, unassignAssistantLeads } from '../../../services/crmApi'
 
@@ -371,13 +372,13 @@ function PerformanceModal({ leads, onClose, user, onUnassigned }) {
     } finally { setUnassigning(false) }
   }
   const assigned = leads.filter((lead) => lead.assignedTo === user.id)
-  const followUps = assigned.filter((lead) => lead.followUpAt && !['Sale Closed', 'Lost'].includes(lead.status))
+  const followUps = assigned.filter(isScheduledLead)
   const overdue = followUps.filter((lead) => new Date(lead.followUpAt) < new Date())
-  const pipeline = assigned.filter((lead) => !lead.followUpAt && !['Sale Closed', 'Lost'].includes(lead.status))
+  const pipeline = assigned.filter(isPipelineLead)
   const sales = assigned.filter((lead) => lead.status === 'Sale Closed')
   const updates = leads.flatMap((lead) => lead.interactionHistory || []).filter((activity) => activity.updatedById === user.id)
   const conversion = assigned.length ? Math.round((sales.length / assigned.length) * 100) : 0
-  const statuses = ['New', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
+  const statuses = ['New', 'No Answer', 'Call Disconnected', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-stone-950/60 p-4 backdrop-blur-sm" onMouseDown={() => { if (!unassigning) onClose() }}>

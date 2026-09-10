@@ -1,3 +1,4 @@
+import { isScheduledLead, isPipelineLead } from '../../leads/workflow'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ThemeToggle from '../../../Components/ThemeToggle'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
@@ -96,7 +97,7 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
   const visibleProjects = projectExpanded ? dashboardProjects : dashboardProjects.slice(0, 4)
   const isDashboardHome = location.pathname === '/'
   const activeModule = [...navigation, settingsNavigation].find((item) => item.path === location.pathname)
-  const pendingFollowUps = dashboardLeads.filter((lead) => lead.followUpAt && !['Closed', 'Sale Closed', 'Lost'].includes(lead.status) && Number.isFinite(new Date(lead.followUpAt).getTime()))
+  const pendingFollowUps = dashboardLeads.filter(isScheduledLead)
   const overdueFollowUpCount = pendingFollowUps.filter((lead) => new Date(lead.followUpAt) < new Date()).length
   const followUpsDueToday = pendingFollowUps.filter((lead) => new Date(lead.followUpAt).toDateString() === new Date().toDateString()).length
   const closedLeads = dashboardLeads.filter((lead) => lead.status === 'Sale Closed')
@@ -127,8 +128,8 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
   const assistantNames = Object.fromEntries(dashboardAssistants.map((assistant) => [assistant.id, assistant.name]))
   const navigationBadges = {
     '/leads': dashboardLeads.length,
-    '/pipeline': dashboardLeads.filter((lead) => lead.status !== 'New' && !lead.followUpAt && !['Sale Closed', 'Lost'].includes(lead.status)).length,
-    '/follow-ups': dashboardLeads.filter((lead) => lead.followUpAt).length,
+    '/pipeline': dashboardLeads.filter(isPipelineLead).length,
+    '/follow-ups': dashboardLeads.filter(isScheduledLead).length,
   }
 
   const handleNotificationClick = (notification) => {
@@ -208,7 +209,7 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
 
         const dueTodayLeads = leadData.leads.filter((lead) => {
           const followUpAt = lead.followUpAt ? new Date(lead.followUpAt) : null
-          return followUpAt && followUpAt >= new Date() && followUpAt.toDateString() === new Date().toDateString() && !['Sale Closed', 'Lost'].includes(lead.status)
+          return isScheduledLead(lead) && followUpAt >= new Date() && followUpAt.toDateString() === new Date().toDateString()
         })
         if (settingsData.settings.notifyFollowUpDue !== false && dueTodayLeads.length > knownFollowUpDueCount.current) {
           setNotifications((current) => [
@@ -226,7 +227,7 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
 
         const overdueLeads = leadData.leads.filter((lead) => {
           const followUpAt = lead.followUpAt ? new Date(lead.followUpAt) : null
-          return followUpAt && followUpAt < new Date() && !['Sale Closed', 'Lost'].includes(lead.status)
+          return isScheduledLead(lead) && followUpAt < new Date()
         })
         if (settingsData.settings.notifyOverdue !== false && overdueLeads.length > knownOverdueCount.current) {
           setNotifications((current) => [
@@ -300,6 +301,8 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
 
   const pipelineStatuses = [
     ['New', 'bg-amber-400'],
+    ['No Answer', 'bg-sky-400'],
+    ['Call Disconnected', 'bg-violet-400'],
     ['Contacted', 'bg-yellow-600'],
     ['Follow-up', 'bg-blue-500'],
     ['Qualified', 'bg-stone-400'],

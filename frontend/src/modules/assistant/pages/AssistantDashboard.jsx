@@ -1,3 +1,4 @@
+import { isScheduledLead, isPipelineLead, retryStatuses } from '../../leads/workflow'
 import { useEffect, useRef, useState } from 'react'
 import ThemeToggle from '../../../Components/ThemeToggle'
 import { getAssignedLeads, getAssistantSettings, updateAssignedLeadTask } from '../../../services/crmApi'
@@ -96,7 +97,7 @@ function AssistantDashboard({ user, onLogout }) {
     const now = Date.now()
     const reminderWindow = Number(crmSettings.followUpReminderHours || 24) * 60 * 60 * 1000
     leads.forEach((lead) => {
-      if (!lead.followUpAt || ['Sale Closed', 'Lost'].includes(lead.status)) return
+      if (!isScheduledLead(lead)) return
       const dueAt = new Date(lead.followUpAt).getTime()
       const isOverdue = dueAt < now
       const shouldNotify = (isOverdue && crmSettings.notifyOverdue)
@@ -133,7 +134,8 @@ function AssistantDashboard({ user, onLogout }) {
     setLeads((current) => current.map((item) => item.id === lead.id ? lead : item))
     setSelectedLead(lead)
     if (lead.status === 'Sale Closed') setActiveList('sales')
-    else if (lead.followUpAt) setActiveList('followUps')
+    else if (['Lost', 'Closed'].includes(lead.status)) setActiveList('lost')
+    else if (isScheduledLead(lead)) setActiveList('followUps')
     else if (lead.status === 'New') setActiveList('new')
     else setActiveList('pipeline')
   }
@@ -148,18 +150,20 @@ function AssistantDashboard({ user, onLogout }) {
   }
 
   const newLeads = leads.filter((lead) => lead.status === 'New' && !lead.followUpAt)
-  const followUps = leads.filter((lead) => lead.followUpAt && !['Sale Closed', 'Lost'].includes(lead.status))
+  const followUps = leads.filter(isScheduledLead)
   const followUpsDueToday = followUps
     .filter((lead) => new Date(lead.followUpAt).toDateString() === new Date().toDateString())
     .sort((first, second) => new Date(first.followUpAt) - new Date(second.followUpAt))
-  const pipeline = leads.filter((lead) => lead.status !== 'New' && !lead.followUpAt && !['Sale Closed', 'Lost'].includes(lead.status))
+  const pipeline = leads.filter(isPipelineLead)
   const salesClosed = leads.filter((lead) => lead.status === 'Sale Closed')
+  const lostLeads = leads.filter((lead) => ['Lost', 'Closed'].includes(lead.status))
   const overdue = crmSettings.notifyOverdue ? followUps.filter((lead) => new Date(lead.followUpAt) < new Date() && !['Sale Closed', 'Lost'].includes(lead.status)) : []
   const leadLists = {
     new: newLeads,
     followUps,
     pipeline,
     sales: salesClosed,
+    lost: lostLeads,
   }
   const visibleLeads = arrivalSummary ? leads.filter((lead) => matchesLeadSummary(lead, arrivalSummary.range)) : leadLists[activeList]
   const viewDailyLeads = () => {
@@ -274,12 +278,13 @@ function AssistantDashboard({ user, onLogout }) {
         {error && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
         {loading ? <p className="mt-6 text-sm text-stone-500">Loading assigned leads...</p> : (
           <>
-          <div className="mt-6 grid gap-2 rounded-2xl border border-stone-200 bg-white p-2 shadow-sm sm:grid-cols-4">
+          <div className="mt-6 grid gap-2 rounded-2xl border border-stone-200 bg-white p-2 shadow-sm sm:grid-cols-3 lg:grid-cols-5">
             {[
               ['new', 'New Leads', newLeads.length],
               ['followUps', 'Follow-ups', followUps.length],
               ['pipeline', 'Pipeline', pipeline.length],
               ['sales', 'Sales Closed', salesClosed.length],
+              ['lost', 'Lost / Closed', lostLeads.length],
             ].map(([key, label, count]) => (
               <button className={`flex items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition ${!arrivalSummary && activeList === key ? 'bg-stone-950 text-white' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-950'}`} key={key} onClick={() => { setArrivalSummary(null); setActiveList(key) }} type="button">
                 <span>{label}</span>
@@ -296,7 +301,7 @@ function AssistantDashboard({ user, onLogout }) {
                 </thead>
                 <tbody className="divide-y divide-stone-100">
                   {visibleLeads.map((lead) => {
-                    const contacted = Boolean(lead.lastContactAt) || lead.status !== 'New'
+                    const contacted = !retryStatuses.includes(lead.status) && (Boolean(lead.lastContactAt) || lead.status !== 'New')
                     return (
                       <tr className="transition hover:bg-amber-50/40" key={lead.id}>
                         <td className="px-5 py-4 font-bold text-stone-950">{lead.name}</td>
@@ -310,7 +315,7 @@ function AssistantDashboard({ user, onLogout }) {
                           </div>
                         ) : <span className="text-xs text-stone-500">Not provided</span>}</td>
                         <td className="px-4 py-4 text-stone-600">{lead.projectName}</td>
-                        <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${contacted ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>{contacted ? 'Contacted' : 'Uncontacted'}</span></td>
+                        <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${contacted ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>{retryStatuses.includes(lead.status) ? 'Attempted' : contacted ? 'Contacted' : 'Uncontacted'}</span></td>
                         <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' ? 'bg-rose-600 text-white' : 'bg-stone-100 text-stone-700'}`}>{lead.status}</span></td>
                         <td className="px-4 py-4">
                           {lead.status === 'Sale Closed' ? (
@@ -321,7 +326,7 @@ function AssistantDashboard({ user, onLogout }) {
                           ) : <select aria-label={`Task for ${lead.name}`} className="w-full min-w-36 rounded-lg border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold text-stone-700 outline-none focus:border-amber-500" disabled={lead.status === 'Lost'} onChange={(event) => changeTask(lead, event.target.value)} value={lead.task || 'Contact Lead'}>
                             {taskOptions.map((task) => <option key={task}>{task}</option>)}
                           </select>}
-                          {lead.followUpAt && <p className={`mt-1 text-[9px] font-bold ${crmSettings.notifyOverdue && new Date(lead.followUpAt) < new Date() ? 'text-rose-600' : 'text-blue-600'}`}>{crmSettings.notifyOverdue && new Date(lead.followUpAt) < new Date() ? 'Overdue · ' : 'Due · '}{new Date(lead.followUpAt).toLocaleString()}</p>}
+                          {isScheduledLead(lead) && <p className={`mt-1 text-[9px] font-bold ${crmSettings.notifyOverdue && new Date(lead.followUpAt) < new Date() ? 'text-rose-600' : 'text-blue-600'}`}>{crmSettings.notifyOverdue && new Date(lead.followUpAt) < new Date() ? 'Overdue · ' : 'Due · '}{new Date(lead.followUpAt).toLocaleString()}</p>}
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex flex-wrap justify-end gap-2">

@@ -1,8 +1,9 @@
+import { isScheduledLead, isPipelineLead } from '../../leads/workflow'
 import { useEffect, useMemo, useState } from 'react'
 import { getAssistants, getLeads, getProjects } from '../../../services/crmApi'
 import { useBranding } from '../../../context/BrandingContext'
 
-const statuses = ['New', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
+const statuses = ['New', 'No Answer', 'Call Disconnected', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
 
 function parseSaleAmount(value) {
   const normalized = String(value || '').toLowerCase().replace(/,/g, '').replace(/pkr|rs\.?/g, '').trim()
@@ -105,9 +106,9 @@ function ReportsPage() {
   }), [filters, leads])
 
   const now = new Date()
-  const scheduled = filteredLeads.filter((lead) => lead.followUpAt)
+  const scheduled = filteredLeads.filter(isScheduledLead)
   const overdue = scheduled.filter((lead) => new Date(lead.followUpAt) < now && !['Closed', 'Sale Closed', 'Lost'].includes(lead.status))
-  const pipeline = filteredLeads.filter((lead) => !lead.followUpAt && !['Sale Closed', 'Lost'].includes(lead.status))
+  const pipeline = filteredLeads.filter(isPipelineLead)
   const closed = filteredLeads.filter((lead) => lead.status === 'Sale Closed')
   const totalRevenue = closed.reduce((total, lead) => total + parseSaleAmount(lead.saleAmount), 0)
   const rated = filteredLeads.filter((lead) => lead.rating > 0)
@@ -137,8 +138,8 @@ function ReportsPage() {
       id: project.id,
       name: project.name,
       total: projectLeads.length,
-      pipeline: projectLeads.filter((lead) => !lead.followUpAt && !['Sale Closed', 'Lost'].includes(lead.status)).length,
-      followUps: projectLeads.filter((lead) => lead.followUpAt).length,
+      pipeline: projectLeads.filter(isPipelineLead).length,
+      followUps: projectLeads.filter(isScheduledLead).length,
       closed: projectLeads.filter((lead) => lead.status === 'Sale Closed').length,
     }
   }).filter((project) => project.total > 0).sort((first, second) => second.total - first.total)
@@ -161,8 +162,8 @@ function ReportsPage() {
       name: assistant.name,
       active: assistant.isActive,
       total: assignedLeads.length,
-      followUps: assignedLeads.filter((lead) => lead.followUpAt).length,
-      pipeline: assignedLeads.filter((lead) => !lead.followUpAt && !['Sale Closed', 'Lost'].includes(lead.status)).length,
+      followUps: assignedLeads.filter(isScheduledLead).length,
+      pipeline: assignedLeads.filter(isPipelineLead).length,
       closed: statusCounts['Sale Closed'],
       progress: statuses.filter((status) => statusCounts[status] > 0).map((status) => `${status}: ${statusCounts[status]}`).join(' · ') || 'No assigned leads',
     }

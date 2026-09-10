@@ -1,3 +1,4 @@
+import { isScheduledLead, retryStatuses } from '../workflow'
 import { useEffect, useMemo, useState } from 'react'
 import { getAssistants, getLeads } from '../../../services/crmApi'
 import LeadDetailsModal from '../components/LeadDetailsModal'
@@ -22,7 +23,7 @@ function FollowUpsPage({ onLeadUpdated }) {
 
   const followUps = useMemo(
     () => leads
-      .filter((lead) => lead.followUpAt)
+      .filter(isScheduledLead)
       .sort((first, second) => new Date(first.followUpAt) - new Date(second.followUpAt)),
     [leads],
   )
@@ -65,6 +66,7 @@ function FollowUpsPage({ onLeadUpdated }) {
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-lg font-bold text-stone-950">{lead.name}</p>
+                    <span className="mt-1 inline-block rounded-full bg-blue-50 px-2 py-1 text-[10px] font-bold text-blue-800">{retryStatuses.includes(lead.status) ? `${lead.status} - Call Back` : lead.status}</span>
                     <p className="mt-1 text-xs font-semibold text-amber-700">{lead.projectName} · {lead.phone}</p>
                   </div>
                   <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${overdue ? 'bg-rose-100 text-rose-700' : dueToday ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}`}>

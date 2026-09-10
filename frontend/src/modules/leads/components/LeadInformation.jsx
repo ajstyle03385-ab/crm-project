@@ -1,3 +1,5 @@
+import { isScheduledLead } from '../workflow'
+
 function DetailItem({ label, value }) {
   if (value === null || value === undefined || String(value).trim() === '') return null
   return (
@@ -56,7 +58,7 @@ function LeadInformation({ lead, assistantMode = false }) {
       {!assistantMode && lead.metaRecoverySource && <DetailItem label="Meta delivery path" value={lead.metaRecoverySource === 'reconciliation' ? 'Missed-lead recovery' : 'Webhook'} />}
       <DetailItem label="Rating" value={lead.rating ? `${lead.rating} / 5` : ''} />
       <DetailItem label="Current task" value={lead.task} />
-      {lead.followUpAt && <DetailItem label="Next follow-up" value={new Date(lead.followUpAt).toLocaleString()} />}
+      {isScheduledLead(lead) && <DetailItem label="Next follow-up" value={new Date(lead.followUpAt).toLocaleString()} />}
       <DetailItem label="Follow-up note" value={lead.followUpNote} />
     </div>
 

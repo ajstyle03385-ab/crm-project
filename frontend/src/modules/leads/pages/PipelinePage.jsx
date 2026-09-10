@@ -1,3 +1,4 @@
+import { isPipelineLead } from '../workflow'
 import { useEffect, useMemo, useState } from 'react'
 import { getLeads } from '../../../services/crmApi'
 import LeadDetailsModal from '../components/LeadDetailsModal'
@@ -19,7 +20,7 @@ function PipelinePage({ onLeadUpdated }) {
   }, [])
 
   const pipelineLeads = useMemo(
-    () => leads.filter((lead) => lead.status !== 'New' && !lead.followUpAt && !['Sale Closed', 'Lost'].includes(lead.status)).sort((first, second) => new Date(second.updatedAt) - new Date(first.updatedAt)),
+    () => leads.filter(isPipelineLead).sort((first, second) => new Date(second.updatedAt) - new Date(first.updatedAt)),
     [leads],
   )
 
