@@ -15,7 +15,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
   const showDetails = mode === 'full' || mode === 'details'
   const showEditor = mode !== 'details'
   const saleMode = mode === 'sale'
-  const startingStatus = saleMode ? 'Sale Closed' : initialStatus || (mode === 'update' && lead?.status === 'New' ? 'Contacted' : lead?.status || 'New')
+  const startingStatus = saleMode ? 'Sale Closed' : initialStatus || (mode === 'update' && ['New', 'Lost'].includes(lead?.status) ? 'Contacted' : lead?.status || 'New')
   const [contactNote, setContactNote] = useState('')
   const [status, setStatus] = useState(startingStatus)
   const [closeReason, setCloseReason] = useState('')
@@ -46,8 +46,8 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
       saleCommission: String(lead?.saleCommission || defaultCommission || '').replace('%', ''),
     })
     setRating(lead?.rating || 0)
-    setScheduleFollowUp(!saleMode && Boolean(lead?.followUpAt))
-    setFollowUpAt(lead?.followUpAt ? localDateTime(lead.followUpAt) : '')
+    setScheduleFollowUp(!saleMode && !finishedStatuses.includes(lead?.status) && Boolean(lead?.followUpAt))
+    setFollowUpAt(lead?.followUpAt && !finishedStatuses.includes(lead?.status) ? localDateTime(lead.followUpAt) : '')
     setFollowUpNote(lead?.followUpNote || '')
     setError('')
     setAssignedTo(lead?.assignedTo || '')
@@ -191,12 +191,13 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
           {showDetails && <LeadInformation lead={lead} assistantMode={assistantMode} />}
 
           {showDetails && <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-            {mode === 'details' && onRequestUpdate && !['Sale Closed', 'Lost', 'Closed'].includes(lead.status) && <button className="flex-1 rounded-xl bg-amber-400 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-amber-500" onClick={onRequestUpdate} type="button">Update Lead</button>}
+            {mode === 'details' && onRequestUpdate && !['Sale Closed', 'Closed'].includes(lead.status) && <button className="flex-1 rounded-xl bg-amber-400 px-4 py-3 text-center text-sm font-bold text-stone-950 transition hover:bg-amber-500" onClick={onRequestUpdate} type="button">{lead.status === 'Lost' ? 'Reopen Lead' : 'Update Lead'}</button>}
             {lead.phone?.trim() && <a className="flex-1 rounded-xl bg-stone-950 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-amber-500 hover:text-stone-950" href={`tel:${lead.phone}`} onClick={() => onCall?.(lead)}>Call client</a>}
             {lead.email && <a className="flex-1 rounded-xl border border-stone-200 px-4 py-3 text-center text-sm font-bold text-stone-700 transition hover:border-amber-400" href={`mailto:${lead.email}`}>Send email</a>}
           </div>}
 
           {showEditor && <section className={showDetails ? "mt-7 border-t border-stone-200 pt-6" : ""}>
+            {lead.status === 'Lost' && status !== 'Lost' && <p className="mb-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">Reopening this lead keeps its earlier Lost history. Record the new conversation and choose the next status or follow-up.</p>}
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-700">{saleMode ? 'Close sale' : 'Update lead'}</p>
               <h3 className="mt-1 text-lg font-bold text-stone-950">{saleMode ? 'Record the sale' : 'Record the conversation'}</h3>

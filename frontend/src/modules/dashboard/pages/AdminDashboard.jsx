@@ -1,11 +1,11 @@
-import { isScheduledLead, isPipelineLead } from '../../leads/workflow'
+import { isScheduledLead, isLeadActivity } from '../../leads/workflow'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ThemeToggle from '../../../Components/ThemeToggle'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import ProjectsPage from '../../projects/pages/ProjectsPage'
 import LeadsPage from '../../leads/pages/LeadsPage'
 import FollowUpsPage from '../../leads/pages/FollowUpsPage'
-import PipelinePage from '../../leads/pages/PipelinePage'
+import LeadActivityPage from '../../leads/pages/LeadActivityPage'
 import ReportsPage from '../../reports/pages/ReportsPage'
 import TeamPage from '../../users/pages/TeamPage'
 import SettingsPage from '../../settings/pages/SettingsPage'
@@ -25,7 +25,7 @@ const navigation = [
   { label: 'Archived', icon: 'briefcase', path: '/archived-leads' },
   { label: 'Projects', icon: 'building', path: '/projects' },
   { label: 'Follow-ups', icon: 'calendar', path: '/follow-ups' },
-  { label: 'Pipeline', icon: 'briefcase', path: '/pipeline' },
+  { label: 'Lead Activity', icon: 'briefcase', path: '/pipeline' },
   { label: 'Team', icon: 'team', path: '/team' },
   { label: 'Reports', icon: 'chart', path: '/reports' },
   { label: 'Security', icon: 'shield', path: '/security' },
@@ -128,7 +128,7 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
   const assistantNames = Object.fromEntries(dashboardAssistants.map((assistant) => [assistant.id, assistant.name]))
   const navigationBadges = {
     '/leads': dashboardLeads.length,
-    '/pipeline': dashboardLeads.filter(isPipelineLead).length,
+    '/pipeline': dashboardLeads.filter(isLeadActivity).length,
     '/follow-ups': dashboardLeads.filter(isScheduledLead).length,
   }
 
@@ -283,7 +283,7 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
   }
 
   const syncLeadUpdated = (updatedLead) => {
-    setDashboardLeads((current) => current.map((lead) => lead.id === updatedLead.id ? updatedLead : lead))
+    setDashboardLeads((current) => updatedLead.archivedAt ? current.filter((lead) => lead.id !== updatedLead.id) : current.map((lead) => lead.id === updatedLead.id ? updatedLead : lead))
   }
 
   const handleLeadCreated = async () => {
@@ -461,7 +461,7 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
                 : location.pathname === '/follow-ups'
                   ? <FollowUpsPage onLeadUpdated={syncLeadUpdated} />
                   : location.pathname === '/pipeline'
-                    ? <PipelinePage onLeadUpdated={syncLeadUpdated} />
+                    ? <LeadActivityPage onLeadUpdated={syncLeadUpdated} />
                     : location.pathname === '/reports'
                       ? <ReportsPage />
                       : location.pathname === '/security'
