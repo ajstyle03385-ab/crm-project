@@ -378,7 +378,7 @@ function PerformanceModal({ leads, onClose, user, onUnassigned }) {
   const sales = assigned.filter((lead) => lead.status === 'Sale Closed')
   const updates = leads.flatMap((lead) => lead.interactionHistory || []).filter((activity) => activity.updatedById === user.id)
   const conversion = assigned.length ? Math.round((sales.length / assigned.length) * 100) : 0
-  const statuses = ['New', 'No Answer', 'Call Disconnected', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
+  const statuses = ['New', 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-stone-950/60 p-4 backdrop-blur-sm" onMouseDown={() => { if (!unassigning) onClose() }}>

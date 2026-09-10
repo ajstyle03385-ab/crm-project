@@ -4,7 +4,7 @@ import { archiveLead, assignLead, getAssistants, updateAssignedLeadActivity, upd
 import LeadInformation from './LeadInformation'
 import { finishedStatuses, retryStatuses } from '../workflow'
 
-const leadStatuses = ['New', 'No Answer', 'Call Disconnected', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
+const leadStatuses = ['New', 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
 
 function localDateTime(value) {
   const date = new Date(value)
@@ -213,7 +213,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
               <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
                 Lead status
                 <select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-semibold normal-case tracking-normal text-stone-800 outline-none focus:border-amber-500" onChange={(event) => setStatus(event.target.value)} value={status}>
-                  {leadStatuses.map((item) => <option key={item} value={item}>{item === 'No Answer' ? 'No Answer (call not picked)' : item}</option>)}
+                  {leadStatuses.filter((item) => item !== 'Sale Closed' || lead.status !== 'Already in Contact').map((item) => <option key={item} value={item}>{item === 'No Answer' ? 'No Answer (call not picked)' : item}</option>)}
                 </select>
               </label>
               <div>
@@ -238,6 +238,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
               </div>
             )}
 
+            {status === 'Already in Contact' && <p className="mt-5 rounded-xl bg-cyan-50 p-4 text-sm text-cyan-900">Already speaking with someone else. This lead stays in Lead Activity, with an optional scheduled follow-up. It is not marked Lost. To close a sale later, first save a positive status such as Contacted or Qualified.</p>}
             {status === 'Lost' && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-800">This lead will leave Follow-ups and Overdue. Its notes and activity history stay saved under Lost.</p>}
             {!finishedStatuses.includes(status) && <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
               <label className="flex cursor-pointer items-center justify-between gap-4">

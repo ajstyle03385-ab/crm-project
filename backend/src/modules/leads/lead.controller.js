@@ -194,7 +194,7 @@ async function listLeads(_request, response, next) {
 
 async function updateLeadStatus(request, response, next) {
   try {
-    const allowedStatuses = ['New', 'No Answer', 'Call Disconnected', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Closed', 'Lost']
+    const allowedStatuses = ['New', 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Closed', 'Lost']
     const status = String(request.body.status || '').trim()
 
     if (!allowedStatuses.includes(status)) {
@@ -245,7 +245,7 @@ async function updateLeadFollowUp(request, response, next) {
     if (finishedStatuses.includes(existingLead.status) && followUpAt) return response.status(409).json({ success: false, message: 'Reopen this lead before scheduling a follow-up' })
     if (retryStatuses.includes(existingLead.status) && (!followUpAt || followUpAt <= new Date())) return response.status(400).json({ success: false, message: 'No Answer / Call Disconnected requires a future next-call date and time' })
     const update = { rating, followUpAt, followUpNote: followUpAt ? followUpNote : '' }
-    if (followUpAt) update.status = retryStatuses.includes(existingLead.status) ? existingLead.status : 'Follow-up'
+    if (followUpAt) update.status = [...retryStatuses, 'Already in Contact'].includes(existingLead.status) ? existingLead.status : 'Follow-up'
 
     const lead = await Lead.findOneAndUpdate(
       { _id: request.params.id, status: existingLead.status },
@@ -269,7 +269,7 @@ async function updateLeadFollowUp(request, response, next) {
 async function updateLeadActivity(request, response, next) {
   try {
     const crmSettings = await Setting.findOne({ key: 'crm' })
-    const allowedStatuses = ['New', 'No Answer', 'Call Disconnected', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Closed', 'Sale Closed', 'Lost']
+    const allowedStatuses = ['New', 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Closed', 'Sale Closed', 'Lost']
     const status = String(request.body.status || '').trim()
     const contactNote = String(request.body.contactNote || '').trim()
     const closeReason = String(request.body.closeReason || '').trim()
@@ -323,6 +323,9 @@ async function updateLeadActivity(request, response, next) {
     const existingLead = await Lead.findById(request.params.id)
     if (!existingLead) {
       return response.status(404).json({ success: false, message: 'Lead not found' })
+    }
+    if (existingLead.status === 'Already in Contact' && status === 'Sale Closed') {
+      return response.status(409).json({ success: false, message: 'Update this lead to Contacted, Follow-up, Qualified or Negotiation before closing a sale' })
     }
     const finalStatus = status
     const leadUpdate = {

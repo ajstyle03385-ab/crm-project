@@ -303,6 +303,7 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
     ['New', 'bg-amber-400'],
     ['No Answer', 'bg-sky-400'],
     ['Call Disconnected', 'bg-violet-400'],
+    ['Already in Contact', 'bg-cyan-500'],
     ['Contacted', 'bg-yellow-600'],
     ['Follow-up', 'bg-blue-500'],
     ['Qualified', 'bg-stone-400'],

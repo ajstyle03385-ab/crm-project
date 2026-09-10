@@ -50,6 +50,17 @@ test('activity filters combine status, assistant and search and keep newest upda
   assert.equal(leads[0].id, 'new', 'filtering must not reorder the source list')
 })
 
+test('Already in Contact stays in activity with optional follow-up and no Close Sale', () => {
+  for (const followUpAt of [null, '2030-01-01']) {
+    const lead = { status: 'Already in Contact', followUpAt }
+    assert.equal(isScheduledLead(lead), Boolean(followUpAt))
+    assert.equal(isPipelineLead(lead), !followUpAt)
+    assert.equal(canCloseSale(lead), false)
+    assert.equal(filterLeadActivity([lead], { status: 'Already in Contact' }).length, 1)
+    assert.equal(filterLeadActivity([lead], { status: 'Lost / Closed' }).length, 0)
+  }
+})
+
 test('positive lead stages offer Close Sale in either a scheduled or unscheduled view', () => {
   for (const status of ['Contacted', 'Follow-up', 'Qualified', 'Negotiation']) {
     assert.equal(canCloseSale({ status }), true)

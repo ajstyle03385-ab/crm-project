@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { getAssistants, getLeads, getProjects } from '../../../services/crmApi'
 import { useBranding } from '../../../context/BrandingContext'
 
-const statuses = ['New', 'No Answer', 'Call Disconnected', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
+const statuses = ['New', 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
 
 function parseSaleAmount(value) {
   const normalized = String(value || '').toLowerCase().replace(/,/g, '').replace(/pkr|rs\.?/g, '').trim()
