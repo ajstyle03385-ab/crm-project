@@ -1,4 +1,4 @@
-import { isScheduledLead, isPipelineLead, retryStatuses } from '../../leads/workflow'
+import { isScheduledLead, isPipelineLead, retryStatuses, canCloseSale } from '../../leads/workflow'
 import { useEffect, useRef, useState } from 'react'
 import ThemeToggle from '../../../Components/ThemeToggle'
 import { getAssignedLeads, getAssistantSettings, updateAssignedLeadTask } from '../../../services/crmApi'
@@ -332,7 +332,7 @@ function AssistantDashboard({ user, onLogout }) {
                           <div className="flex flex-wrap justify-end gap-2">
                             <button className="rounded-lg border border-stone-200 px-3 py-2 text-[10px] font-bold text-stone-700" onClick={() => { setLeadDialogMode('details'); setSelectedLead(lead) }} type="button">View Details</button>
                             {!['Sale Closed', 'Closed'].includes(lead.status) && <button className="rounded-lg bg-amber-400 px-3 py-2 text-[10px] font-bold text-stone-950" onClick={() => { setLeadDialogMode('update'); setSelectedLead(lead) }} type="button">{lead.status === 'Lost' ? 'Reopen Lead' : 'Update Lead'}</button>}
-                            {['Contacted', 'Follow-up', 'Qualified', 'Negotiation'].includes(lead.status) && <button className="rounded-lg bg-emerald-600 px-3 py-2 text-[10px] font-bold text-white" onClick={() => { setLeadDialogMode('sale'); setSelectedLead(lead) }} type="button">Close Sale</button>}
+                            {canCloseSale(lead) && <button className="rounded-lg bg-emerald-600 px-3 py-2 text-[10px] font-bold text-white" onClick={() => { setLeadDialogMode('sale'); setSelectedLead(lead) }} type="button">Close Sale</button>}
                           </div>
                         </td>
                       </tr>

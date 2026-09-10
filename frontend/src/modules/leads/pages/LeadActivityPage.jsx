@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getAssistants, getLeads } from '../../../services/crmApi'
 import LeadDetailsModal from '../components/LeadDetailsModal'
-import { filterLeadActivity, isFinishedLead, isLeadActivity, isScheduledLead } from '../workflow'
+import { filterLeadActivity, isFinishedLead, isLeadActivity, isScheduledLead, canCloseSale } from '../workflow'
 
 const statuses = ['No Answer', 'Call Disconnected', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost / Closed']
 const emptyFilters = { status: '', assistant: '', query: '' }
@@ -12,6 +12,7 @@ function LeadActivityPage({ onLeadUpdated }) {
   const [assistants, setAssistants] = useState([])
   const [selectedLead, setSelectedLead] = useState(null)
   const [reopening, setReopening] = useState(false)
+  const [leadMode, setLeadMode] = useState('full')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [assistantError, setAssistantError] = useState('')
@@ -94,8 +95,9 @@ function LeadActivityPage({ onLeadUpdated }) {
                   <p className="mt-1 text-xs text-stone-500">Updated: {formatDate(lead.updatedAt || lead.lastContactAt || lead.createdAt)}</p>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
-                  {lead.status === 'Lost' && <button className="rounded-xl bg-amber-400 px-4 py-3 text-xs font-bold text-stone-950" onClick={() => { setReopening(true); setSelectedLead(lead) }} type="button">Reopen Lead</button>}
-                  <button className="w-fit rounded-xl bg-stone-950 px-4 py-3 text-xs font-bold text-white" onClick={() => { setReopening(false); setSelectedLead(lead) }} type="button">Open complete lead</button>
+                  {lead.status === 'Lost' && <button className="rounded-xl bg-amber-400 px-4 py-3 text-xs font-bold text-stone-950" onClick={() => { setLeadMode('full'); setReopening(true); setSelectedLead(lead) }} type="button">Reopen Lead</button>}
+                  {canCloseSale(lead) && <button className="rounded-xl bg-emerald-600 px-4 py-3 text-xs font-bold text-white" onClick={() => { setLeadMode('sale'); setReopening(false); setSelectedLead(lead) }} type="button">Close Sale</button>}
+                  <button className="w-fit rounded-xl bg-stone-950 px-4 py-3 text-xs font-bold text-white" onClick={() => { setLeadMode('full'); setReopening(false); setSelectedLead(lead) }} type="button">Open complete lead</button>
                 </div>
               </header>
               <div className="grid gap-4 p-5 lg:grid-cols-2">
@@ -120,7 +122,7 @@ function LeadActivityPage({ onLeadUpdated }) {
           )
         })}
       </div>}
-      <LeadDetailsModal lead={selectedLead} initialStatus={reopening ? 'Contacted' : ''} onClose={() => setSelectedLead(null)} onUpdated={updateLead} onArchived={(id) => {
+      <LeadDetailsModal lead={selectedLead} mode={leadMode} initialStatus={reopening ? 'Contacted' : ''} onClose={() => setSelectedLead(null)} onUpdated={updateLead} onArchived={(id) => {
         const archived = leads.find((lead) => lead.id === id)
         setLeads((current) => current.filter((lead) => lead.id !== id))
         setSelectedLead(null)

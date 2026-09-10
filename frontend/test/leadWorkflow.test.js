@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isScheduledLead, isPipelineLead, isLeadActivity, filterLeadActivity } from '../src/modules/leads/workflow.js'
+import { isScheduledLead, isPipelineLead, isLeadActivity, filterLeadActivity, canCloseSale } from '../src/modules/leads/workflow.js'
 
 test('legacy Lost, Closed and Sale Closed records never enter follow-ups or pipeline', () => {
   for (const status of ['Lost', 'Closed', 'Sale Closed']) {
@@ -48,4 +48,16 @@ test('activity filters combine status, assistant and search and keep newest upda
   assert.deepEqual(ids({ status: 'Lost / Closed', assistant: 'unassigned' }), ['closed'])
   assert.deepEqual(ids({ status: 'Call Disconnected', assistant: 'a' }), [])
   assert.equal(leads[0].id, 'new', 'filtering must not reorder the source list')
+})
+
+test('positive lead stages offer Close Sale in either a scheduled or unscheduled view', () => {
+  for (const status of ['Contacted', 'Follow-up', 'Qualified', 'Negotiation']) {
+    assert.equal(canCloseSale({ status }), true)
+    assert.equal(canCloseSale({ status, followUpAt: '2030-01-01' }), true)
+    assert.equal(canCloseSale({ status, archivedAt: '2026-01-01' }), false)
+  }
+  for (const status of ['New', 'No Answer', 'Call Disconnected', 'Lost', 'Closed', 'Sale Closed']) assert.equal(canCloseSale({ status }), false)
+  const sold = { status: 'Sale Closed', followUpAt: '2030-01-01' }
+  assert.equal(isScheduledLead(sold), false)
+  assert.equal(filterLeadActivity([sold], { status: 'Sale Closed' }).length, 1)
 })

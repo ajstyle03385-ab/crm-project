@@ -213,7 +213,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
               <label className="text-xs font-bold uppercase tracking-wider text-stone-500">
                 Lead status
                 <select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-semibold normal-case tracking-normal text-stone-800 outline-none focus:border-amber-500" onChange={(event) => setStatus(event.target.value)} value={status}>
-                  {leadStatuses.filter((item) => mode !== 'update' || item !== 'Sale Closed').map((item) => <option key={item} value={item}>{item === 'No Answer' ? 'No Answer (call not picked)' : item}</option>)}
+                  {leadStatuses.map((item) => <option key={item} value={item}>{item === 'No Answer' ? 'No Answer (call not picked)' : item}</option>)}
                 </select>
               </label>
               <div>

@@ -1,4 +1,4 @@
-import { isScheduledLead, retryStatuses } from '../workflow'
+import { isScheduledLead, retryStatuses, canCloseSale } from '../workflow'
 import { useEffect, useMemo, useState } from 'react'
 import { getAssistants, getLeads } from '../../../services/crmApi'
 import LeadDetailsModal from '../components/LeadDetailsModal'
@@ -6,6 +6,7 @@ import LeadDetailsModal from '../components/LeadDetailsModal'
 function FollowUpsPage({ onLeadUpdated }) {
   const [leads, setLeads] = useState([])
   const [selectedLead, setSelectedLead] = useState(null)
+  const [leadMode, setLeadMode] = useState('full')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [assistants, setAssistants] = useState([])
@@ -62,7 +63,8 @@ function FollowUpsPage({ onLeadUpdated }) {
             const overdue = date < now
             const dueToday = date.toDateString() === today
             return (
-              <button className="rounded-2xl border border-stone-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md" key={lead.id} onClick={() => setSelectedLead(lead)} type="button">
+              <article className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm transition hover:border-amber-300 hover:shadow-md" key={lead.id}>
+              <button className="w-full p-5 text-left" onClick={() => { setLeadMode('full'); setSelectedLead(lead) }} type="button">
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-lg font-bold text-stone-950">{lead.name}</p>
@@ -80,11 +82,13 @@ function FollowUpsPage({ onLeadUpdated }) {
                 <p className="mt-3 text-sm text-stone-500">{lead.followUpNote || 'No follow-up note added.'}</p>
                 <p className="mt-3 border-t border-stone-100 pt-3 text-xs font-bold text-stone-600">Assigned to: <span className="text-amber-700">{assistantNames[lead.assignedTo] || 'Unassigned'}</span></p>
               </button>
+              {canCloseSale(lead) && <div className="flex justify-end border-t border-stone-100 px-5 py-3"><button className="rounded-xl bg-emerald-600 px-4 py-3 text-xs font-bold text-white" onClick={() => { setLeadMode('sale'); setSelectedLead(lead) }} type="button">Close Sale</button></div>}
+              </article>
             )
           })}
         </div>
       )}
-      <LeadDetailsModal lead={selectedLead} onClose={() => setSelectedLead(null)} onUpdated={updateLead} />
+      <LeadDetailsModal lead={selectedLead} mode={leadMode} onClose={() => setSelectedLead(null)} onUpdated={updateLead} />
     </section>
   )
 }
