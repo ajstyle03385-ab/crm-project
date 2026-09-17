@@ -29,8 +29,8 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body,
-    icon: data.icon || '/favicon.svg',
-    badge: data.badge || '/favicon.svg',
+    icon: data.icon || '/nawaz-logo.png',
+    badge: data.badge || '/nawaz-logo.png',
     tag,
     renotify: true,
     requireInteraction: true,

@@ -535,37 +535,37 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
           </section>
 
           <section className="mt-7 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-            <article className="flex flex-col justify-between rounded-2xl border border-stone-200/80 bg-white p-5 shadow-sm sm:p-6 dark:border-stone-800 dark:bg-stone-900">
+            <article className="flex flex-col justify-between rounded-3xl bg-white p-6 shadow-sm">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-lg font-bold tracking-tight text-stone-950 dark:text-stone-100">Sales overview</h2>
-                  <p className="mt-1 text-xs text-stone-500">Lead conversions in the last 6 months</p>
+                  <h2 className="text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-900">Sales overview</h2>
+                  <p className="mt-1 text-xs font-medium text-stone-500 dark:text-stone-500">Lead conversions in the last 6 months</p>
                 </div>
                 <select
                   value={salesTimeframe}
                   onChange={(e) => setSalesTimeframe(e.target.value)}
-                  className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-600 outline-none focus:border-amber-400 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300"
+                  className="rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2 text-xs font-semibold text-stone-800 outline-none transition focus:border-amber-400"
                 >
                   <option value="6months">Last 6 months</option>
                   <option value="year">This year</option>
                 </select>
               </div>
-              <div className="mt-8 flex flex-1 min-h-[280px] items-end gap-3 sm:gap-5">
+              <div className="mt-8 flex flex-1 min-h-[300px] items-end gap-3 sm:gap-5">
                 {monthlyLeadData.map((month) => (
                   <div key={month.label} className="flex h-full flex-1 flex-col justify-end gap-2">
-                    <div className="group relative flex h-full items-end overflow-hidden rounded-xl bg-stone-100 dark:bg-stone-800">
+                    <div className="group relative flex h-full items-end overflow-hidden rounded-2xl bg-[#f0f2f5] dark:bg-[#f0f2f5]">
                       <div
-                        className="relative w-full rounded-xl bg-gradient-to-t from-amber-500 to-yellow-300 transition-all duration-500 group-hover:from-stone-950 group-hover:to-stone-700 dark:from-purple-600 dark:to-indigo-400"
+                        className="relative w-full rounded-2xl bg-gradient-to-t from-indigo-600 to-purple-400 transition-all duration-500 group-hover:brightness-95"
                         style={{ height: `${month.count ? Math.max((month.count / maximumMonthlyLeads) * 100, 8) : 0}%` }}
                       >
                         {month.count > 0 && (
-                          <span className="absolute inset-x-0 top-1.5 text-center text-[10px] font-bold text-stone-950 dark:text-white">
+                          <span className="absolute inset-x-0 top-2 text-center text-[11px] font-bold text-white drop-shadow-sm">
                             {month.count}
                           </span>
                         )}
                       </div>
                     </div>
-                    <span className="text-center text-[11px] font-semibold text-stone-400 dark:text-stone-500">{month.label}</span>
+                    <span className="text-center text-xs font-semibold text-stone-600 dark:text-stone-600">{month.label}</span>
                   </div>
                 ))}
               </div>

@@ -111,6 +111,8 @@ async function testPushHandler(request, response) {
       body: 'Your device is remembered. You will receive notifications for new leads, follow-ups, and overdue leads!',
       url: '/',
       tag: 'test-push-notification',
+      icon: '/nawaz-logo.png',
+      badge: '/nawaz-logo.png',
       timestamp: Date.now(),
     }
 

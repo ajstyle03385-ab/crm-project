@@ -55,6 +55,9 @@ async function broadcastLeadEvent({ eventType, lead, assignedTo }) {
   const contactInfo = lead.phone ? ` · 📞 ${lead.phone}` : (lead.email ? ` · ✉️ ${lead.email}` : '')
   const leadMsg = lead.message ? `\n💬 ${lead.message}` : ''
 
+  const icon = '/nawaz-logo.png'
+  const badge = '/nawaz-logo.png'
+
   if (eventType === 'new_lead') {
     // 1. Admin notification
     const adminPayload = {
@@ -64,6 +67,8 @@ async function broadcastLeadEvent({ eventType, lead, assignedTo }) {
       lead,
       url: '/leads',
       tag: `new-lead-${lead.id || lead._id}`,
+      icon,
+      badge,
       timestamp: Date.now(),
     }
     // Real-time SSE to open Admin tabs
@@ -81,6 +86,8 @@ async function broadcastLeadEvent({ eventType, lead, assignedTo }) {
         lead,
         url: '/assistant',
         tag: `new-lead-${lead.id || lead._id}`,
+        icon,
+        badge,
         timestamp: Date.now(),
       }
       broadcastSse((c) => c.role === 'assistant' && c.userId === effectiveAssistantId, assistantPayload)
@@ -96,6 +103,8 @@ async function broadcastLeadEvent({ eventType, lead, assignedTo }) {
         lead,
         url: '/assistant',
         tag: `assigned-lead-${lead.id || lead._id}`,
+        icon,
+        badge,
         timestamp: Date.now(),
       }
       broadcastSse((c) => c.role === 'assistant' && c.userId === effectiveAssistantId, assistantPayload)
@@ -109,6 +118,8 @@ async function broadcastLeadEvent({ eventType, lead, assignedTo }) {
       lead,
       url: '/follow-ups',
       tag: `follow-up-due-${lead.id || lead._id}`,
+      icon,
+      badge,
       timestamp: Date.now(),
     }
     broadcastSse((c) => ['admin', 'super_admin'].includes(c.role), adminPayload)
@@ -131,6 +142,8 @@ async function broadcastLeadEvent({ eventType, lead, assignedTo }) {
       lead,
       url: '/follow-ups',
       tag: `follow-up-overdue-${lead.id || lead._id}`,
+      icon,
+      badge,
       timestamp: Date.now(),
     }
     broadcastSse((c) => ['admin', 'super_admin'].includes(c.role), adminPayload)
