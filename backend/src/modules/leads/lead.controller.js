@@ -6,6 +6,7 @@ const Setting = require('../../models/Setting.model')
 const { readLeads } = require('./lead.store')
 const { withLeadAssignment } = require('./lead.assignment')
 const { notifyNewLead, notifyLeadAssigned } = require('./lead.notification')
+const { broadcastLeadEvent } = require('../notifications/notification.hub')
 const finishedStatuses = ['Closed', 'Sale Closed', 'Lost']
 const retryStatuses = ['No Answer', 'Call Disconnected']
 
@@ -163,6 +164,10 @@ async function createLead(request, response, next) {
       console.error('Lead notification error:', notifyError.message)
     })
 
+    void broadcastLeadEvent({ eventType: 'new_lead', lead, assignedTo }).catch((broadcastError) => {
+      console.error('Realtime lead broadcast error:', broadcastError.message)
+    })
+
     return response.status(200).json({
       success: true,
       message: 'Your inquiry has been submitted successfully',
@@ -244,7 +249,13 @@ async function updateLeadFollowUp(request, response, next) {
     if (!existingLead) return response.status(404).json({ success: false, message: 'Lead not found' })
     if (finishedStatuses.includes(existingLead.status) && followUpAt) return response.status(409).json({ success: false, message: 'Reopen this lead before scheduling a follow-up' })
     if (retryStatuses.includes(existingLead.status) && (!followUpAt || followUpAt <= new Date())) return response.status(400).json({ success: false, message: 'No Answer / Call Disconnected requires a future next-call date and time' })
-    const update = { rating, followUpAt, followUpNote: followUpAt ? followUpNote : '' }
+    const update = {
+      rating,
+      followUpAt,
+      followUpNote: followUpAt ? followUpNote : '',
+      followUpNotifiedAt: null,
+      overdueNotifiedAt: null,
+    }
     if (followUpAt) update.status = [...retryStatuses, 'Already in Contact'].includes(existingLead.status) ? existingLead.status : 'Follow-up'
 
     const lead = await Lead.findOneAndUpdate(
@@ -333,6 +344,8 @@ async function updateLeadActivity(request, response, next) {
       rating,
       followUpAt,
       followUpNote: followUpAt ? followUpNote : '',
+      followUpNotifiedAt: null,
+      overdueNotifiedAt: null,
       closeReason: status === 'Lost' ? contactNote : status === 'Closed' ? closeReason : '',
       lastContactMethod: 'Update',
       lastContactNote: activityNote,
@@ -402,6 +415,10 @@ async function assignLead(request, response, next) {
     if (assignedTo) {
       void notifyLeadAssigned({ lead, assistantId: assignedTo }).catch((notifyError) => {
         console.error('Lead assignment notification error:', notifyError.message)
+      })
+
+      void broadcastLeadEvent({ eventType: 'lead_assigned', lead, assignedTo }).catch((broadcastError) => {
+        console.error('Realtime lead assignment broadcast error:', broadcastError.message)
       })
     }
 

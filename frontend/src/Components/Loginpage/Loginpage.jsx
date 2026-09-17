@@ -9,6 +9,7 @@ import {
 import { useBranding } from '../../context/BrandingContext'
 import BrandLogo from '../BrandLogo'
 import ThemeToggle from '../ThemeToggle'
+import { rememberAndSubscribeDevice } from '../../utils/webPushClient'
 
 function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
   const { branding } = useBranding()
@@ -18,6 +19,7 @@ function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [rememberDevice, setRememberDevice] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -50,6 +52,9 @@ function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
 
     try {
       const result = await adminLogin(username.trim(), password)
+      if (rememberDevice) {
+        void rememberAndSubscribeDevice({ role: 'admin', userId: result.user.id }).catch(() => {})
+      }
       if (onAdminLogin) onAdminLogin(result.user)
     } catch (requestError) {
       setError(requestError.message || 'Admin login failed')
@@ -66,6 +71,9 @@ function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
 
     try {
       const result = await assistantLogin(username.trim(), password)
+      if (rememberDevice) {
+        void rememberAndSubscribeDevice({ role: 'assistant', userId: result.user.id }).catch(() => {})
+      }
       if (onAssistantLogin) onAssistantLogin(result.user)
     } catch (requestError) {
       setError(requestError.message || 'Assistant login failed')
@@ -412,6 +420,20 @@ function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
                         </div>
                       </div>
 
+                      <div className="flex items-start gap-2.5 pt-1 pb-1">
+                        <input
+                          id="admin-remember-device"
+                          type="checkbox"
+                          checked={rememberDevice}
+                          onChange={(e) => setRememberDevice(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-stone-300 text-amber-500 focus:ring-amber-400 cursor-pointer"
+                        />
+                        <label htmlFor="admin-remember-device" className="text-xs font-medium text-stone-700 cursor-pointer select-none">
+                          <span className="font-bold text-stone-900">Remember this device</span>
+                          <span className="block text-[11px] text-stone-500">Receive alerts with sound for new leads, follow-ups & overdue inquiries on Mobile & PC even when closed or logged out.</span>
+                        </label>
+                      </div>
+
                       <button
                         disabled={isSubmitting}
                         type="submit"
@@ -503,6 +525,20 @@ function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
                         {showPassword ? 'Hide' : 'Show'}
                       </button>
                     </div>
+                  </div>
+
+                  <div className="flex items-start gap-2.5 pt-1 pb-1">
+                    <input
+                      id="assistant-remember-device"
+                      type="checkbox"
+                      checked={rememberDevice}
+                      onChange={(e) => setRememberDevice(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-stone-300 text-amber-500 focus:ring-amber-400 cursor-pointer"
+                    />
+                    <label htmlFor="assistant-remember-device" className="text-xs font-medium text-stone-700 cursor-pointer select-none">
+                      <span className="font-bold text-stone-900">Remember this device</span>
+                      <span className="block text-[11px] text-stone-500">Receive alerts with sound for assigned leads, follow-ups & overdue inquiries on Mobile & PC even when closed or logged out.</span>
+                    </label>
                   </div>
 
                   <button

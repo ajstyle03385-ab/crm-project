@@ -9,6 +9,9 @@ import NewLeadModal from '../../leads/components/NewLeadModal'
 import useDailyLeadSummary from '../../../hooks/useDailyLeadSummary'
 import useLeadArrivals from '../../../hooks/useLeadArrivals'
 import { matchesLeadSummary } from '../../dashboard/dailyLeadSummary'
+import DeviceNotificationPrompt from '../../../Components/DeviceNotificationPrompt'
+import LiveLeadNotificationToast from '../../../Components/LiveLeadNotificationToast'
+import useLeadRealtimeNotification from '../../../hooks/useLeadRealtimeNotification'
 
 const taskOptions = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
 
@@ -28,6 +31,7 @@ function AssistantDashboard({ user, onLogout }) {
   const [error, setError] = useState('')
   const [activeList, setActiveList] = useState('new')
   const [newLeadAlert, setNewLeadAlert] = useState(null)
+  const [liveLeadToast, setLiveLeadToast] = useState(null)
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted')
   const [crmSettings, setCrmSettings] = useState({ notifyNewLead: true, notifyFollowUpDue: true, notifyOverdue: true, followUpReminderHours: 24, defaultCommissionPercent: 0 })
   const recordLeadArrivals = useLeadArrivals(user?.id, 'assistant')
@@ -117,6 +121,29 @@ function AssistantDashboard({ user, onLogout }) {
     })
   }, [leads, crmSettings.followUpReminderHours, crmSettings.notifyFollowUpDue, crmSettings.notifyOverdue])
 
+  const handleRealtimeNotification = (data) => {
+    setLiveLeadToast(data)
+    getAssignedLeads().then((result) => setLeads(result.leads)).catch(() => {})
+  }
+
+  const handleNotificationClickFromSw = (data) => {
+    if (data.lead) {
+      if (data.type === 'follow_up_due' || data.type === 'follow_up_overdue') {
+        setActiveList('followUps')
+      } else {
+        setActiveList('new')
+      }
+      setSelectedLead(data.lead)
+    }
+  }
+
+  useLeadRealtimeNotification({
+    role: 'assistant',
+    userId: user?.id,
+    onNotification: handleRealtimeNotification,
+    onNotificationClick: handleNotificationClickFromSw,
+  })
+
   const enableNotifications = async () => {
     if (typeof Notification === 'undefined') {
       setError('Browser notifications are not supported on this device')
@@ -181,6 +208,20 @@ function AssistantDashboard({ user, onLogout }) {
 
   return (
     <main className="crm-theme min-h-screen bg-[#f7f6f2]">
+      <LiveLeadNotificationToast
+        notification={liveLeadToast}
+        onOpen={(notif) => {
+          if (notif?.lead) {
+            if (notif.type === 'follow_up_due' || notif.type === 'follow_up_overdue') {
+              setActiveList('followUps')
+            } else {
+              setActiveList('new')
+            }
+            setSelectedLead(notif.lead)
+          }
+        }}
+        onDismiss={() => setLiveLeadToast(null)}
+      />
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-[#171714] px-4 py-4 text-white sm:px-8">
         <div className="flex min-w-0 items-center gap-3"><BrandLogo branding={branding} className="h-10 w-10 shrink-0 rounded-xl bg-white p-1" fallbackClassName="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-400 font-black text-stone-950" /><div className="min-w-0"><p className="truncate font-bold">{branding.companyName} Assistant CRM</p><p className="text-xs text-stone-500">{user?.name}</p></div></div>
         <div className="flex flex-wrap items-center gap-2">
@@ -208,6 +249,7 @@ function AssistantDashboard({ user, onLogout }) {
         setLeadCreatedMessage(`Lead added: ${lead.name}. It is assigned to you.`)
       }} />
       <div className="mx-auto max-w-7xl p-4 sm:p-7">
+        <DeviceNotificationPrompt role="assistant" userId={user?.id} />
         {dailyLeadAlert && <section className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4" aria-label="Daily assigned lead summary">
           <div role="status"><p className="text-base font-bold text-amber-950">{dailyLeadAlert.title}</p><p className="mt-1 text-sm text-amber-800">New leads assigned to you.</p></div>
           <div className="flex gap-2"><button className="rounded-lg px-3 py-2 text-xs font-bold text-stone-600" onClick={dismissDailyLeadAlert} type="button">Dismiss</button><button className="rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-white" onClick={viewDailyLeads} type="button">View Leads</button></div>

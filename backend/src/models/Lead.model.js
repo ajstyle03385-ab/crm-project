@@ -59,6 +59,8 @@ const leadSchema = new mongoose.Schema({
   archiveReason: { type: String, trim: true, default: '' },
   archivedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   archivedByName: { type: String, trim: true, default: '' },
+  followUpNotifiedAt: { type: Date, default: null },
+  overdueNotifiedAt: { type: Date, default: null },
 }, {
   timestamps: true,
   versionKey: false,

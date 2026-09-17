@@ -13,6 +13,8 @@ const assistantRoutes = require('./src/modules/assistant/assistant.routes')
 const settingRoutes = require('./src/modules/settings/setting.routes')
 const integrationRoutes = require('./src/modules/integrations/integration.routes')
 const securityRoutes = require('./src/modules/security/security.routes')
+const notificationRoutes = require('./src/modules/notifications/notification.routes')
+const { startFollowUpWorker } = require('./src/modules/notifications/followUp.worker')
 const { startMetaRetryWorker } = require('./src/modules/integrations/meta.controller')
 const { ensureAdminExists } = require('./src/modules/auth/admin.store')
 const { connectDatabase } = require('./src/config/database')
@@ -57,6 +59,10 @@ app.use('/api/assistant', assistantRoutes)
 app.use('/api/settings', settingRoutes)
 app.use('/api/integrations', integrationRoutes)
 app.use('/api/security', securityRoutes)
+app.use('/api/notifications', notificationRoutes)
+app.use('/api/leads/stream', (request, response) => {
+  response.redirect(307, '/api/notifications/stream')
+})
 
 app.use('/api', (_request, response) => {
   response.status(404).json({
@@ -87,12 +93,14 @@ async function startServer() {
   await migrateLegacyData()
   await ensureAdminExists()
   const stopMetaRetryWorker = startMetaRetryWorker()
+  const stopFollowUpWorker = startFollowUpWorker()
   const server = app.listen(PORT, () => {
     console.log(`CRM backend running at http://localhost:${PORT}`)
   })
   const shutdown = (signal) => {
     console.log(`${signal} received, shutting down`)
     stopMetaRetryWorker()
+    stopFollowUpWorker()
     server.close(async () => {
       await mongoose.disconnect()
       process.exit(0)
