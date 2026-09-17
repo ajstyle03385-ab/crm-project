@@ -20,35 +20,20 @@ export default function DeviceNotificationPrompt({ role = 'admin', userId = '' }
     setRemembered(isDeviceRemembered())
   }, [])
 
-  if (!supported || dismissed || remembered) return null
+  const isAlreadyGranted = typeof Notification !== 'undefined' && Notification.permission === 'granted'
+  if (!supported || dismissed || remembered || isAlreadyGranted) return null
 
   const handleEnableDevice = async () => {
     setLoading(true)
     setMessage('')
     try {
       playNotificationSound()
-      const result = await rememberAndSubscribeDevice({ role, userId })
+      await rememberAndSubscribeDevice({ role, userId })
       setRemembered(true)
-      setMessage(`✅ Device remembered! Alerts enabled.`)
-      setTimeout(() => {
-        setDismissed(true)
-      }, 1000)
+      setDismissed(true)
     } catch (err) {
       setMessage(`⚠️ ${err.message || 'Unable to enable device notifications.'}`)
-    } finally {
       setLoading(false)
-    }
-  }
-
-  const handleTestAlert = async () => {
-    setTesting(true)
-    try {
-      await sendTestPushNotification()
-      setMessage('🔊 Test alert sent! You should hear the sound and see the notification.')
-    } catch (err) {
-      setMessage(`⚠️ ${err.message || 'Test notification failed.'}`)
-    } finally {
-      setTesting(false)
     }
   }
 
@@ -63,24 +48,14 @@ export default function DeviceNotificationPrompt({ role = 'admin', userId = '' }
             </svg>
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-stone-900 dark:text-stone-100">
-                {remembered ? 'Device Remembered for Alerts' : 'Remember This Device for Lead Alerts'}
-              </h2>
-              {remembered && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
-                  Active
-                </span>
-              )}
-            </div>
+            <h2 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+              Remember This Device for Lead Alerts
+            </h2>
             <p className="mt-0.5 text-xs text-stone-600 dark:text-stone-400">
-              {remembered
-                ? 'You will receive instant alerts with sound for new leads, follow-ups, and overdue leads even when logged out or when Chrome is closed.'
-                : 'Enable alerts on this device (Mobile or PC) so Chrome rings and displays lead notifications even if you close the tab or log out.'}
+              Enable alerts on this device (Mobile or PC) so Chrome rings and displays lead notifications even if you close the tab or log out.
             </p>
             {message && (
-              <p className="mt-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 animate-fade-in">
+              <p className="mt-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
                 {message}
               </p>
             )}
@@ -88,32 +63,17 @@ export default function DeviceNotificationPrompt({ role = 'admin', userId = '' }
         </div>
 
         <div className="flex items-center gap-2 self-end sm:self-center">
-          {!remembered ? (
-            <button
-              type="button"
-              onClick={handleEnableDevice}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-stone-950 shadow-sm transition hover:bg-amber-400 active:scale-95 disabled:opacity-50"
-            >
-              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
-              </svg>
-              {loading ? 'Remembering Device...' : 'Remember This Device (Enable Alerts)'}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleTestAlert}
-              disabled={testing}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white/90 px-3.5 py-1.5 text-xs font-bold text-stone-800 shadow-sm transition hover:bg-stone-50 active:scale-95 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700 disabled:opacity-50"
-            >
-              <svg viewBox="0 0 24 24" className="h-4 w-4 text-amber-600" fill="none" stroke="currentColor" strokeWidth="2">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-              </svg>
-              {testing ? 'Testing...' : '🔊 Test Sound & Notification'}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleEnableDevice}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-stone-950 shadow-sm transition hover:bg-amber-400 active:scale-95 disabled:opacity-50"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+            </svg>
+            {loading ? 'Enabling...' : 'Enable Lead Alerts'}
+          </button>
 
           <button
             type="button"

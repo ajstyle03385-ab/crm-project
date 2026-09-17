@@ -10,7 +10,6 @@ import useDailyLeadSummary from '../../../hooks/useDailyLeadSummary'
 import useLeadArrivals from '../../../hooks/useLeadArrivals'
 import { matchesLeadSummary } from '../../dashboard/dailyLeadSummary'
 import DeviceNotificationPrompt from '../../../Components/DeviceNotificationPrompt'
-import LiveLeadNotificationToast from '../../../Components/LiveLeadNotificationToast'
 import useLeadRealtimeNotification from '../../../hooks/useLeadRealtimeNotification'
 
 const taskOptions = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
@@ -31,7 +30,6 @@ function AssistantDashboard({ user, onLogout }) {
   const [error, setError] = useState('')
   const [activeList, setActiveList] = useState('new')
   const [newLeadAlert, setNewLeadAlert] = useState(null)
-  const [liveLeadToast, setLiveLeadToast] = useState(null)
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted')
   const [crmSettings, setCrmSettings] = useState({ notifyNewLead: true, notifyFollowUpDue: true, notifyOverdue: true, followUpReminderHours: 24, defaultCommissionPercent: 0 })
   const recordLeadArrivals = useLeadArrivals(user?.id, 'assistant')
@@ -121,8 +119,7 @@ function AssistantDashboard({ user, onLogout }) {
     })
   }, [leads, crmSettings.followUpReminderHours, crmSettings.notifyFollowUpDue, crmSettings.notifyOverdue])
 
-  const handleRealtimeNotification = (data) => {
-    setLiveLeadToast(data)
+  const handleRealtimeNotification = () => {
     getAssignedLeads().then((result) => setLeads(result.leads)).catch(() => {})
   }
 
@@ -208,20 +205,6 @@ function AssistantDashboard({ user, onLogout }) {
 
   return (
     <main className="crm-theme min-h-screen bg-[#f7f6f2]">
-      <LiveLeadNotificationToast
-        notification={liveLeadToast}
-        onOpen={(notif) => {
-          if (notif?.lead) {
-            if (notif.type === 'follow_up_due' || notif.type === 'follow_up_overdue') {
-              setActiveList('followUps')
-            } else {
-              setActiveList('new')
-            }
-            setSelectedLead(notif.lead)
-          }
-        }}
-        onDismiss={() => setLiveLeadToast(null)}
-      />
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-[#171714] px-4 py-4 text-white sm:px-8">
         <div className="flex min-w-0 items-center gap-3"><BrandLogo branding={branding} className="h-10 w-10 shrink-0 rounded-xl bg-white p-1" fallbackClassName="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-400 font-black text-stone-950" /><div className="min-w-0"><p className="truncate font-bold">{branding.companyName} Assistant CRM</p><p className="text-xs text-stone-500">{user?.name}</p></div></div>
         <div className="flex flex-wrap items-center gap-2">

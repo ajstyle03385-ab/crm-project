@@ -19,7 +19,6 @@ import SecurityPage from '../../security/pages/SecurityPage'
 import useDailyLeadSummary from '../../../hooks/useDailyLeadSummary'
 import useLeadArrivals from '../../../hooks/useLeadArrivals'
 import DeviceNotificationPrompt from '../../../Components/DeviceNotificationPrompt'
-import LiveLeadNotificationToast from '../../../Components/LiveLeadNotificationToast'
 import useLeadRealtimeNotification from '../../../hooks/useLeadRealtimeNotification'
 
 const navigation = [
@@ -84,7 +83,6 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
   const [selectedLead, setSelectedLead] = useState(null)
   const [newLeadOpen, setNewLeadOpen] = useState(false)
   const [leadRefreshKey, setLeadRefreshKey] = useState(0)
-  const [liveLeadToast, setLiveLeadToast] = useState(null)
   const [salesTimeframe, setSalesTimeframe] = useState('6months')
   const [adminSettings, setAdminSettings] = useState({ notifySaleClosed: true })
   const [saleClosedAlert, setSaleClosedAlert] = useState(null)
@@ -295,7 +293,6 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
   }, [newLeadAlert])
 
   const handleRealtimeNotification = useCallback((data) => {
-    setLiveLeadToast(data)
     if (data.lead) {
       setNotifications((current) => [
         {
@@ -331,17 +328,6 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
     onNotification: handleRealtimeNotification,
     onNotificationClick: handleNotificationClickFromSw,
   })
-
-  const handleLiveToastOpen = (notificationData) => {
-    if (notificationData?.lead) {
-      if (notificationData.type === 'follow_up_due' || notificationData.type === 'follow_up_overdue') {
-        navigate('/follow-ups')
-      } else {
-        navigate('/leads')
-      }
-      setSelectedLead(notificationData.lead)
-    }
-  }
 
   const handleLeadUpdated = (updatedLead) => {
     setDashboardLeads((current) => current.map((lead) => lead.id === updatedLead.id ? updatedLead : lead))
@@ -435,11 +421,6 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
       </aside>
 
       <div className="print:pl-0 lg:pl-72">
-        <LiveLeadNotificationToast
-          notification={liveLeadToast}
-          onOpen={handleLiveToastOpen}
-          onDismiss={() => setLiveLeadToast(null)}
-        />
         {newLeadAlert && (
           <button className="fixed right-5 top-24 z-50 max-w-sm rounded-2xl border border-amber-300 bg-amber-50 p-4 text-left shadow-xl" onClick={() => { setSelectedLead(newLeadAlert); setNewLeadAlert(null) }} type="button">
             <span className="block text-sm font-bold text-amber-950">New lead received!</span>
