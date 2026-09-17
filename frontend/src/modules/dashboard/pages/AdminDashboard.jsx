@@ -149,15 +149,29 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
 
   const handleNotificationClick = (notification) => {
     setNotificationsOpen(false)
-    setNotifications((current) => current.filter((item) => item.id !== notification.id))
+    const targetLeadId = String(notification.lead?.id || notification.lead?._id || '')
+    setNotifications((current) => current.filter((item) => {
+      if (item.id === notification.id) return false
+      const itemLeadId = String(item.lead?.id || item.lead?._id || '')
+      if (targetLeadId && itemLeadId === targetLeadId) return false
+      return true
+    }))
     if (notification.type === 'daily-leads') {
       dismissDailyLeadAlert()
       navigate(notification.url)
       return
     }
     if (notification.lead) {
-      if (notification.type === 'follow-up-due' || notification.type === 'follow-up-overdue') navigate('/follow-ups')
-      else if (notification.type === 'new-lead') navigate('/leads')
+      if (
+        notification.type === 'follow-up-due' ||
+        notification.type === 'follow-up-overdue' ||
+        notification.type === 'follow_up_due' ||
+        notification.type === 'follow_up_overdue'
+      ) {
+        navigate('/follow-ups')
+      } else {
+        navigate('/leads')
+      }
       setSelectedLead(notification.lead)
     }
   }
@@ -191,16 +205,24 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
           const newWebsiteLead = newArrivals[0]
           if (newWebsiteLead) {
             setNewLeadAlert(newWebsiteLead)
-            setNotifications((current) => [{
-              id: `new-lead-${newWebsiteLead.id}`,
-              title: 'New lead',
-              message: `${newWebsiteLead.name} · ${newWebsiteLead.projectName}`,
-              lead: newWebsiteLead,
-              type: 'new-lead',
-            }, ...current.filter((item) => item.id !== `new-lead-${newWebsiteLead.id}`)])
-            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-              new Notification('New lead', { body: `${newWebsiteLead.name} · ${newWebsiteLead.projectName} · ${newWebsiteLead.phone}` })
-            }
+            setNotifications((current) => {
+              const leadId = String(newWebsiteLead.id || newWebsiteLead._id || '')
+              const alreadyExists = current.some((item) => {
+                const itemLeadId = String(item.lead?.id || item.lead?._id || '')
+                return (leadId && itemLeadId === leadId) || item.id === `new-lead-${leadId}` || item.id === `lead-${leadId}` || item.id.includes(leadId)
+              })
+              if (alreadyExists) return current
+              return [
+                {
+                  id: `new-lead-${leadId}`,
+                  title: 'New lead',
+                  message: `${newWebsiteLead.name} · ${newWebsiteLead.projectName}`,
+                  lead: newWebsiteLead,
+                  type: 'new-lead',
+                },
+                ...current,
+              ]
+            })
           }
         }
 
@@ -217,7 +239,7 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
                 lead: newlyClosed,
                 type: 'sale-closed',
               },
-              ...current,
+              ...current.filter((item) => item.id !== `sale-closed-${newlyClosed.id}`),
             ])
           }
         }
@@ -294,15 +316,22 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
 
   const handleRealtimeNotification = useCallback((data) => {
     if (data.lead) {
+      const leadId = String(data.lead.id || data.lead._id || '')
       setNotifications((current) => [
         {
-          id: data.id || `${data.type}-${Date.now()}`,
+          id: data.id || `lead-${leadId}-${Date.now()}`,
           title: data.title || 'Lead notification',
           message: data.body || `${data.lead.name} · ${data.lead.projectName}`,
           lead: data.lead,
           type: data.type,
         },
-        ...current.filter((item) => item.id !== (data.id || `${data.type}-${data.lead.id}`)),
+        ...current.filter((item) => {
+          const itemLeadId = String(item.lead?.id || item.lead?._id || '')
+          if (leadId && itemLeadId === leadId) return false
+          if (leadId && (item.id === `new-lead-${leadId}` || item.id === `lead-${leadId}` || item.id.includes(leadId))) return false
+          if (data.id && item.id === data.id) return false
+          return true
+        }),
       ])
     }
     refreshDashboard()

@@ -69,11 +69,6 @@ function AssistantDashboard({ user, onLogout }) {
           const newestLead = newlyAssigned[0]
           if (crmSettings.notifyNewLead) setNewLeadAlert(newestLead)
           setActiveList('new')
-          if (crmSettings.notifyNewLead && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-            new Notification('New lead assigned', {
-              body: `${newestLead.name} · ${newestLead.projectName} · ${newestLead.phone}`,
-            })
-          }
         }
       }
       setLeads(incomingLeads)
