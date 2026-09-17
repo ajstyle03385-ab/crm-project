@@ -20,7 +20,7 @@ export default function DeviceNotificationPrompt({ role = 'admin', userId = '' }
     setRemembered(isDeviceRemembered())
   }, [])
 
-  if (!supported || dismissed) return null
+  if (!supported || dismissed || remembered) return null
 
   const handleEnableDevice = async () => {
     setLoading(true)
@@ -29,7 +29,10 @@ export default function DeviceNotificationPrompt({ role = 'admin', userId = '' }
       playNotificationSound()
       const result = await rememberAndSubscribeDevice({ role, userId })
       setRemembered(true)
-      setMessage(`✅ This device (${result.deviceLabel}) is now remembered for lead alerts!`)
+      setMessage(`✅ Device remembered! Alerts enabled.`)
+      setTimeout(() => {
+        setDismissed(true)
+      }, 1000)
     } catch (err) {
       setMessage(`⚠️ ${err.message || 'Unable to enable device notifications.'}`)
     } finally {

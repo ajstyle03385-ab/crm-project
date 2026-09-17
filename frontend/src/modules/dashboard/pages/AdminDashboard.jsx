@@ -131,9 +131,6 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
     }
   })
   const maximumMonthlyLeads = Math.max(...monthlyLeadData.map((month) => month.count), 1)
-  const totalPeriodLeads = monthlyLeadData.reduce((acc, m) => acc + m.count, 0)
-  const totalPeriodClosed = monthlyLeadData.reduce((acc, m) => acc + m.closed, 0)
-  const periodConversionRate = totalPeriodLeads ? Math.round((totalPeriodClosed / totalPeriodLeads) * 100) : 0
   const assistantPerformance = dashboardAssistants.map((assistant) => {
     const assigned = dashboardLeads.filter((lead) => lead.assignedTo === assistant.id)
     const closed = assigned.filter((lead) => lead.status === 'Sale Closed').length
@@ -557,120 +554,39 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
           </section>
 
           <section className="mt-7 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-            <article aria-label="Sales overview" className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-sm sm:p-6 dark:border-stone-800 dark:bg-stone-900">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4 dark:border-stone-800">
+            <article className="flex flex-col justify-between rounded-2xl border border-stone-200/80 bg-white p-5 shadow-sm sm:p-6 dark:border-stone-800 dark:bg-stone-900">
+              <div className="flex items-center justify-between">
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-lg font-bold tracking-tight text-stone-950 dark:text-stone-100">Sales overview</h2>
-                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-300">
-                      {periodConversionRate}% Conv.
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
-                    {salesTimeframe === 'year' ? 'Monthly lead volume and closed sales for this year' : 'Lead volume and closed sales in the last 6 months'}
-                  </p>
+                  <h2 className="text-lg font-bold tracking-tight text-stone-950 dark:text-stone-100">Sales overview</h2>
+                  <p className="mt-1 text-xs text-stone-500">Lead conversions in the last 6 months</p>
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <div className="hidden sm:flex items-center gap-3 text-xs text-stone-500 dark:text-stone-400 mr-2">
-                    <span className="flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-sm bg-gradient-to-t from-amber-500 to-yellow-400" />
-                      <span>Total ({totalPeriodLeads})</span>
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />
-                      <span>Closed ({totalPeriodClosed})</span>
-                    </span>
-                  </div>
-
-                  <select
-                    value={salesTimeframe}
-                    onChange={(e) => setSalesTimeframe(e.target.value)}
-                    className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-semibold text-stone-700 outline-none transition focus:border-amber-400 focus:bg-white dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200"
-                  >
-                    <option value="6months">Last 6 months</option>
-                    <option value="year">This year</option>
-                  </select>
-                </div>
+                <select
+                  value={salesTimeframe}
+                  onChange={(e) => setSalesTimeframe(e.target.value)}
+                  className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-600 outline-none focus:border-amber-400 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300"
+                >
+                  <option value="6months">Last 6 months</option>
+                  <option value="year">This year</option>
+                </select>
               </div>
-
-              <div className="relative mt-6">
-                <div className="pointer-events-none absolute inset-0 flex flex-col justify-between text-[10px] text-stone-300 dark:text-stone-700">
-                  <div className="flex items-center gap-2 border-b border-dashed border-stone-100 dark:border-stone-800 pb-1">
-                    <span className="w-6 text-right text-stone-400 dark:text-stone-500">{maximumMonthlyLeads}</span>
-                    <div className="h-px w-full bg-stone-100 dark:bg-stone-800" />
-                  </div>
-                  <div className="flex items-center gap-2 border-b border-dashed border-stone-100 dark:border-stone-800 pb-1">
-                    <span className="w-6 text-right text-stone-400 dark:text-stone-500">{Math.round(maximumMonthlyLeads * 0.5)}</span>
-                    <div className="h-px w-full bg-stone-100 dark:bg-stone-800" />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 text-right text-stone-400 dark:text-stone-500">0</span>
-                    <div className="h-px w-full bg-stone-200 dark:bg-stone-700" />
-                  </div>
-                </div>
-
-                <div className="ml-8 flex h-52 items-end gap-2 sm:gap-4 pt-4 pb-2">
-                  {monthlyLeadData.map((month) => {
-                    const heightPercent = month.count > 0 ? Math.max(Math.round((month.count / maximumMonthlyLeads) * 100), 12) : 0
-                    return (
-                      <div key={month.label} className="group relative flex h-full flex-1 flex-col items-center justify-end">
-                        <div className="pointer-events-none absolute -top-12 z-20 hidden whitespace-nowrap rounded-xl bg-stone-950 px-2.5 py-1.5 text-center text-[11px] font-medium text-white shadow-xl group-hover:block transition-all dark:bg-stone-800">
-                          <span className="font-bold text-amber-400">{month.fullLabel}</span>
-                          <div className="mt-0.5 text-[10px] text-stone-300">
-                            {month.count} {month.count === 1 ? 'lead' : 'leads'} · {month.closed} closed ({month.rate}%)
-                          </div>
-                          <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 border-4 border-transparent border-t-stone-950 dark:border-t-stone-800" />
-                        </div>
-
-                        <div className="flex h-full w-full max-w-[42px] items-end justify-center rounded-t-xl bg-stone-50/50 p-1 transition group-hover:bg-amber-50/40 dark:bg-stone-800/30 dark:group-hover:bg-amber-950/20">
-                          {month.count > 0 ? (
-                            <div
-                              className="relative w-full rounded-t-lg bg-gradient-to-t from-amber-500 via-amber-400 to-yellow-300 shadow-sm transition-all duration-500 group-hover:from-amber-600 group-hover:to-amber-400"
-                              style={{ height: `${heightPercent}%` }}
-                            >
-                              <span className="absolute -top-5 inset-x-0 text-center text-[10px] font-bold text-stone-700 dark:text-stone-300">
-                                {month.count}
-                              </span>
-                              {month.closed > 0 && (
-                                <div
-                                  className="absolute bottom-0 inset-x-0 rounded-t-sm bg-emerald-500/80 transition-all duration-300"
-                                  style={{ height: `${Math.round((month.closed / month.count) * 100)}%` }}
-                                  title={`${month.closed} closed`}
-                                />
-                              )}
-                            </div>
-                          ) : (
-                            <div className="mb-0.5 h-1.5 w-1.5 rounded-full bg-stone-200 transition group-hover:scale-125 dark:bg-stone-700" />
-                          )}
-                        </div>
-
-                        <span className={`mt-2 text-center text-[11px] font-semibold transition ${
-                          month.isCurrentMonth
-                            ? 'font-bold text-amber-600 dark:text-amber-400'
-                            : 'text-stone-400 group-hover:text-stone-700 dark:text-stone-500 dark:group-hover:text-stone-300'
-                        }`}>
-                          {month.label}
-                        </span>
+              <div className="mt-8 flex flex-1 min-h-[280px] items-end gap-3 sm:gap-5">
+                {monthlyLeadData.map((month) => (
+                  <div key={month.label} className="flex h-full flex-1 flex-col justify-end gap-2">
+                    <div className="group relative flex h-full items-end overflow-hidden rounded-xl bg-stone-100 dark:bg-stone-800">
+                      <div
+                        className="relative w-full rounded-xl bg-gradient-to-t from-amber-500 to-yellow-300 transition-all duration-500 group-hover:from-stone-950 group-hover:to-stone-700 dark:from-purple-600 dark:to-indigo-400"
+                        style={{ height: `${month.count ? Math.max((month.count / maximumMonthlyLeads) * 100, 8) : 0}%` }}
+                      >
+                        {month.count > 0 && (
+                          <span className="absolute inset-x-0 top-1.5 text-center text-[10px] font-bold text-stone-950 dark:text-white">
+                            {month.count}
+                          </span>
+                        )}
                       </div>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <div className="mt-4 grid grid-cols-3 gap-2 border-t border-stone-100 pt-3 text-center dark:border-stone-800">
-                <div className="rounded-xl bg-stone-50 p-2 dark:bg-stone-800/60">
-                  <span className="text-[10px] font-medium text-stone-500 dark:text-stone-400">Total Leads</span>
-                  <p className="mt-0.5 text-sm font-bold text-stone-900 dark:text-stone-100">{totalPeriodLeads}</p>
-                </div>
-                <div className="rounded-xl bg-stone-50 p-2 dark:bg-stone-800/60">
-                  <span className="text-[10px] font-medium text-stone-500 dark:text-stone-400">Closed Deals</span>
-                  <p className="mt-0.5 text-sm font-bold text-emerald-600 dark:text-emerald-400">{totalPeriodClosed}</p>
-                </div>
-                <div className="rounded-xl bg-stone-50 p-2 dark:bg-stone-800/60">
-                  <span className="text-[10px] font-medium text-stone-500 dark:text-stone-400">Conversion Rate</span>
-                  <p className="mt-0.5 text-sm font-bold text-amber-600 dark:text-amber-400">{periodConversionRate}%</p>
-                </div>
+                    </div>
+                    <span className="text-center text-[11px] font-semibold text-stone-400 dark:text-stone-500">{month.label}</span>
+                  </div>
+                ))}
               </div>
             </article>
 
