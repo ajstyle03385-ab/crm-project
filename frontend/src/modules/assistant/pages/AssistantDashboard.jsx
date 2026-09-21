@@ -11,8 +11,8 @@ import useLeadArrivals from '../../../hooks/useLeadArrivals'
 import { matchesLeadSummary } from '../../dashboard/dailyLeadSummary'
 import DeviceNotificationPrompt from '../../../Components/DeviceNotificationPrompt'
 import useLeadRealtimeNotification from '../../../hooks/useLeadRealtimeNotification'
-import LeadExportFilters from '../components/LeadExportFilters'
-import { downloadLeadCsv, exportLeadLists, exportTimezone, filterExportLeads, formatLeadExportDate, leadDatePreset } from '../leadExport'
+import LeadExportFilters from '../../leads/components/LeadExportFilters'
+import { exportLeadLists, exportTimezone, filterExportLeads, formatLeadExportDate, leadDatePreset } from '../../leads/leadExport'
 
 const taskOptions = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
 const listLabels = { all: 'All Leads', new: 'New Leads', followUps: 'Follow-ups', pipeline: 'Pipeline', sales: 'Sales Closed', lost: 'Lost / Closed' }
@@ -316,14 +316,6 @@ function AssistantDashboard({ user, onLogout }) {
               setArrivalSummary(null)
             }}
             onReset={resetLeadFilters}
-            onExport={() => {
-              if (invalidRange) return
-              try {
-                downloadLeadCsv(visibleLeads, { ...effectiveFilters, timezone, list: arrivalSummary ? 'daily-summary' : activeList })
-              } catch {
-                setError('Unable to download CSV. Please try again.')
-              }
-            }}
           />
           <div className="mt-4 grid gap-2 rounded-2xl border border-stone-200 bg-white p-2 shadow-sm sm:grid-cols-3 lg:grid-cols-6">
             {Object.entries(listLabels).map(([key, label]) => (
@@ -379,7 +371,7 @@ function AssistantDashboard({ user, onLogout }) {
                       </tr>
                     )
                   })}
-                  {visibleLeads.length === 0 && <tr><td className="px-5 py-12 text-center text-sm text-stone-400" colSpan="7">{invalidRange ? 'Choose a valid date range to view and export leads.' : 'No leads match this list and filters. Try another date range, project, or the All Leads tab.'}</td></tr>}
+                  {visibleLeads.length === 0 && <tr><td className="px-5 py-12 text-center text-sm text-stone-400" colSpan="7">{invalidRange ? 'Choose a valid date range to view leads.' : 'No leads match this list and filters. Try another date range, project, or the All Leads tab.'}</td></tr>}
                 </tbody>
               </table>
             </div>

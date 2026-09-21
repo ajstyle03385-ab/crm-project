@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildLeadCsv, exportLeadLists, filterExportLeads, formatLeadExportDate, leadDatePreset } from '../src/modules/assistant/leadExport.js'
+import { buildLeadCsv, exportLeadLists, filterExportLeads, formatLeadExportDate, leadDatePreset } from '../src/modules/leads/leadExport.js'
 
 test('date range includes the full CRM calendar day and combines with project', () => {
   const leads = [

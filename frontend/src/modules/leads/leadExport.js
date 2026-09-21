@@ -1,5 +1,5 @@
 import { crmDateKey } from '../dashboard/dailyLeadSummary.js'
-import { isPipelineLead, isScheduledLead } from '../leads/workflow.js'
+import { isPipelineLead, isScheduledLead } from './workflow.js'
 
 export function exportLeadLists(leads) {
   return {
@@ -90,7 +90,7 @@ export function downloadLeadCsv(leads, { timezone, from, to, list = 'all' }) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `my-leads_${list}_${from || 'all'}_to_${to || 'all'}.csv`
+  link.download = `crm-leads_${list}_${from || 'all'}_to_${to || 'all'}.csv`
   document.body.appendChild(link)
   try {
     link.click()
