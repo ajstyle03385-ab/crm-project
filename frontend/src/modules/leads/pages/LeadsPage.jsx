@@ -4,8 +4,8 @@ import { getAssistants, getLeads } from '../../../services/crmApi'
 import LeadDetailsModal from '../components/LeadDetailsModal'
 import LeadTableRow from '../components/LeadTableRow'
 import { useBranding } from '../../../context/BrandingContext'
-import LeadExportFilters from '../components/LeadExportFilters'
-import { downloadLeadCsv, exportTimezone, filterExportLeads, leadDatePreset } from '../leadExport'
+import { crmDateKey } from '../../dashboard/dailyLeadSummary'
+import { downloadLeadCsv, exportTimezone } from '../leadExport'
 
 function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
   const { branding } = useBranding()
@@ -16,20 +16,22 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
   const [assistants, setAssistants] = useState([])
   const [filters, setFilters] = useState({ query: '', status: '', source: '', assistant: '' })
   const [searchParams, setSearchParams] = useSearchParams()
-  const [datePreset, setDatePreset] = useState('all')
-  const [dateRange, setDateRange] = useState({ from: '', to: '' })
   const projectFilter = searchParams.get('project') || ''
   const dateFilter = searchParams.get('date') || ''
   const receivedFrom = searchParams.get('receivedFrom') || ''
   const receivedTo = searchParams.get('receivedTo') || ''
   const timezoneFilter = searchParams.get('timezone') || ''
   const timezone = exportTimezone(timezoneFilter || branding.timezone)
-  const effectiveRange = dateFilter ? { from: dateFilter, to: dateFilter } : datePreset === 'custom' ? dateRange : leadDatePreset(datePreset, timezone)
-  const invalidRange = Boolean(effectiveRange.from && effectiveRange.to && effectiveRange.from > effectiveRange.to)
-  const filteredLeads = filterExportLeads(leads, effectiveRange, timezone).filter((lead) => {
+  const hasActiveFilters = Boolean(projectFilter || dateFilter || receivedFrom || receivedTo || filters.query.trim() || filters.status || filters.source || filters.assistant)
+  const filteredLeads = leads.filter((lead) => {
     if (projectFilter && lead.projectId !== projectFilter) return false
     if (receivedFrom && new Date(lead.createdAt) <= new Date(receivedFrom)) return false
     if (receivedTo && new Date(lead.createdAt) > new Date(receivedTo)) return false
+    if (dateFilter) {
+      const received = new Date(lead.createdAt)
+      const receivedDate = timezoneFilter ? crmDateKey(received, timezoneFilter) : `${received.getFullYear()}-${String(received.getMonth() + 1).padStart(2, '0')}-${String(received.getDate()).padStart(2, '0')}`
+      if (receivedDate !== dateFilter) return false
+    }
     const query = filters.query.trim().toLowerCase()
     if (query && ![lead.name, lead.phone, lead.email, lead.projectName].some((value) => String(value || '').toLowerCase().includes(query))) return false
     if (filters.status && lead.status !== filters.status) return false
@@ -39,19 +41,21 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
     return true
   })
   const sources = [...new Set(leads.map((lead) => lead.source).filter(Boolean))].sort()
-  const projects = [...new Map(leads.map((lead) => [lead.projectId, lead.projectName])).entries()].sort((first, second) => first[1].localeCompare(second[1]))
   const filteredProjectName = leads.find((lead) => lead.projectId === projectFilter)?.projectName || ''
   const selectedDateLabel = dateFilter ? new Date(`${dateFilter}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
 
-  const clearSummaryDates = (params) => {
-    for (const key of ['date', 'receivedFrom', 'receivedTo', 'timezone']) params.delete(key)
-  }
-  const changeDateRange = (range, preset) => {
-    setDateRange(range)
-    setDatePreset(preset)
-    const params = new URLSearchParams(searchParams)
-    clearSummaryDates(params)
-    setSearchParams(params)
+  const exportFilteredLeads = () => {
+    if (loading || !hasActiveFilters || !filteredLeads.length) return
+    try {
+      downloadLeadCsv(filteredLeads, {
+        timezone,
+        from: dateFilter || (receivedFrom ? crmDateKey(receivedFrom, timezone) : ''),
+        to: dateFilter || (receivedTo ? crmDateKey(receivedTo, timezone) : ''),
+        list: (filters.status || 'filtered').toLowerCase().replaceAll(' ', '-'),
+      })
+    } catch {
+      setError('Unable to download CSV. Please try again.')
+    }
   }
 
   const clearFilter = (filterName) => {
@@ -101,36 +105,9 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
         <select aria-label="Filter by source" className="rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm outline-none focus:border-amber-500" onChange={(event) => setFilters((current) => ({ ...current, source: event.target.value }))} value={filters.source}><option value="">All sources</option>{sources.map((source) => <option key={source}>{source}</option>)}</select>
         <select aria-label="Filter by assistant" className="rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm outline-none focus:border-amber-500" onChange={(event) => setFilters((current) => ({ ...current, assistant: event.target.value }))} value={filters.assistant}><option value="">All assistants</option><option value="unassigned">Unassigned</option>{assistants.map((assistant) => <option key={assistant.id} value={assistant.id}>{assistant.name}</option>)}</select>
       </div>
-      {!loading && <div className="px-4 pb-4"><LeadExportFilters
-        filters={{ ...effectiveRange, project: projectFilter }} preset={dateFilter ? 'custom' : datePreset} projects={projects} timezone={timezone}
-        count={filteredLeads.length} listLabel={filters.status || 'All statuses'} invalidRange={invalidRange}
-        onPreset={(preset) => changeDateRange(preset === 'custom' ? effectiveRange : leadDatePreset(preset, timezone), preset)}
-        onChange={(change) => {
-          if ('project' in change) {
-            const params = new URLSearchParams(searchParams)
-            if (change.project) params.set('project', change.project)
-            else params.delete('project')
-            setSearchParams(params)
-          } else changeDateRange({ ...effectiveRange, ...change }, 'custom')
-        }}
-        onReset={() => {
-          setDateRange({ from: '', to: '' })
-          setDatePreset('all')
-          setFilters({ query: '', status: '', source: '', assistant: '' })
-          const params = new URLSearchParams(searchParams)
-          clearSummaryDates(params)
-          params.delete('project')
-          setSearchParams(params)
-        }}
-        onExport={() => {
-          if (invalidRange || !filteredLeads.length) return
-          try {
-            downloadLeadCsv(filteredLeads, { ...effectiveRange, timezone, list: (filters.status || 'all').toLowerCase().replaceAll(' ', '-') })
-          } catch {
-            setError('Unable to download CSV. Please try again.')
-          }
-        }}
-      /></div>}
+      {hasActiveFilters && <div className="flex justify-end border-b border-stone-100 px-4 py-3">
+        <button className="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50" disabled={loading || filteredLeads.length === 0} onClick={exportFilteredLeads} type="button">Export CSV ({filteredLeads.length})</button>
+      </div>}
       {projectFilter && (
         <div className="m-5 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm font-semibold text-amber-900">Showing leads for: <b>{filteredProjectName || 'Selected project'}</b></p>
