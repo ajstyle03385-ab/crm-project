@@ -1,4 +1,4 @@
-import { isScheduledLead, isPipelineLead, retryStatuses, canCloseSale } from '../../leads/workflow'
+import { isScheduledLead, retryStatuses, canCloseSale } from '../../leads/workflow'
 import { useEffect, useRef, useState } from 'react'
 import ThemeToggle from '../../../Components/ThemeToggle'
 import { getAssignedLeads, getAssistantSettings, updateAssignedLeadTask } from '../../../services/crmApi'
@@ -11,8 +11,11 @@ import useLeadArrivals from '../../../hooks/useLeadArrivals'
 import { matchesLeadSummary } from '../../dashboard/dailyLeadSummary'
 import DeviceNotificationPrompt from '../../../Components/DeviceNotificationPrompt'
 import useLeadRealtimeNotification from '../../../hooks/useLeadRealtimeNotification'
+import LeadExportFilters from '../components/LeadExportFilters'
+import { downloadLeadCsv, exportLeadLists, exportTimezone, filterExportLeads, formatLeadExportDate, leadDatePreset } from '../leadExport'
 
 const taskOptions = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
+const listLabels = { all: 'All Leads', new: 'New Leads', followUps: 'Follow-ups', pipeline: 'Pipeline', sales: 'Sales Closed', lost: 'Lost / Closed' }
 
 function AssistantDashboard({ user, onLogout }) {
   const { branding } = useBranding()
@@ -29,6 +32,8 @@ function AssistantDashboard({ user, onLogout }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [activeList, setActiveList] = useState('new')
+  const [leadFilters, setLeadFilters] = useState({ from: '', to: '', project: '' })
+  const [datePreset, setDatePreset] = useState('all')
   const [newLeadAlert, setNewLeadAlert] = useState(null)
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted')
   const [crmSettings, setCrmSettings] = useState({ notifyNewLead: true, notifyFollowUpDue: true, notifyOverdue: true, followUpReminderHours: 24, defaultCommissionPercent: 0 })
@@ -68,7 +73,6 @@ function AssistantDashboard({ user, onLogout }) {
         if (newlyAssigned.length > 0) {
           const newestLead = newlyAssigned[0]
           if (crmSettings.notifyNewLead) setNewLeadAlert(newestLead)
-          setActiveList('new')
         }
       }
       setLeads(incomingLeads)
@@ -173,19 +177,21 @@ function AssistantDashboard({ user, onLogout }) {
   const followUpsDueToday = followUps
     .filter((lead) => new Date(lead.followUpAt).toDateString() === new Date().toDateString())
     .sort((first, second) => new Date(first.followUpAt) - new Date(second.followUpAt))
-  const pipeline = leads.filter(isPipelineLead)
-  const salesClosed = leads.filter((lead) => lead.status === 'Sale Closed')
-  const lostLeads = leads.filter((lead) => ['Lost', 'Closed'].includes(lead.status))
   const overdue = crmSettings.notifyOverdue ? followUps.filter((lead) => new Date(lead.followUpAt) < new Date() && !['Sale Closed', 'Lost'].includes(lead.status)) : []
-  const leadLists = {
-    new: newLeads,
-    followUps,
-    pipeline,
-    sales: salesClosed,
-    lost: lostLeads,
+  const timezone = exportTimezone(branding.timezone)
+  const effectiveFilters = datePreset === 'custom' ? leadFilters : { ...leadFilters, ...leadDatePreset(datePreset, timezone) }
+  const invalidRange = Boolean(effectiveFilters.from && effectiveFilters.to && effectiveFilters.from > effectiveFilters.to)
+  const filteredLeads = filterExportLeads(leads, effectiveFilters, timezone)
+  const leadLists = exportLeadLists(filteredLeads)
+  const visibleLeads = arrivalSummary ? filteredLeads.filter((lead) => matchesLeadSummary(lead, arrivalSummary.range)) : leadLists[activeList]
+  const projects = [...new Map(leads.map((lead) => [lead.projectId, lead.projectName])).entries()].sort((first, second) => first[1].localeCompare(second[1]))
+  const resetLeadFilters = () => {
+    setLeadFilters({ from: '', to: '', project: '' })
+    setDatePreset('all')
+    setArrivalSummary(null)
   }
-  const visibleLeads = arrivalSummary ? leads.filter((lead) => matchesLeadSummary(lead, arrivalSummary.range)) : leadLists[activeList]
   const viewDailyLeads = () => {
+    resetLeadFilters()
     setArrivalSummary(dailySummary)
     dismissDailyLeadAlert()
     setNotificationsOpen(false)
@@ -193,7 +199,7 @@ function AssistantDashboard({ user, onLogout }) {
   const callReminderLead = leads.find((lead) => lead.id === callReminderLeadId && !['Sale Closed', 'Lost', 'Closed'].includes(lead.status))
   const summaryCards = [
     { label: 'New leads', value: newLeads.length, color: 'bg-amber-50 text-amber-800', list: 'new' },
-    { label: 'Total assigned', value: leads.length, color: 'bg-stone-100 text-stone-700' },
+    { label: 'Total assigned', value: leads.length, color: 'bg-stone-100 text-stone-700', list: 'all' },
     { label: 'Due today', value: followUpsDueToday.length, color: 'bg-blue-50 text-blue-800', list: 'followUps' },
     { label: 'Overdue', value: overdue.length, color: 'bg-rose-50 text-rose-700', list: 'followUps', lead: overdue[0] },
   ]
@@ -284,7 +290,7 @@ function AssistantDashboard({ user, onLogout }) {
               disabled={!card.list}
               key={card.label}
               onClick={() => {
-                setArrivalSummary(null)
+                resetLeadFilters()
                 if (card.list) setActiveList(card.list)
                 if (card.lead) setSelectedLead(card.lead)
               }}
@@ -298,17 +304,32 @@ function AssistantDashboard({ user, onLogout }) {
         {error && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
         {loading ? <p className="mt-6 text-sm text-stone-500">Loading assigned leads...</p> : (
           <>
-          <div className="mt-6 grid gap-2 rounded-2xl border border-stone-200 bg-white p-2 shadow-sm sm:grid-cols-3 lg:grid-cols-5">
-            {[
-              ['new', 'New Leads', newLeads.length],
-              ['followUps', 'Follow-ups', followUps.length],
-              ['pipeline', 'Pipeline', pipeline.length],
-              ['sales', 'Sales Closed', salesClosed.length],
-              ['lost', 'Lost / Closed', lostLeads.length],
-            ].map(([key, label, count]) => (
+          <LeadExportFilters filters={effectiveFilters} preset={datePreset} projects={projects} timezone={timezone} count={visibleLeads.length} listLabel={arrivalSummary ? 'Daily summary' : listLabels[activeList]} invalidRange={invalidRange}
+            onPreset={(preset) => {
+              setLeadFilters((current) => ({ ...current, ...leadDatePreset(preset, timezone) }))
+              setDatePreset(preset)
+              setArrivalSummary(null)
+            }}
+            onChange={(change) => {
+              setLeadFilters({ ...effectiveFilters, ...change })
+              if ('from' in change || 'to' in change) setDatePreset('custom')
+              setArrivalSummary(null)
+            }}
+            onReset={resetLeadFilters}
+            onExport={() => {
+              if (invalidRange) return
+              try {
+                downloadLeadCsv(visibleLeads, { ...effectiveFilters, timezone, list: arrivalSummary ? 'daily-summary' : activeList })
+              } catch {
+                setError('Unable to download CSV. Please try again.')
+              }
+            }}
+          />
+          <div className="mt-4 grid gap-2 rounded-2xl border border-stone-200 bg-white p-2 shadow-sm sm:grid-cols-3 lg:grid-cols-6">
+            {Object.entries(listLabels).map(([key, label]) => (
               <button className={`flex items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition ${!arrivalSummary && activeList === key ? 'bg-stone-950 text-white' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-950'}`} key={key} onClick={() => { setArrivalSummary(null); setActiveList(key) }} type="button">
                 <span>{label}</span>
-                <span className={`rounded-full px-2 py-0.5 text-[10px] ${activeList === key ? 'bg-amber-400 text-stone-950' : 'bg-stone-100 text-stone-600'}`}>{count}</span>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] ${activeList === key ? 'bg-amber-400 text-stone-950' : 'bg-stone-100 text-stone-600'}`}>{leadLists[key].length}</span>
               </button>
             ))}
           </div>
@@ -324,7 +345,7 @@ function AssistantDashboard({ user, onLogout }) {
                     const contacted = !retryStatuses.includes(lead.status) && (Boolean(lead.lastContactAt) || lead.status !== 'New')
                     return (
                       <tr className="transition hover:bg-amber-50/40" key={lead.id}>
-                        <td className="px-5 py-4 font-bold text-stone-950">{lead.name}</td>
+                        <td className="px-5 py-4 font-bold text-stone-950">{lead.name}<span className="mt-1 block whitespace-nowrap text-[10px] font-normal text-stone-500">Received: {formatLeadExportDate(lead.createdAt, timezone) || 'Unknown'}</span></td>
                         <td className="px-4 py-4">{lead.phone?.trim() ? (
                           <div className="flex items-center gap-2 whitespace-nowrap">
                             <span className="font-semibold text-stone-700">{lead.phone}</span>
@@ -358,7 +379,7 @@ function AssistantDashboard({ user, onLogout }) {
                       </tr>
                     )
                   })}
-                  {visibleLeads.length === 0 && <tr><td className="px-5 py-12 text-center text-sm text-stone-400" colSpan="7">No leads in this list. Leads move here automatically when their status or follow-up changes.</td></tr>}
+                  {visibleLeads.length === 0 && <tr><td className="px-5 py-12 text-center text-sm text-stone-400" colSpan="7">{invalidRange ? 'Choose a valid date range to view and export leads.' : 'No leads match this list and filters. Try another date range, project, or the All Leads tab.'}</td></tr>}
                 </tbody>
               </table>
             </div>
