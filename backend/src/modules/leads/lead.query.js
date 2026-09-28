@@ -1,0 +1,84 @@
+const { isValidObjectId } = require('mongoose')
+const Lead = require('../../models/Lead.model')
+
+const activityFilter = { $or: [
+  { status: { $nin: ['New', '', null] } }, { lastContactAt: { $ne: null } },
+  { lastContactNote: /\S/ }, { 'interactionHistory.0': { $exists: true } }, { followUpAt: { $ne: null } },
+] }
+const compactProjection = { interactionHistory: { $slice: -1 }, customFields: 0 }
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+function invalid(message) { return Object.assign(new Error(message), { status: 400, statusCode: 400 }) }
+
+function buildLeadFilter(query = {}) {
+  const clauses = [{ archivedAt: null }]
+  if (query.view === 'activity') clauses.push(activityFilter)
+  if (query.status) clauses.push({ status: query.status === 'Lost / Closed' ? { $in: ['Lost', 'Closed'] } : String(query.status) })
+  if (query.source) clauses.push({ source: String(query.source) })
+  for (const [key, field] of [['project', 'projectId'], ['assistant', 'assignedTo']]) {
+    if (!query[key]) continue
+    if (key === 'assistant' && query[key] === 'unassigned') clauses.push({ assignedTo: null })
+    else {
+      if (!isValidObjectId(query[key])) throw invalid(`Invalid ${key} filter`)
+      clauses.push({ [field]: query[key] })
+    }
+  }
+  for (const [key, operator] of [['receivedFrom', '$gt'], ['receivedTo', '$lte']]) {
+    if (!query[key]) continue
+    const value = new Date(query[key])
+    if (!Number.isFinite(value.getTime())) throw invalid('Invalid received date')
+    clauses.push({ createdAt: { [operator]: value } })
+  }
+  if (query.date) {
+    const day = String(query.date)
+    const date = new Date(`${day}T00:00:00Z`)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day) throw invalid('Invalid date filter')
+    const timezone = String(query.timezone || 'UTC')
+    try { new Intl.DateTimeFormat('en', { timeZone: timezone }) } catch { throw invalid('Invalid timezone') }
+    // Bound the indexed scan before matching the exact local calendar day (including DST).
+    clauses.push({ createdAt: { $gte: new Date(+date - 86400000), $lt: new Date(+date + 172800000) } })
+    clauses.push({ $expr: { $eq: [{ $dateToString: { date: '$createdAt', format: '%Y-%m-%d', timezone } }, day] } })
+  }
+  const search = String(query.query || '').trim().slice(0, 200)
+  if (search) {
+    const fields = query.view === 'activity' ? ['name', 'phone'] : ['name', 'phone', 'email', 'projectName']
+    const matches = fields.map((field) => ({ [field]: new RegExp(escapeRegex(search), 'i') }))
+    const digits = search.replace(/\D/g, '')
+    if (query.view === 'activity' && digits && /^[+\d\s().-]+$/.test(search)) matches.push({ phone: new RegExp(digits.split('').join('[^0-9]*')) })
+    clauses.push({ $or: matches })
+  }
+  return { $and: clauses }
+}
+
+function serializeCompactLead(lead) {
+  const { _id, ...rest } = lead
+  return { ...rest, id: String(_id), projectId: String(lead.projectId), assignedTo: lead.assignedTo ? String(lead.assignedTo) : null, detailsLoaded: false }
+}
+
+async function readLeadPage(query = {}) {
+  const filter = buildLeadFilter(query)
+  const pageSize = Math.min(100, Math.max(1, Math.trunc(Number(query.pageSize)) || 50))
+  const requestedPage = Math.max(1, Math.trunc(Number(query.page)) || 1)
+  const total = await Lead.countDocuments(filter)
+  const pages = Math.max(1, Math.ceil(total / pageSize))
+  const page = Math.min(requestedPage, pages)
+  const sort = query.view === 'activity' ? { updatedAt: -1, _id: -1 } : { createdAt: -1, _id: -1 }
+  const leads = await Lead.find(filter, compactProjection).sort(sort).skip((page - 1) * pageSize).limit(pageSize).lean()
+  return { leads: leads.map(serializeCompactLead), pagination: { page, pageSize, total, pages } }
+}
+
+async function listLeadPage(request, response, next) {
+  try { return response.json({ success: true, ...await readLeadPage(request.query) }) } catch (error) { return next(error) }
+}
+async function leadListOptions(_request, response, next) {
+  try { return response.json({ success: true, sources: (await Lead.distinct('source', { archivedAt: null })).filter(Boolean).sort() }) } catch (error) { return next(error) }
+}
+async function getLead(request, response, next) {
+  try {
+    if (!isValidObjectId(request.params.id)) throw invalid('Invalid lead ID')
+    const lead = await Lead.findById(request.params.id)
+    if (!lead) return response.status(404).json({ success: false, message: 'Lead not found' })
+    return response.json({ success: true, lead })
+  } catch (error) { return next(error) }
+}
+
+module.exports = { activityFilter, compactProjection, serializeCompactLead, buildLeadFilter, readLeadPage, listLeadPage, leadListOptions, getLead }

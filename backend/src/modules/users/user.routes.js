@@ -5,6 +5,7 @@ const { createAssistant, deleteAssistant, listAssistants, updateAssistant, unass
 const router = express.Router()
 router.use(requireAdmin)
 router.get('/', listAssistants)
+router.get('/:id/performance', require('./user.performance').assistantPerformance)
 router.post('/', createAssistant)
 router.patch('/:id', updateAssistant)
 router.post('/:id/unassign-leads', unassignAllAssistantLeads)

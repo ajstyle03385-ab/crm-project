@@ -1,43 +1,35 @@
-import { useEffect, useMemo, useState } from 'react'
-import { getAssistants, getLeads } from '../../../services/crmApi'
+import { useEffect, useState } from 'react'
+import { getAssistants } from '../../../services/crmApi'
 import LeadDetailsModal from '../components/LeadDetailsModal'
-import { filterLeadActivity, isFinishedLead, isLeadActivity, isScheduledLead, canCloseSale } from '../workflow'
+import LeadPagination from '../components/LeadPagination'
+import useLeadPage from '../../../hooks/useLeadPage'
+import { isFinishedLead, isScheduledLead, canCloseSale } from '../workflow'
 
 const statuses = ['No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost / Closed']
 const emptyFilters = { status: '', assistant: '', query: '' }
 const formatDate = (value) => value && Number.isFinite(new Date(value).getTime()) ? new Date(value).toLocaleString() : 'Not recorded'
 
 function LeadActivityPage({ onLeadUpdated }) {
-  const [leads, setLeads] = useState([])
   const [assistants, setAssistants] = useState([])
   const [selectedLead, setSelectedLead] = useState(null)
   const [reopening, setReopening] = useState(false)
   const [leadMode, setLeadMode] = useState('full')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [assistantError, setAssistantError] = useState('')
   const [filters, setFilters] = useState(emptyFilters)
 
+  const { leads, loading, error, pagination, setPage, refresh } = useLeadPage({ ...filters, view: 'activity' })
+  const filteredLeads = leads
   useEffect(() => {
     let active = true
-    const loadLeads = () => getLeads()
-      .then((result) => { if (active) { setLeads(result.leads); setError('') } })
-      .catch((requestError) => { if (active) setError(requestError.message) })
-      .finally(() => { if (active) setLoading(false) })
-    loadLeads()
     getAssistants().then((result) => { if (active) setAssistants(result.users) }).catch((requestError) => { if (active) setAssistantError(requestError.message) })
-    const interval = window.setInterval(loadLeads, 10000)
-    window.addEventListener('focus', loadLeads)
-    return () => { active = false; window.clearInterval(interval); window.removeEventListener('focus', loadLeads) }
+    return () => { active = false }
   }, [])
 
-  const activityLeads = useMemo(() => leads.filter(isLeadActivity), [leads])
-  const filteredLeads = useMemo(() => filterLeadActivity(leads, filters), [leads, filters])
   const assistantNames = Object.fromEntries(assistants.map((assistant) => [assistant.id, assistant.name]))
   const hasFilters = Object.values(filters).some(Boolean)
   const updateFilter = (field, value) => setFilters((current) => ({ ...current, [field]: value }))
   const updateLead = (lead) => {
-    setLeads((current) => current.map((item) => item.id === lead.id ? lead : item))
+    refresh()
     setSelectedLead(lead)
     onLeadUpdated?.(lead)
   }
@@ -49,7 +41,7 @@ function LeadActivityPage({ onLeadUpdated }) {
           <h2 className="text-2xl font-bold text-stone-950">Lead Activity</h2>
           <p className="mt-1 text-sm text-stone-500">Review updated leads, call attempts and outcomes. New untouched inquiries stay in Leads.</p>
         </div>
-        <span className="w-fit shrink-0 rounded-full bg-amber-100 px-3 py-2 text-xs font-bold text-amber-800" role="status">{loading ? 'Loading...' : `${filteredLeads.length} of ${activityLeads.length} updated leads`}</span>
+        <span className="w-fit shrink-0 rounded-full bg-amber-100 px-3 py-2 text-xs font-bold text-amber-800" role="status">{loading ? 'Loading...' : `${pagination.total} updated leads`}</span>
       </div>
 
       <div className="mt-5 grid gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-4">
@@ -122,9 +114,10 @@ function LeadActivityPage({ onLeadUpdated }) {
           )
         })}
       </div>}
+      <LeadPagination pagination={pagination} onPageChange={setPage} loading={loading} />
       <LeadDetailsModal lead={selectedLead} mode={leadMode} initialStatus={reopening ? 'Contacted' : ''} onClose={() => setSelectedLead(null)} onUpdated={updateLead} onArchived={(id) => {
         const archived = leads.find((lead) => lead.id === id)
-        setLeads((current) => current.filter((lead) => lead.id !== id))
+        refresh()
         setSelectedLead(null)
         if (archived) onLeadUpdated?.({ ...archived, archivedAt: new Date().toISOString() })
       }} />

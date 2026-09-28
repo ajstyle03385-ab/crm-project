@@ -1,6 +1,19 @@
 const API_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || (/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) ? `${window.location.protocol}//${window.location.hostname}:5000/api` : `${window.location.origin}/api`)
 
-async function request(path, options = {}) {
+const pendingReads = new Map()
+function request(path, options = {}) {
+  const isRead = !options.method || options.method === 'GET'
+  if (!isRead) pendingReads.clear()
+  if (isRead && !options.signal && pendingReads.has(path)) return pendingReads.get(path)
+  const promise = sendRequest(path, options).finally(() => {
+    if (!isRead) pendingReads.clear()
+    else if (pendingReads.get(path) === promise) pendingReads.delete(path)
+  })
+  if (isRead && !options.signal) pendingReads.set(path, promise)
+  return promise
+}
+
+async function sendRequest(path, options = {}) {
   const response = await fetch(`${API_URL}${path}`, {
     credentials: 'include',
     headers: {
@@ -43,7 +56,22 @@ export const updateProject = (projectId, project) => request(`/projects/${projec
 export const deleteProject = (projectId) => request(`/projects/${projectId}`, {
   method: 'DELETE',
 })
-export const getLeads = () => request('/leads')
+export const getLeads = ({ compact = true } = {}) => request(`/leads?compact=${compact}`)
+export const getLead = (id, options) => request(`/leads/${id}/details`, options)
+export const getLeadPage = (params, options) => request(`/leads/page?${new URLSearchParams(params)}`, options)
+export const getLeadListOptions = () => request('/leads/options')
+export async function getLeadsForExport(params) {
+  const leads = []
+  let page = 1
+  let pages = 1
+  do {
+    const result = await getLeadPage({ ...params, page, pageSize: 100 })
+    leads.push(...result.leads)
+    pages = result.pagination.pages
+    page += 1
+  } while (page <= pages)
+  return [...new Map(leads.map((lead) => [lead.id, lead])).values()]
+}
 export const createLead = (lead) => request('/leads', {
   method: 'POST',
   body: JSON.stringify(lead),
@@ -64,7 +92,8 @@ export const updateLeadActivity = (leadId, activity) => request(`/leads/${leadId
   method: 'PATCH',
   body: JSON.stringify(activity),
 })
-export const getAssistants = () => request('/users')
+export const getAssistants = ({ activity = false } = {}) => request(activity ? '/users' : '/users?view=options')
+export const getAssistantPerformance = (id) => request(`/users/${id}/performance`)
 export const unassignAssistantLeads = (assistantId) => request(`/users/${assistantId}/unassign-leads`, { method: 'POST' })
 export const createAssistant = (assistant) => request('/users', {
   method: 'POST',

@@ -188,9 +188,9 @@ function createPublicFormLead(request, response, next) {
   return createLead(request, response, next)
 }
 
-async function listLeads(_request, response, next) {
+async function listLeads(request, response, next) {
   try {
-    const leads = await readLeads()
+    const leads = await readLeads(request.query?.compact === 'true')
     return response.json({ success: true, leads })
   } catch (error) {
     return next(error)

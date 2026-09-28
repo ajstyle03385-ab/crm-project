@@ -76,5 +76,10 @@ const leadSchema = new mongoose.Schema({
 })
 
 leadSchema.index({ assignedTo: 1, archivedAt: 1, status: 1 })
+leadSchema.index({ archivedAt: 1, createdAt: -1, _id: -1 })
+leadSchema.index({ archivedAt: 1, updatedAt: -1, _id: -1 })
+leadSchema.index({ assignedTo: 1, archivedAt: 1, createdAt: -1, _id: -1 })
+leadSchema.index({ projectId: 1, archivedAt: 1, createdAt: -1, _id: -1 })
+leadSchema.index({ 'interactionHistory.updatedById': 1 })
 
 module.exports = mongoose.model('Lead', leadSchema)

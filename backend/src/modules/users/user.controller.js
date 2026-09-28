@@ -5,18 +5,22 @@ const SecurityEvent = require('../../models/SecurityEvent.model')
 const Project = require('../../models/Project.model')
 const { isValidObjectId } = require('mongoose')
 
-async function listAssistants(_request, response, next) {
+async function listAssistants(request, response, next) {
   try {
     const users = await User.find({ role: 'agent' }).sort({ createdAt: -1 })
+    if (request.query?.view === 'options' || !users.length) return response.json({ success: true, users })
     const userIds = users.map((user) => user._id)
     const sevenDaysAgo = new Date(Date.now() - (7 * 24 * 60 * 60 * 1000))
     const [leadActivity, lastLogins] = await Promise.all([
       Lead.aggregate([
+        { $match: { 'interactionHistory.updatedById': { $in: userIds } } },
+        { $project: { archivedAt: 1, interactionHistory: { $filter: { input: '$interactionHistory', as: 'activity', cond: { $in: ['$$activity.updatedById', userIds] } } } } },
         { $unwind: '$interactionHistory' },
         { $match: { 'interactionHistory.updatedById': { $in: userIds } } },
         { $group: {
           _id: '$interactionHistory.updatedById',
           lastLeadActivityAt: { $max: '$interactionHistory.contactedAt' },
+          totalUpdates: { $sum: { $cond: [{ $eq: [{ $ifNull: ['$archivedAt', null] }, null] }, 1, 0] } },
           updatesLast7Days: {
             $sum: { $cond: [{ $gte: ['$interactionHistory.contactedAt', sevenDaysAgo] }, 1, 0] },
           },
@@ -41,6 +45,7 @@ async function listAssistants(_request, response, next) {
         lastLeadActivityAt,
         lastActivityAt: timestamps.length ? new Date(Math.max(...timestamps)) : null,
         updatesLast7Days: activity?.updatesLast7Days || 0,
+        totalUpdates: activity?.totalUpdates || 0,
       }
     })
     return response.json({ success: true, users: enrichedUsers })

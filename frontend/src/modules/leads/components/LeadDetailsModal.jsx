@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { archiveLead, assignLead, getAssistants, updateAssignedLeadActivity, updateLeadActivity } from '../../../services/crmApi'
+import { archiveLead, assignLead, getAssistants, getLead, updateAssignedLeadActivity, updateLeadActivity } from '../../../services/crmApi'
 
 import LeadInformation from './LeadInformation'
 import { finishedStatuses, retryStatuses } from '../workflow'
@@ -31,6 +31,19 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
   const [showArchive, setShowArchive] = useState(false)
   const [archiveReason, setArchiveReason] = useState('')
   const [assignmentMessage, setAssignmentMessage] = useState('')
+  const [details, setDetails] = useState(null)
+  const [detailsError, setDetailsError] = useState('')
+  const [detailsRetry, setDetailsRetry] = useState(0)
+  useEffect(() => {
+    setDetails(null)
+    setDetailsError('')
+    if (!lead || lead.detailsLoaded !== false || assistantMode || !showDetails) return
+    const controller = new AbortController()
+    getLead(lead.id, { signal: controller.signal })
+      .then((result) => { if (!controller.signal.aborted) setDetails(result.lead) })
+      .catch((error) => { if (!controller.signal.aborted) setDetailsError(error.message) })
+    return () => controller.abort()
+  }, [lead, assistantMode, showDetails, detailsRetry])
   const needsRetry = retryStatuses.includes(status)
   const needsFollowUp = !finishedStatuses.includes(status) && (scheduleFollowUp || needsRetry)
 
@@ -188,7 +201,9 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
             </div>
           )}
 
-          {showDetails && <LeadInformation lead={lead} assistantMode={assistantMode} />}
+          {showDetails && (lead.detailsLoaded === false && !details && !assistantMode
+            ? <div className="p-4 text-sm text-stone-500">{detailsError ? <><p role="alert">{detailsError}</p><button className="mt-2 font-bold underline" onClick={() => setDetailsRetry((value) => value + 1)} type="button">Retry loading details</button></> : 'Loading complete lead history...'}</div>
+            : <LeadInformation lead={details || lead} assistantMode={assistantMode} />)}
 
           {showDetails && <div className="mt-5 flex flex-col gap-3 sm:flex-row">
             {mode === 'details' && onRequestUpdate && !['Sale Closed', 'Closed'].includes(lead.status) && <button className="flex-1 rounded-xl bg-amber-400 px-4 py-3 text-center text-sm font-bold text-stone-950 transition hover:bg-amber-500" onClick={onRequestUpdate} type="button">{lead.status === 'Lost' ? 'Reopen Lead' : 'Update Lead'}</button>}

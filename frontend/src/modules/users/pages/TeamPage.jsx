@@ -1,6 +1,5 @@
-import { isScheduledLead, isPipelineLead } from '../../leads/workflow'
 import { useEffect, useState } from 'react'
-import { createAssistant, deleteAssistant, getAssistants, getLeads, updateAssistant, unassignAssistantLeads } from '../../../services/crmApi'
+import { createAssistant, deleteAssistant, getAssistants, getAssistantPerformance, updateAssistant, unassignAssistantLeads } from '../../../services/crmApi'
 
 const emptyForm = { name: '', username: '', email: '', phone: '', password: '' }
 
@@ -16,6 +15,7 @@ function AssistantPasswordInput({ className, ...props }) {
 
 function activityDetails(user) {
   if (!user.isActive) return { label: 'Disabled', tone: 'bg-rose-100 text-rose-700' }
+  if (user.lastActivityAt === undefined) return { label: 'Loading activity...', tone: 'bg-stone-100 text-stone-600' }
   if (!user.lastActivityAt) return { label: 'No activity yet', tone: 'bg-stone-100 text-stone-600' }
   const hoursAgo = (Date.now() - new Date(user.lastActivityAt).getTime()) / 36e5
   if (hoursAgo <= 24) return { label: 'Active today', tone: 'bg-emerald-100 text-emerald-700' }
@@ -39,14 +39,22 @@ function TeamPage() {
   const [editProfileForm, setEditProfileForm] = useState({ name: '', username: '', email: '', phone: '' })
   const [savedPasswords, setSavedPasswords] = useState({})
   const [message, setMessage] = useState('')
-  const [leads, setLeads] = useState([])
+  const [loading, setLoading] = useState(true)
   const [performanceUser, setPerformanceUser] = useState(null)
 
-  const loadUsers = () => Promise.all([getAssistants(), getLeads()]).then(([userResult, leadResult]) => {
-    setUsers(userResult.users)
-    setLeads(leadResult.leads)
-  }).catch((requestError) => setError(requestError.message))
-  useEffect(() => { loadUsers() }, [])
+  useEffect(() => {
+    let active = true
+    // Show accounts immediately; historical activity must not block the team cards.
+    getAssistants().then((result) => {
+      if (active) { setUsers(result.users); setLoading(false) }
+      return getAssistants({ activity: true })
+    }).then((result) => { if (active) setUsers((current) => current.map((user) => {
+      const activity = result.users.find((item) => item.id === user.id)
+      return activity ? { ...user, lastLoginAt: activity.lastLoginAt, lastLeadActivityAt: activity.lastLeadActivityAt, lastActivityAt: activity.lastActivityAt, updatesLast7Days: activity.updatesLast7Days } : user
+    })) }).catch((requestError) => { if (active) setError(requestError.message) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [])
 
   const submit = async (event) => {
     event.preventDefault()
@@ -322,14 +330,11 @@ function TeamPage() {
             </article>
           )
         })}
-        {users.length === 0 && <p className="text-sm text-stone-400">No assistant accounts created yet.</p>}
+        {loading && <p className="p-8 text-sm text-stone-500">Loading team...</p>}
+        {!loading && users.length === 0 && <p className="text-sm text-stone-400">No assistant accounts created yet.</p>}
       </div>
 
-      {performanceUser && <PerformanceModal leads={leads} onClose={() => setPerformanceUser(null)} user={performanceUser} onUnassigned={async () => {
-        setLeads((current) => current.map((lead) => lead.assignedTo === performanceUser.id ? { ...lead, assignedTo: null } : lead))
-        const result = await getLeads()
-        setLeads(result.leads)
-      }} />}
+      {performanceUser && <PerformanceModal onClose={() => setPerformanceUser(null)} user={users.find((user) => user.id === performanceUser.id) || performanceUser} />}
     </section>
   )
 }
@@ -352,7 +357,16 @@ function SavedAssistantPassword({ password, onClear }) {
   )
 }
 
-function PerformanceModal({ leads, onClose, user, onUnassigned }) {
+function PerformanceModal({ onClose, user }) {
+  const [performance, setPerformance] = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    let active = true
+    getAssistantPerformance(user.id).then((result) => { if (active) { setPerformance(result.performance); setLoadError('') } })
+      .catch((error) => { if (active) setLoadError(error.message) })
+    return () => { active = false }
+  }, [user.id, revision])
   const [unassigning, setUnassigning] = useState(false)
   const [unassignMessage, setUnassignMessage] = useState('')
   const [unassignError, setUnassignError] = useState('')
@@ -366,18 +380,12 @@ function PerformanceModal({ leads, onClose, user, onUnassigned }) {
     try {
       const result = await unassignAssistantLeads(user.id)
       setUnassignMessage(result.message)
-      try { await onUnassigned() } catch { setUnassignError('Leads were unassigned, but the latest counts could not be loaded. Refresh this page.') }
+      setPerformance(null)
+      setRevision((value) => value + 1)
     } catch (error) {
       setUnassignError(error.message)
     } finally { setUnassigning(false) }
   }
-  const assigned = leads.filter((lead) => lead.assignedTo === user.id)
-  const followUps = assigned.filter(isScheduledLead)
-  const overdue = followUps.filter((lead) => new Date(lead.followUpAt) < new Date())
-  const pipeline = assigned.filter(isPipelineLead)
-  const sales = assigned.filter((lead) => lead.status === 'Sale Closed')
-  const updates = leads.flatMap((lead) => lead.interactionHistory || []).filter((activity) => activity.updatedById === user.id)
-  const conversion = assigned.length ? Math.round((sales.length / assigned.length) * 100) : 0
   const statuses = ['New', 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
 
   return (
@@ -406,8 +414,10 @@ function PerformanceModal({ leads, onClose, user, onUnassigned }) {
             {unassignMessage && <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700" role="status">{unassignMessage}</p>}
             {unassignError && <p className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700" role="alert">{unassignError}</p>}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[['Assigned leads', assigned.length, 'text-stone-950'], ['Lead updates', updates.length, 'text-blue-700'], ['Follow-ups', followUps.length, 'text-amber-700'], ['Overdue', overdue.length, 'text-rose-700'], ['Pipeline', pipeline.length, 'text-stone-700'], ['Sales closed', sales.length, 'text-emerald-700'], ['Conversion', `${conversion}%`, 'text-emerald-700'], ['Rating average', assigned.filter((lead) => lead.rating).length ? `${(assigned.filter((lead) => lead.rating).reduce((sum, lead) => sum + lead.rating, 0) / assigned.filter((lead) => lead.rating).length).toFixed(1)}/5` : '0/5', 'text-amber-700']].map(([label, value, color]) => (
+          {loadError && <p className="mb-4 text-sm text-rose-700" role="alert">{loadError} <button className="underline" onClick={() => setRevision((value) => value + 1)} type="button">Retry</button></p>}
+          {!performance && !loadError && <p className="p-4 text-sm text-stone-500">Loading performance...</p>}
+          {performance && <><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[['Assigned leads', performance.assigned, 'text-stone-950'], ['Lead updates', performance.updates, 'text-blue-700'], ['Follow-ups', performance.followUps, 'text-amber-700'], ['Overdue', performance.overdue, 'text-rose-700'], ['Pipeline', performance.pipeline, 'text-stone-700'], ['Sales closed', performance.sales, 'text-emerald-700'], ['Conversion', `${performance.conversion}%`, 'text-emerald-700'], ['Rating average', `${performance.ratingAverage}/5`, 'text-amber-700']].map(([label, value, color]) => (
               <article className="rounded-xl border border-stone-200 bg-white p-4" key={label}>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">{label}</p>
                 <p className={`mt-2 text-2xl font-black ${color}`}>{value}</p>
@@ -420,7 +430,7 @@ function PerformanceModal({ leads, onClose, user, onUnassigned }) {
               {statuses.map((status) => (
                 <div className="flex items-center justify-between rounded-xl bg-stone-50 px-3 py-2.5 text-xs" key={status}>
                   <span className="font-semibold text-stone-600">{status}</span>
-                  <span className="font-black text-stone-950">{assigned.filter((lead) => lead.status === status).length}</span>
+                  <span className="font-black text-stone-950">{performance.statuses[status] || 0}</span>
                 </div>
               ))}
             </div>
@@ -428,7 +438,7 @@ function PerformanceModal({ leads, onClose, user, onUnassigned }) {
           <div className="mt-5 overflow-hidden rounded-2xl border border-stone-200 bg-white">
             <div className="border-b border-stone-100 p-4"><h3 className="font-bold text-stone-950">Recent assigned leads</h3></div>
             <div className="divide-y divide-stone-100">
-              {assigned.slice(0, 8).map((lead) => (
+              {performance.recentLeads.map((lead) => (
                 <div className="flex items-center justify-between gap-4 p-4" key={lead.id}>
                   <div>
                     <p className="text-sm font-bold text-stone-900">{lead.name}</p>
@@ -437,9 +447,10 @@ function PerformanceModal({ leads, onClose, user, onUnassigned }) {
                   <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' ? 'bg-rose-600 text-white' : 'bg-amber-100 text-amber-800'}`}>{lead.status}</span>
                 </div>
               ))}
-              {assigned.length === 0 && <p className="p-8 text-center text-sm text-stone-400">No leads assigned to this assistant.</p>}
+              {performance.assigned === 0 && <p className="p-8 text-center text-sm text-stone-400">No leads assigned to this assistant.</p>}
             </div>
           </div>
+          </>}
         </div>
       </section>
     </div>

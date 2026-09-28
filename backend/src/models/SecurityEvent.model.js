@@ -10,5 +10,6 @@ const securityEventSchema = new mongoose.Schema({
 }, { timestamps: true, versionKey: false })
 
 securityEventSchema.index({ createdAt: -1 })
+securityEventSchema.index({ userId: 1, role: 1, event: 1, createdAt: -1 })
 
 module.exports = mongoose.model('SecurityEvent', securityEventSchema)

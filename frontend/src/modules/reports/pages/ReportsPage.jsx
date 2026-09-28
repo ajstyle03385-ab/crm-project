@@ -84,7 +84,7 @@ function ReportsPage() {
   const [filters, setFilters] = useState({ from: '', to: '', project: '', source: '', status: '', rating: '' })
 
   useEffect(() => {
-    Promise.all([getLeads(), getProjects(), getAssistants()])
+    Promise.all([getLeads({ compact: false }), getProjects(), getAssistants()])
       .then(([leadResult, projectResult, assistantResult]) => {
         setLeads(leadResult.leads)
         setProjects(projectResult.projects)
