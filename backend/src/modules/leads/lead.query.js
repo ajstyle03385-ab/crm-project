@@ -9,9 +9,34 @@ const compactProjection = { interactionHistory: { $slice: -1 }, customFields: 0 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 function invalid(message) { return Object.assign(new Error(message), { status: 400, statusCode: 400 }) }
 
+function calendarRange(query, field) {
+  if (!query.from && !query.to) return []
+  const timezone = String(query.timezone || 'UTC')
+  try { new Intl.DateTimeFormat('en', { timeZone: timezone }) } catch { throw invalid('Invalid timezone') }
+  if (query.from && query.to && query.from > query.to) throw invalid('From date must be on or before To date')
+  const bounds = {}
+  const comparisons = []
+  for (const key of ['from', 'to']) {
+    if (!query[key]) continue
+    const day = String(query[key])
+    const date = new Date(`${day}T00:00:00Z`)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(+date) || date.toISOString().slice(0, 10) !== day) throw invalid('Invalid date filter')
+    bounds[key === 'from' ? '$gte' : '$lt'] = new Date(+date + (key === 'from' ? -86400000 : 172800000))
+    comparisons.push({ [key === 'from' ? '$gte' : '$lte']: [{ $dateToString: { date: `$${field}`, format: '%Y-%m-%d', timezone } }, day] })
+  }
+  return [{ [field]: bounds }, { $expr: { $and: comparisons } }]
+}
+
 function buildLeadFilter(query = {}) {
   const clauses = [{ archivedAt: null }]
   if (query.view === 'activity') clauses.push(activityFilter)
+  if (query.view === 'followUps') clauses.push({ status: { $nin: ['Closed', 'Sale Closed', 'Lost'] }, followUpAt: { $type: 'date' } })
+  if (query.view === 'new') clauses.push({ status: 'New', followUpAt: null })
+  if (query.view === 'pipeline') clauses.push({ status: { $nin: ['New', 'Closed', 'Sale Closed', 'Lost'] }, followUpAt: null })
+  if (query.view === 'sales') clauses.push({ status: 'Sale Closed' })
+  if (query.view === 'lost') clauses.push({ status: { $in: ['Lost', 'Closed'] } })
+  const dateField = ['createdAt', 'updatedAt', 'followUpAt'].includes(query.dateField) ? query.dateField : query.view === 'followUps' ? 'followUpAt' : query.view === 'activity' ? 'updatedAt' : 'createdAt'
+  clauses.push(...calendarRange(query, dateField))
   if (query.status) clauses.push({ status: query.status === 'Lost / Closed' ? { $in: ['Lost', 'Closed'] } : String(query.status) })
   if (query.source) clauses.push({ source: String(query.source) })
   for (const [key, field] of [['project', 'projectId'], ['assistant', 'assignedTo']]) {
@@ -54,14 +79,14 @@ function serializeCompactLead(lead) {
   return { ...rest, id: String(_id), projectId: String(lead.projectId), assignedTo: lead.assignedTo ? String(lead.assignedTo) : null, detailsLoaded: false }
 }
 
-async function readLeadPage(query = {}) {
-  const filter = buildLeadFilter(query)
+async function readLeadPage(query = {}, scope = {}) {
+  const filter = { $and: [buildLeadFilter(query), scope] }
   const pageSize = Math.min(100, Math.max(1, Math.trunc(Number(query.pageSize)) || 50))
   const requestedPage = Math.max(1, Math.trunc(Number(query.page)) || 1)
   const total = await Lead.countDocuments(filter)
   const pages = Math.max(1, Math.ceil(total / pageSize))
   const page = Math.min(requestedPage, pages)
-  const sort = query.view === 'activity' ? { updatedAt: -1, _id: -1 } : { createdAt: -1, _id: -1 }
+  const sort = query.view === 'followUps' ? { followUpAt: 1, _id: 1 } : query.view === 'activity' ? { updatedAt: -1, _id: -1 } : { createdAt: -1, _id: -1 }
   const leads = await Lead.find(filter, compactProjection).sort(sort).skip((page - 1) * pageSize).limit(pageSize).lean()
   return { leads: leads.map(serializeCompactLead), pagination: { page, pageSize, total, pages } }
 }

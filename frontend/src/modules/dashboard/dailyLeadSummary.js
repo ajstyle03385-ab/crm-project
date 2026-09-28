@@ -1,11 +1,17 @@
+const dateFormatters = new Map()
+
 export function crmDateKey(value, timezone = 'Asia/Karachi') {
   const date = new Date(value)
   if (!Number.isFinite(date.getTime())) return ''
-  let formatter
-  try {
-    formatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' })
-  } catch {
-    formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' })
+  let formatter = dateFormatters.get(timezone)
+  if (!formatter) {
+    try {
+      formatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' })
+    } catch {
+      formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' })
+    }
+    if (dateFormatters.size >= 8) dateFormatters.delete(dateFormatters.keys().next().value)
+    dateFormatters.set(timezone, formatter)
   }
   const parts = Object.fromEntries(formatter.formatToParts(date).map(({ type, value: part }) => [type, part]))
   return `${parts.year}-${parts.month}-${parts.day}`

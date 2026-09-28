@@ -1,10 +1,14 @@
 import { isScheduledLead, retryStatuses, canCloseSale } from '../../leads/workflow'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import ThemeToggle from '../../../Components/ThemeToggle'
-import { getAssignedLeads, getAssistantSettings, updateAssignedLeadTask } from '../../../services/crmApi'
+import { getAssignedLeadIndex, getAssignedLeadPage, getAssistantSettings, updateAssignedLeadTask } from '../../../services/crmApi'
 import { useBranding } from '../../../context/BrandingContext'
 import BrandLogo from '../../../Components/BrandLogo'
 import LeadDetailsModal from '../../leads/components/LeadDetailsModal'
+import LeadPagination from '../../leads/components/LeadPagination'
+import BulkLeadStatusModal from '../../leads/components/BulkLeadStatusModal'
+import { leadSelectionPage } from '../../leads/leadSelection'
+import useLeadPage from '../../../hooks/useLeadPage'
 import NewLeadModal from '../../leads/components/NewLeadModal'
 import useDailyLeadSummary from '../../../hooks/useDailyLeadSummary'
 import useLeadArrivals from '../../../hooks/useLeadArrivals'
@@ -29,11 +33,15 @@ function AssistantDashboard({ user, onLogout }) {
   const [leadDialogMode, setLeadDialogMode] = useState('details')
   const [pendingCall, setPendingCall] = useState(null)
   const [callReminderLeadId, setCallReminderLeadId] = useState('')
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [activeList, setActiveList] = useState('new')
   const [leadFilters, setLeadFilters] = useState({ from: '', to: '', project: '' })
   const [datePreset, setDatePreset] = useState('all')
+  const [dateField, setDateField] = useState('createdAt')
+  const [leadRevision, setLeadRevision] = useState(0)
+  const [selection, setSelection] = useState({ key: '', ids: [] })
+  const [bulkLeads, setBulkLeads] = useState(null)
+  const [bulkMessage, setBulkMessage] = useState('')
   const [newLeadAlert, setNewLeadAlert] = useState(null)
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted')
   const [crmSettings, setCrmSettings] = useState({ notifyNewLead: true, notifyFollowUpDue: true, notifyOverdue: true, followUpReminderHours: 24, defaultCommissionPercent: 0 })
@@ -65,27 +73,33 @@ function AssistantDashboard({ user, onLogout }) {
   }
 
   useEffect(() => {
-    const loadLeads = () => getAssignedLeads().then((result) => {
-      const incomingLeads = result.leads
-      const newlyAssigned = recordLeadArrivals(incomingLeads)
-      const dailyNotification = recordDailyLeadVisit(incomingLeads, branding.timezone)
-      if (!dailyNotification) {
-        if (newlyAssigned.length > 0) {
-          const newestLead = newlyAssigned[0]
-          if (crmSettings.notifyNewLead) setNewLeadAlert(newestLead)
-        }
-      }
-      setLeads(incomingLeads)
-    }).catch((requestError) => setError(requestError.message)).finally(() => setLoading(false))
-    loadLeads()
-    getAssistantSettings().then((result) => setCrmSettings(result.settings)).catch(() => {})
-    const interval = window.setInterval(loadLeads, 10000)
-    window.addEventListener('focus', loadLeads)
-    return () => {
-      window.clearInterval(interval)
-      window.removeEventListener('focus', loadLeads)
+    let active = true
+    let pending = false
+    const loadLeads = async () => {
+      if (pending || document.hidden) return
+      pending = true
+      try {
+        const result = await getAssignedLeadIndex()
+        if (!active) return
+        const newlyAssigned = recordLeadArrivals(result.leads)
+        const dailyNotification = recordDailyLeadVisit(result.leads, branding.timezone)
+        if (!dailyNotification && newlyAssigned.length && crmSettings.notifyNewLead) setNewLeadAlert(newlyAssigned[0])
+        setLeads(result.leads)
+      } catch (requestError) { if (active) setError(requestError.message) }
+      finally { pending = false }
     }
-  }, [crmSettings.notifyNewLead, branding.timezone, recordDailyLeadVisit, recordLeadArrivals])
+    loadLeads()
+    const interval = window.setInterval(loadLeads, 30000)
+    window.addEventListener('focus', loadLeads)
+    document.addEventListener('visibilitychange', loadLeads)
+    return () => { active = false; window.clearInterval(interval); window.removeEventListener('focus', loadLeads); document.removeEventListener('visibilitychange', loadLeads) }
+  }, [crmSettings.notifyNewLead, branding.timezone, recordDailyLeadVisit, recordLeadArrivals, leadRevision])
+
+  useEffect(() => {
+    let active = true
+    getAssistantSettings().then((result) => { if (active) setCrmSettings(result.settings) }).catch(() => {})
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     if (!newLeadAlert) return undefined
@@ -119,7 +133,7 @@ function AssistantDashboard({ user, onLogout }) {
   }, [leads, crmSettings.followUpReminderHours, crmSettings.notifyFollowUpDue, crmSettings.notifyOverdue])
 
   const handleRealtimeNotification = () => {
-    getAssignedLeads().then((result) => setLeads(result.leads)).catch(() => {})
+    setLeadRevision((value) => value + 1)
   }
 
   const handleNotificationClickFromSw = (data) => {
@@ -151,6 +165,7 @@ function AssistantDashboard({ user, onLogout }) {
   }
 
   const updated = (lead) => {
+    setLeadRevision((value) => value + 1)
     setArrivalSummary(null)
     setCallReminderLeadId((current) => current === lead.id ? '' : current)
     setPendingCall((current) => current?.leadId === lead.id ? null : current)
@@ -166,14 +181,15 @@ function AssistantDashboard({ user, onLogout }) {
   const changeTask = async (lead, task) => {
     try {
       const result = await updateAssignedLeadTask(lead.id, task)
+      setLeadRevision((value) => value + 1)
       setLeads((current) => current.map((item) => item.id === lead.id ? result.lead : item))
     } catch (requestError) {
       setError(requestError.message)
     }
   }
 
-  const newLeads = leads.filter((lead) => lead.status === 'New' && !lead.followUpAt)
-  const followUps = leads.filter(isScheduledLead)
+  const newLeads = useMemo(() => leads.filter((lead) => lead.status === 'New' && !lead.followUpAt), [leads])
+  const followUps = useMemo(() => leads.filter(isScheduledLead), [leads])
   const followUpsDueToday = followUps
     .filter((lead) => new Date(lead.followUpAt).toDateString() === new Date().toDateString())
     .sort((first, second) => new Date(first.followUpAt) - new Date(second.followUpAt))
@@ -181,10 +197,28 @@ function AssistantDashboard({ user, onLogout }) {
   const timezone = exportTimezone(branding.timezone)
   const effectiveFilters = datePreset === 'custom' ? leadFilters : { ...leadFilters, ...leadDatePreset(datePreset, timezone) }
   const invalidRange = Boolean(effectiveFilters.from && effectiveFilters.to && effectiveFilters.from > effectiveFilters.to)
-  const filteredLeads = filterExportLeads(leads, effectiveFilters, timezone)
-  const leadLists = exportLeadLists(filteredLeads)
-  const visibleLeads = arrivalSummary ? filteredLeads.filter((lead) => matchesLeadSummary(lead, arrivalSummary.range)) : leadLists[activeList]
-  const projects = [...new Map(leads.map((lead) => [lead.projectId, lead.projectName])).entries()].sort((first, second) => first[1].localeCompare(second[1]))
+  const filterDateField = arrivalSummary ? 'createdAt' : dateField
+  const { from: filterFrom, to: filterTo, project: filterProject } = effectiveFilters
+  const filteredLeads = useMemo(() => filterExportLeads(leads, { from: filterFrom, to: filterTo, project: filterProject }, timezone, filterDateField), [leads, filterFrom, filterTo, filterProject, timezone, filterDateField])
+  const leadLists = useMemo(() => exportLeadLists(filteredLeads), [filteredLeads])
+  const visibleLeads = useMemo(() => arrivalSummary ? filteredLeads.filter((lead) => matchesLeadSummary(lead, arrivalSummary.range)) : leadLists[activeList], [arrivalSummary, filteredLeads, leadLists, activeList])
+  const pageKey = JSON.stringify([activeList, effectiveFilters, arrivalSummary, dateField])
+  const pageResult = useLeadPage({ ...effectiveFilters, timezone, dateField: filterDateField, view: arrivalSummary ? 'all' : activeList, pageSize: 10, ...(arrivalSummary ? { summaryIds: visibleLeads.map((lead) => lead.id) } : {}) }, leadRevision, getAssignedLeadPage)
+  const { pagination, loading, error: pageError, setPage } = pageResult
+  const { pageLeads, selectionKey, selectedIds, selectedLeads } = leadSelectionPage(pageResult.leads, pageKey, null, selection, pagination)
+  useEffect(() => { setSelection({ key: selectionKey, ids: [] }) }, [selectionKey])
+  const toggleLead = (id, checked) => setSelection({ key: selectionKey, ids: checked ? [...new Set([...selectedIds, id])] : selectedIds.filter((value) => value !== id) })
+  const handleBulkUpdated = (result) => {
+    const byId = new Map(result.leads.map((lead) => [lead.id, lead]))
+    setLeads((current) => current.map((lead) => byId.get(lead.id) || lead))
+    setSelection({ key: '', ids: [] })
+    setBulkMessage(result.message)
+    setError(result.failed.length ? result.failed.map((item) => `${item.name}: ${item.message}`).join(' ') : '')
+    setCallReminderLeadId((current) => byId.has(current) ? '' : current)
+    setPendingCall((current) => current && byId.has(current.leadId) ? null : current)
+    setLeadRevision((value) => value + 1)
+  }
+  const projects = useMemo(() => [...new Map(leads.map((lead) => [lead.projectId, lead.projectName])).entries()].sort((first, second) => first[1].localeCompare(second[1])), [leads])
   const resetLeadFilters = () => {
     setLeadFilters({ from: '', to: '', project: '' })
     setDatePreset('all')
@@ -227,6 +261,7 @@ function AssistantDashboard({ user, onLogout }) {
       </header>
       {leadCreatedMessage && <p className="mx-4 mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700 sm:mx-8" role="status">{leadCreatedMessage}</p>}
       <NewLeadModal mode="assistant" open={addLeadOpen} onClose={() => setAddLeadOpen(false)} onCreated={({ lead }) => {
+        setLeadRevision((value) => value + 1)
         setLeads((current) => [lead, ...current.filter((item) => item.id !== lead.id)])
         setArrivalSummary(null)
         setActiveList('new')
@@ -251,7 +286,7 @@ function AssistantDashboard({ user, onLogout }) {
               <button className="shrink-0 rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white" onClick={() => setActiveList('followUps')} type="button">View all</button>
             </div>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              {overdue.map((lead) => (
+              {overdue.slice(0, 5).map((lead) => (
                 <button className="rounded-xl border border-rose-200 bg-white p-3 text-left transition hover:border-rose-500" key={lead.id} onClick={() => { setActiveList('followUps'); setSelectedLead(lead) }} type="button">
                   <span className="block text-sm font-bold text-stone-950">{lead.name}</span>
                   <span className="mt-1 block text-xs font-semibold text-rose-700">Overdue since {new Date(lead.followUpAt).toLocaleString()} · {lead.projectName}</span>
@@ -268,7 +303,7 @@ function AssistantDashboard({ user, onLogout }) {
               <button className="shrink-0 rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white" onClick={() => setActiveList('followUps')} type="button">View all</button>
             </div>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              {followUpsDueToday.map((lead) => (
+              {followUpsDueToday.slice(0, 5).map((lead) => (
                 <button className="rounded-xl border border-blue-200 bg-white p-3 text-left transition hover:border-blue-500" key={lead.id} onClick={() => { setActiveList('followUps'); setSelectedLead(lead) }} type="button">
                   <span className="block text-sm font-bold text-stone-950">Follow up with {lead.name}</span>
                   <span className="mt-1 block text-xs font-semibold text-blue-700">{new Date(lead.followUpAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {lead.projectName} · {lead.phone}</span>
@@ -301,10 +336,10 @@ function AssistantDashboard({ user, onLogout }) {
             </button>
           ))}
         </div>
-        {error && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
+        {(error || pageError) && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error || pageError}</p>}
         {loading ? <p className="mt-6 text-sm text-stone-500">Loading assigned leads...</p> : (
           <>
-          <LeadExportFilters filters={effectiveFilters} preset={datePreset} projects={projects} timezone={timezone} count={visibleLeads.length} listLabel={arrivalSummary ? 'Daily summary' : listLabels[activeList]} invalidRange={invalidRange}
+          <LeadExportFilters dateField={arrivalSummary ? 'createdAt' : dateField} onDateField={(value) => { setDateField(value); setArrivalSummary(null) }} filters={effectiveFilters} preset={datePreset} projects={projects} timezone={timezone} count={pagination.total} listLabel={arrivalSummary ? 'Daily summary' : listLabels[activeList]} invalidRange={invalidRange}
             onPreset={(preset) => {
               setLeadFilters((current) => ({ ...current, ...leadDatePreset(preset, timezone) }))
               setDatePreset(preset)
@@ -319,24 +354,30 @@ function AssistantDashboard({ user, onLogout }) {
           />
           <div className="mt-4 grid gap-2 rounded-2xl border border-stone-200 bg-white p-2 shadow-sm sm:grid-cols-3 lg:grid-cols-6">
             {Object.entries(listLabels).map(([key, label]) => (
-              <button className={`flex items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition ${!arrivalSummary && activeList === key ? 'bg-stone-950 text-white' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-950'}`} key={key} onClick={() => { setArrivalSummary(null); setActiveList(key) }} type="button">
+              <button className={`flex items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition ${!arrivalSummary && activeList === key ? 'bg-stone-950 text-white' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-950'}`} key={key} onClick={() => { setArrivalSummary(null); setActiveList(key); setDateField(key === 'followUps' ? 'followUpAt' : key === 'pipeline' ? 'updatedAt' : 'createdAt') }} type="button">
                 <span>{label}</span>
                 <span className={`rounded-full px-2 py-0.5 text-[10px] ${activeList === key ? 'bg-amber-400 text-stone-950' : 'bg-stone-100 text-stone-600'}`}>{leadLists[key].length}</span>
               </button>
             ))}
           </div>
-          {arrivalSummary && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4"><p className="text-sm font-semibold text-blue-900">Daily summary: {visibleLeads.length} assigned lead{visibleLeads.length === 1 ? '' : 's'}</p><button className="text-xs font-bold text-blue-800 underline" onClick={() => setArrivalSummary(null)} type="button">Show all lists</button></div>}
+          {arrivalSummary && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4"><p className="text-sm font-semibold text-blue-900">Daily summary: {pagination.total} assigned lead{visibleLeads.length === 1 ? '' : 's'}</p><button className="text-xs font-bold text-blue-800 underline" onClick={() => setArrivalSummary(null)} type="button">Show all lists</button></div>}
+          {bulkMessage && <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{bulkMessage}</p>}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-4">
+            <span className="text-sm text-stone-600">{selectedLeads.length} selected / 10 leads per page</span>
+            <div className="flex gap-3"><button className="text-sm font-bold text-stone-600 disabled:opacity-40" disabled={!selectedLeads.length} onClick={() => setSelection({ key: '', ids: [] })} type="button">Clear selection</button><button className="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950 disabled:opacity-40" disabled={!selectedLeads.length} onClick={() => setBulkLeads(selectedLeads)} type="button">Change status ({selectedLeads.length})</button></div>
+          </div>
           <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[920px] text-left text-sm">
                 <thead className="bg-stone-50 text-[10px] uppercase tracking-wider text-stone-400">
-                  <tr><th className="px-5 py-3">Lead name</th><th className="px-4 py-3">Phone number</th><th className="px-4 py-3">Project</th><th className="px-4 py-3">Contact</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Task</th><th className="px-5 py-3 text-right">Action</th></tr>
+                  <tr><th className="px-4 py-3"><input aria-label="Select all leads on this page" type="checkbox" checked={pageLeads.length > 0 && selectedLeads.length === pageLeads.length} ref={(element) => { if (element) element.indeterminate = selectedLeads.length > 0 && selectedLeads.length < pageLeads.length }} disabled={!pageLeads.length} onChange={(event) => setSelection({ key: selectionKey, ids: event.target.checked ? pageLeads.map((lead) => lead.id) : [] })} /></th><th className="px-5 py-3">Lead name</th><th className="px-4 py-3">Phone number</th><th className="px-4 py-3">Project</th><th className="px-4 py-3">Contact</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Task</th><th className="px-5 py-3 text-right">Action</th></tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
-                  {visibleLeads.map((lead) => {
+                  {pageLeads.map((lead) => {
                     const contacted = !retryStatuses.includes(lead.status) && (Boolean(lead.lastContactAt) || lead.status !== 'New')
                     return (
                       <tr className="transition hover:bg-amber-50/40" key={lead.id}>
+                        <td className="px-4 py-4"><input aria-label={`Select ${lead.name}`} type="checkbox" checked={selectedIds.includes(lead.id)} onChange={(event) => toggleLead(lead.id, event.target.checked)} /></td>
                         <td className="px-5 py-4 font-bold text-stone-950">{lead.name}<span className="mt-1 block whitespace-nowrap text-[10px] font-normal text-stone-500">Received: {formatLeadExportDate(lead.createdAt, timezone) || 'Unknown'}</span></td>
                         <td className="px-4 py-4">{lead.phone?.trim() ? (
                           <div className="flex items-center gap-2 whitespace-nowrap">
@@ -371,14 +412,16 @@ function AssistantDashboard({ user, onLogout }) {
                       </tr>
                     )
                   })}
-                  {visibleLeads.length === 0 && <tr><td className="px-5 py-12 text-center text-sm text-stone-400" colSpan="7">{invalidRange ? 'Choose a valid date range to view leads.' : 'No leads match this list and filters. Try another date range, project, or the All Leads tab.'}</td></tr>}
+                  {pageLeads.length === 0 && <tr><td className="px-5 py-12 text-center text-sm text-stone-400" colSpan="8">{invalidRange ? 'Choose a valid date range to view leads.' : 'No leads match this list and filters. Try another date range, project, or the All Leads tab.'}</td></tr>}
                 </tbody>
               </table>
             </div>
+            <LeadPagination pagination={pagination} onPageChange={setPage} loading={loading} />
           </div>
           </>
         )}
       </div>
+      {bulkLeads && <BulkLeadStatusModal leads={bulkLeads} defaultCommission={crmSettings.defaultCommissionPercent} onClose={() => setBulkLeads(null)} onUpdated={handleBulkUpdated} />}
       <LeadDetailsModal key={`${selectedLead?.id || ''}:${leadDialogMode}`} assistantMode defaultCommission={crmSettings.defaultCommissionPercent} mode={leadDialogMode} lead={selectedLead} onClose={() => { setSelectedLead(null); setLeadDialogMode('details') }} onUpdated={updated} onRequestUpdate={() => setLeadDialogMode('update')} onCall={remindAfterCall} />
       {callReminderLead && !(selectedLead?.id === callReminderLead.id && leadDialogMode === 'update') && (
         <section className="fixed bottom-4 left-4 right-4 z-[60] rounded-2xl border border-amber-200 bg-white p-4 shadow-2xl sm:left-auto sm:w-96" aria-label="Call update reminder">

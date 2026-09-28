@@ -1,36 +1,30 @@
-import { isScheduledLead, retryStatuses, canCloseSale } from '../workflow'
-import { useEffect, useMemo, useState } from 'react'
-import { getAssistants, getLeads } from '../../../services/crmApi'
+import { retryStatuses, canCloseSale } from '../workflow'
+import { useEffect, useState } from 'react'
+import { getAssistants } from '../../../services/crmApi'
 import LeadDetailsModal from '../components/LeadDetailsModal'
+import LeadDateRangeFilters from '../components/LeadDateRangeFilters'
+import LeadPagination from '../components/LeadPagination'
+import useLeadPage from '../../../hooks/useLeadPage'
+import { useBranding } from '../../../context/BrandingContext'
+import { exportTimezone } from '../leadExport'
 
 function FollowUpsPage({ onLeadUpdated }) {
-  const [leads, setLeads] = useState([])
+  const { branding } = useBranding()
+  const timezone = exportTimezone(branding.timezone)
+  const [dates, setDates] = useState({ from: '', to: '' })
+  const { leads: followUps, loading, error, pagination, setPage, refresh } = useLeadPage({ ...dates, timezone, view: 'followUps', pageSize: 10 })
   const [selectedLead, setSelectedLead] = useState(null)
   const [leadMode, setLeadMode] = useState('full')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [assistants, setAssistants] = useState([])
 
   useEffect(() => {
-    const loadLeads = () => getLeads()
-      .then((result) => setLeads(result.leads))
-      .catch((requestError) => setError(requestError.message))
-      .finally(() => setLoading(false))
-    loadLeads()
-    getAssistants().then((result) => setAssistants(result.users)).catch(() => {})
-    const interval = window.setInterval(loadLeads, 10000)
-    return () => window.clearInterval(interval)
+    let active = true
+    getAssistants().then((result) => { if (active) setAssistants(result.users) }).catch(() => {})
+    return () => { active = false }
   }, [])
 
-  const followUps = useMemo(
-    () => leads
-      .filter(isScheduledLead)
-      .sort((first, second) => new Date(first.followUpAt) - new Date(second.followUpAt)),
-    [leads],
-  )
-
   const updateLead = (updatedLead) => {
-    setLeads((current) => current.map((lead) => lead.id === updatedLead.id ? updatedLead : lead))
+    refresh()
     setSelectedLead(updatedLead)
     onLeadUpdated?.(updatedLead)
   }
@@ -46,15 +40,16 @@ function FollowUpsPage({ onLeadUpdated }) {
           <h2 className="text-2xl font-bold text-stone-950">Follow-ups</h2>
           <p className="mt-1 text-sm text-stone-500">Scheduled lead calls, ratings and sales notes in one place.</p>
         </div>
-        <span className="w-fit rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{followUps.length} scheduled</span>
+        <span className="w-fit rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{pagination.total} scheduled</span>
       </div>
 
+      <LeadDateRangeFilters {...dates} timezone={timezone} label="Scheduled follow-up date" onChange={setDates} />
       {error && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
       {loading ? (
         <p className="mt-6 text-sm text-stone-500">Loading follow-ups...</p>
       ) : followUps.length === 0 ? (
         <div className="mt-6 grid min-h-80 place-items-center rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center">
-          <div><p className="text-lg font-bold text-stone-950">No follow-ups scheduled</p><p className="mt-2 text-sm text-stone-500">Open any lead, set its rating and follow-up date, then it will appear here automatically.</p></div>
+          <div><p className="text-lg font-bold text-stone-950">{dates.from || dates.to ? 'No follow-ups in this date range' : 'No follow-ups scheduled'}</p><p className="mt-2 text-sm text-stone-500">Open any lead, set its rating and follow-up date, then it will appear here automatically.</p></div>
         </div>
       ) : (
         <div className="mt-6 grid gap-4 xl:grid-cols-2">
@@ -88,7 +83,8 @@ function FollowUpsPage({ onLeadUpdated }) {
           })}
         </div>
       )}
-      <LeadDetailsModal lead={selectedLead} mode={leadMode} onClose={() => setSelectedLead(null)} onUpdated={updateLead} />
+      <LeadPagination pagination={pagination} onPageChange={setPage} loading={loading} />
+      <LeadDetailsModal lead={selectedLead} mode={leadMode} onArchived={(id) => { const lead = followUps.find((item) => item.id === id); if (lead) onLeadUpdated?.({ ...lead, archivedAt: new Date().toISOString() }); setSelectedLead(null); refresh() }} onClose={() => setSelectedLead(null)} onUpdated={updateLead} />
     </section>
   )
 }

@@ -3,13 +3,18 @@ import { getAssistants } from '../../../services/crmApi'
 import LeadDetailsModal from '../components/LeadDetailsModal'
 import LeadPagination from '../components/LeadPagination'
 import useLeadPage from '../../../hooks/useLeadPage'
+import LeadDateRangeFilters from '../components/LeadDateRangeFilters'
+import { useBranding } from '../../../context/BrandingContext'
+import { exportTimezone } from '../leadExport'
 import { isFinishedLead, isScheduledLead, canCloseSale } from '../workflow'
 
 const statuses = ['No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost / Closed']
-const emptyFilters = { status: '', assistant: '', query: '' }
+const emptyFilters = { status: '', assistant: '', query: '', from: '', to: '' }
 const formatDate = (value) => value && Number.isFinite(new Date(value).getTime()) ? new Date(value).toLocaleString() : 'Not recorded'
 
 function LeadActivityPage({ onLeadUpdated }) {
+  const { branding } = useBranding()
+  const timezone = exportTimezone(branding.timezone)
   const [assistants, setAssistants] = useState([])
   const [selectedLead, setSelectedLead] = useState(null)
   const [reopening, setReopening] = useState(false)
@@ -17,7 +22,7 @@ function LeadActivityPage({ onLeadUpdated }) {
   const [assistantError, setAssistantError] = useState('')
   const [filters, setFilters] = useState(emptyFilters)
 
-  const { leads, loading, error, pagination, setPage, refresh } = useLeadPage({ ...filters, view: 'activity' })
+  const { leads, loading, error, pagination, setPage, refresh } = useLeadPage({ ...filters, view: 'activity', timezone, pageSize: 10 })
   const filteredLeads = leads
   useEffect(() => {
     let active = true
@@ -63,6 +68,7 @@ function LeadActivityPage({ onLeadUpdated }) {
         {hasFilters && <button className="w-fit text-xs font-bold text-amber-800 underline" onClick={() => setFilters(emptyFilters)} type="button">Clear filters</button>}
       </div>
 
+      <LeadDateRangeFilters from={filters.from} to={filters.to} timezone={timezone} label="Activity / last updated date" onChange={(dates) => setFilters((current) => ({ ...current, ...dates }))} />
       {(error || assistantError) && <p className="mt-4 rounded-xl bg-rose-50 p-4 text-sm text-rose-700" role="alert">{error || `Assistant list could not be loaded: ${assistantError}`}</p>}
       {loading ? <p className="mt-6 text-sm text-stone-500">Loading lead activity...</p> : filteredLeads.length === 0 ? (
         <div className="mt-6 rounded-2xl border border-dashed border-stone-300 bg-white px-6 py-16 text-center">

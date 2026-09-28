@@ -11,6 +11,7 @@ test('lead filters reject invalid IDs, dates and timezones', () => {
   for (const query of [{ assistant: 'invalid' }, { project: 'invalid' }, { date: '2026-02-31' }, { date: '2026-01-01', timezone: 'invalid' }, { receivedFrom: 'invalid' }]) {
     assert.throws(() => buildLeadFilter(query), { status: 400 })
   }
+  for (const query of [{ from: '2026-02-31' }, { from: '2026-09-28', to: '2026-09-27' }, { to: '2026-09-28', timezone: 'invalid' }]) assert.throws(() => buildLeadFilter(query), { status: 400 })
 })
 
 test('paged leads preserve filters, history details, complete exports and performance totals', {
@@ -51,6 +52,10 @@ test('paged leads preserve filters, history details, complete exports and perfor
     assert.equal((await readLeadPage({ date: '2026-09-28', timezone: 'Asia/Karachi' })).pagination.total, 123)
     assert.equal((await readLeadPage({ date: '2026-09-28', timezone: 'UTC' })).pagination.total, 0)
     assert.equal((await readLeadPage({ query: '.*' })).pagination.total, 0)
+    assert.equal((await readLeadPage({ view: 'activity', from: '2026-09-28', to: '2026-09-28', timezone: 'Asia/Karachi' })).pagination.total, 122)
+    assert.equal((await readLeadPage({ view: 'activity', from: '2026-09-28', to: '2026-09-28', timezone: 'UTC' })).pagination.total, 0)
+    assert.equal((await readLeadPage({ view: 'followUps', from: '2025-01-01', to: '2025-01-01', timezone: 'Asia/Karachi' })).pagination.total, 121)
+    assert.equal((await readLeadPage({ view: 'followUps', from: '2026-09-28' })).pagination.total, 0, 'follow-up filtering uses scheduled date, not received date')
     const exportPages = await Promise.all([1, 2].map((page) => readLeadPage({ page, pageSize: 100, project: String(projectId) })))
     assert.equal(exportPages.flatMap((result) => result.leads).length, 123)
     const { performance } = await invoke(assistantPerformance, { params: { id: String(assignedTo) } })

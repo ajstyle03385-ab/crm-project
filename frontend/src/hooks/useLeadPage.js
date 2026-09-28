@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getLeadPage } from '../services/crmApi'
 
-export default function useLeadPage(params, refreshKey = 0) {
+export default function useLeadPage(params, refreshKey = 0, fetchPage = getLeadPage) {
   const [search, setSearch] = useState(params.query || '')
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(params.query || ''), 250)
@@ -23,7 +23,7 @@ export default function useLeadPage(params, refreshKey = 0) {
       if (pending || document.hidden) return
       pending = true
       try {
-        const data = await getLeadPage({ ...JSON.parse(filtersKey), page, pageSize: 50 }, { signal: controller.signal })
+        const data = await fetchPage({ pageSize: 50, ...JSON.parse(filtersKey), page }, { signal: controller.signal })
         if (!controller.signal.aborted) { setResult({ key: requestKey, data }); setError('') }
       } catch (error) {
         if (!controller.signal.aborted) setError(error.message)
@@ -42,11 +42,11 @@ export default function useLeadPage(params, refreshKey = 0) {
       window.removeEventListener('focus', load)
       document.removeEventListener('visibilitychange', load)
     }
-  }, [filtersKey, page, requestKey, refreshKey, revision])
+  }, [filtersKey, page, requestKey, refreshKey, revision, fetchPage])
 
   const data = result?.key === requestKey ? result.data : null
   return {
-    leads: data?.leads || [], pagination: data?.pagination || { page, pages: 1, total: 0, pageSize: 50 },
+    leads: data?.leads || [], pagination: data?.pagination || { page, pages: 1, total: 0, pageSize: params.pageSize || 50 },
     loading: !data && settledKey !== requestKey, error,
     setPage: (page) => setPosition({ key: filtersKey, page }),
     refresh: () => setRevision((current) => current + 1),

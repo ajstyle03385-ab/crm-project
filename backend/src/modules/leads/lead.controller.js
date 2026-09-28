@@ -279,7 +279,7 @@ async function updateLeadFollowUp(request, response, next) {
 
 async function updateLeadActivity(request, response, next) {
   try {
-    const crmSettings = await Setting.findOne({ key: 'crm' })
+    const crmSettings = request.activitySettings || await Setting.findOne({ key: 'crm' })
     const allowedStatuses = ['New', 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Closed', 'Sale Closed', 'Lost']
     const status = String(request.body.status || '').trim()
     const contactNote = String(request.body.contactNote || '').trim()
@@ -331,7 +331,7 @@ async function updateLeadActivity(request, response, next) {
     const contactedAt = new Date()
     const actor = request.assistant || request.admin
     const activityNote = contactNote || `Sale closed for ${saleProperty} at ${saleAmount}`
-    const existingLead = await Lead.findById(request.params.id)
+    const existingLead = request.activityLead || await Lead.findById(request.params.id)
     if (!existingLead) {
       return response.status(404).json({ success: false, message: 'Lead not found' })
     }
@@ -366,6 +366,11 @@ async function updateLeadActivity(request, response, next) {
         saleClosedByName: actor?.name || 'Admin',
       })
     }
+    // Internal bulk preparation validates every selected lead before any write.
+    if (request.prepareActivityUpdate) return response.json({ leadUpdate, history: {
+      method: 'Update', note: activityNote, status: finalStatus, rating, contactedAt,
+      updatedById: actor?.id || null, updatedByName: actor?.name || 'Admin',
+    } })
     const lead = await Lead.findByIdAndUpdate(
       request.params.id,
       {

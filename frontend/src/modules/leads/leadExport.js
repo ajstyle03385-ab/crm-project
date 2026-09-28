@@ -26,12 +26,12 @@ export function leadDatePreset(preset, timezone, now = new Date()) {
   return { from: '', to: '' }
 }
 
-export function filterExportLeads(leads, { from = '', to = '', project = '' }, timezone) {
+export function filterExportLeads(leads, { from = '', to = '', project = '' }, timezone, dateField = 'createdAt') {
   if (from && to && from > to) return []
   return leads.filter((lead) => {
     if (project && lead.projectId !== project) return false
     if (!from && !to) return true
-    const day = lead.createdAt ? crmDateKey(lead.createdAt, timezone) : ''
+    const day = lead[dateField] ? crmDateKey(lead[dateField], timezone) : ''
     return Boolean(day) && (!from || day >= from) && (!to || day <= to)
   })
 }
