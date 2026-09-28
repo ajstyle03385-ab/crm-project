@@ -5,6 +5,8 @@ import LeadDetailsModal from '../components/LeadDetailsModal'
 import LeadDateRangeFilters from '../components/LeadDateRangeFilters'
 import LeadPagination from '../components/LeadPagination'
 import useLeadPage from '../../../hooks/useLeadPage'
+import useAdminLeadSelection from '../../../hooks/useAdminLeadSelection'
+import AdminLeadBulkActions from '../components/AdminLeadBulkActions'
 import { useBranding } from '../../../context/BrandingContext'
 import { exportTimezone } from '../leadExport'
 
@@ -33,6 +35,8 @@ function FollowUpsPage({ onLeadUpdated }) {
   const today = now.toDateString()
   const assistantNames = Object.fromEntries(assistants.map((assistant) => [assistant.id, assistant.name]))
 
+  const bulkSelection = useAdminLeadSelection(followUps, pagination, dates, onLeadUpdated, refresh)
+
   return (
     <section>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -45,6 +49,7 @@ function FollowUpsPage({ onLeadUpdated }) {
 
       <LeadDateRangeFilters {...dates} timezone={timezone} label="Scheduled follow-up date" onChange={setDates} />
       {error && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
+      <AdminLeadBulkActions selection={bulkSelection} loading={loading} leadCount={followUps.length} />
       {loading ? (
         <p className="mt-6 text-sm text-stone-500">Loading follow-ups...</p>
       ) : followUps.length === 0 ? (
@@ -59,6 +64,7 @@ function FollowUpsPage({ onLeadUpdated }) {
             const dueToday = date.toDateString() === today
             return (
               <article className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm transition hover:border-amber-300 hover:shadow-md" key={lead.id}>
+              <label className="flex items-center gap-2 border-b border-stone-100 px-5 py-3 text-xs font-bold text-stone-600"><input aria-label={`Select ${lead.name}`} type="checkbox" checked={bulkSelection.selectedIds.includes(lead.id)} onChange={(event) => bulkSelection.toggle(lead.id, event.target.checked)} />Select lead</label>
               <button className="w-full p-5 text-left" onClick={() => { setLeadMode('full'); setSelectedLead(lead) }} type="button">
                 <div className="flex items-start justify-between gap-4">
                   <div>

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { bulkUpdateAssignedStatus } from '../../../services/crmApi'
+import { bulkUpdateAssignedStatus, bulkUpdateLeadStatus } from '../../../services/crmApi'
 import { finishedStatuses, retryStatuses } from '../workflow'
 
 const statuses = ['New', 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost', 'Closed']
 const inputClass = 'mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm font-normal'
 
-export default function BulkLeadStatusModal({ leads, defaultCommission = 0, onClose, onUpdated }) {
+export default function BulkLeadStatusModal({ leads, defaultCommission = 0, assistantMode = true, onClose, onUpdated }) {
   const [status, setStatus] = useState('Contacted')
   const [contactNote, setContactNote] = useState('')
   const [closeReason, setCloseReason] = useState('')
@@ -33,7 +33,8 @@ export default function BulkLeadStatusModal({ leads, defaultCommission = 0, onCl
     setSaving(true)
     setError('')
     try {
-      const result = await bulkUpdateAssignedStatus({
+      const updateStatus = assistantMode ? bulkUpdateAssignedStatus : bulkUpdateLeadStatus
+      const result = await updateStatus({
         leads: leads.map(({ id, updatedAt }) => ({ id, updatedAt })), status, contactNote, closeReason,
         followUpMode: retry ? 'schedule' : followUpMode,
         followUpAt: scheduling && followUpAt ? new Date(followUpAt).toISOString() : null, followUpNote, saleDetails,

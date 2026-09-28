@@ -1,9 +1,10 @@
-function LeadTableRow({ lead, onOpen }) {
+function LeadTableRow({ lead, onOpen, selected = false, onSelect }) {
   return (
     <tr
       className="cursor-pointer transition hover:bg-amber-50/60 focus-within:bg-amber-50/60"
       onClick={() => onOpen(lead)}
     >
+      {onSelect && <td className="px-4 py-4" onClick={(event) => event.stopPropagation()}><input aria-label={`Select ${lead.name}`} type="checkbox" checked={selected} onChange={(event) => onSelect(lead.id, event.target.checked)} /></td>}
       <td className="px-6 py-4">
         <button className="text-left" onClick={() => onOpen(lead)} type="button">
           <span className="block font-bold text-stone-900">{lead.name}</span>

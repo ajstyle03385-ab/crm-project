@@ -5,6 +5,8 @@ import LeadDetailsModal from '../components/LeadDetailsModal'
 import LeadTableRow from '../components/LeadTableRow'
 import LeadPagination from '../components/LeadPagination'
 import useLeadPage from '../../../hooks/useLeadPage'
+import useAdminLeadSelection from '../../../hooks/useAdminLeadSelection'
+import AdminLeadBulkActions from '../components/AdminLeadBulkActions'
 import { useBranding } from '../../../context/BrandingContext'
 import { crmDateKey } from '../../dashboard/dailyLeadSummary'
 import { downloadLeadCsv, exportTimezone } from '../leadExport'
@@ -26,7 +28,7 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
   const timezone = exportTimezone(timezoneFilter || branding.timezone)
   const hasActiveFilters = Boolean(projectFilter || dateFilter || receivedFrom || receivedTo || filters.query.trim() || filters.status || filters.source || filters.assistant)
   const pageFilters = { ...filters, project: projectFilter, date: dateFilter, receivedFrom, receivedTo, timezone: timezoneFilter || Intl.DateTimeFormat().resolvedOptions().timeZone }
-  const { leads, loading, error: loadError, pagination, setPage, refresh } = useLeadPage(pageFilters, refreshKey)
+  const { leads, loading, error: loadError, pagination, setPage, refresh } = useLeadPage({ ...pageFilters, pageSize: 10 }, refreshKey)
   const filteredLeads = leads
   const filteredProjectName = leads.find((lead) => lead.projectId === projectFilter)?.projectName || ''
   const selectedDateLabel = dateFilter ? new Date(`${dateFilter}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
@@ -76,6 +78,8 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
     return () => { active = false }
   }, [refreshKey])
 
+  const bulkSelection = useAdminLeadSelection(leads, pagination, pageFilters, onLeadUpdated, refresh)
+
   return (
     <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
       <div className="flex items-center justify-between border-b border-stone-100 p-6">
@@ -110,15 +114,16 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
         </div>
       )}
       {(error || loadError) && <p className="m-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error || loadError}</p>}
+      <AdminLeadBulkActions selection={bulkSelection} loading={loading} leadCount={leads.length} />
       {loading ? <p className="p-6 text-sm text-stone-500">Loading leads...</p> : pagination.total === 0 ? (
         <div className="grid min-h-80 place-items-center p-8 text-center"><div><p className="text-lg font-bold text-stone-950">{dateFilter ? 'No leads received on this date' : projectFilter ? 'No leads for this project' : 'No leads received yet'}</p><p className="mt-2 text-sm text-stone-500">{dateFilter ? 'Choose another date or show all dates to see total results.' : projectFilter ? 'This project has not received any leads yet.' : 'Open a project CRM form and submit your first test lead.'}</p></div></div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1150px] text-left text-sm">
-            <thead className="bg-stone-50 text-[10px] uppercase tracking-wider text-stone-400"><tr><th className="px-6 py-3">Client</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Project</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Budget</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Task</th><th className="px-4 py-3">Received</th><th className="px-4 py-3 text-right">Action</th></tr></thead>
+            <thead className="bg-stone-50 text-[10px] uppercase tracking-wider text-stone-400"><tr><th className="px-4 py-3"><span className="sr-only">Select lead</span></th><th className="px-6 py-3">Client</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Project</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Budget</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Task</th><th className="px-4 py-3">Received</th><th className="px-4 py-3 text-right">Action</th></tr></thead>
             <tbody className="divide-y divide-stone-100">
               {filteredLeads.map((lead) => (
-                <LeadTableRow key={lead.id} lead={lead} onOpen={setSelectedLead} />
+                <LeadTableRow key={lead.id} lead={lead} onOpen={setSelectedLead} selected={bulkSelection.selectedIds.includes(lead.id)} onSelect={bulkSelection.toggle} />
               ))}
             </tbody>
           </table>

@@ -3,6 +3,8 @@ import { getAssistants } from '../../../services/crmApi'
 import LeadDetailsModal from '../components/LeadDetailsModal'
 import LeadPagination from '../components/LeadPagination'
 import useLeadPage from '../../../hooks/useLeadPage'
+import useAdminLeadSelection from '../../../hooks/useAdminLeadSelection'
+import AdminLeadBulkActions from '../components/AdminLeadBulkActions'
 import LeadDateRangeFilters from '../components/LeadDateRangeFilters'
 import { useBranding } from '../../../context/BrandingContext'
 import { exportTimezone } from '../leadExport'
@@ -39,6 +41,8 @@ function LeadActivityPage({ onLeadUpdated }) {
     onLeadUpdated?.(lead)
   }
 
+  const bulkSelection = useAdminLeadSelection(leads, pagination, filters, onLeadUpdated, refresh)
+
   return (
     <section>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -70,6 +74,7 @@ function LeadActivityPage({ onLeadUpdated }) {
 
       <LeadDateRangeFilters from={filters.from} to={filters.to} timezone={timezone} label="Activity / last updated date" onChange={(dates) => setFilters((current) => ({ ...current, ...dates }))} />
       {(error || assistantError) && <p className="mt-4 rounded-xl bg-rose-50 p-4 text-sm text-rose-700" role="alert">{error || `Assistant list could not be loaded: ${assistantError}`}</p>}
+      <AdminLeadBulkActions selection={bulkSelection} loading={loading} leadCount={leads.length} />
       {loading ? <p className="mt-6 text-sm text-stone-500">Loading lead activity...</p> : filteredLeads.length === 0 ? (
         <div className="mt-6 rounded-2xl border border-dashed border-stone-300 bg-white px-6 py-16 text-center">
           <p className="text-lg font-bold text-stone-950">{hasFilters ? 'No leads match these filters' : 'No lead activity yet'}</p>
@@ -87,7 +92,7 @@ function LeadActivityPage({ onLeadUpdated }) {
             <article className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm" key={lead.id}>
               <header className="flex flex-col gap-4 border-b border-stone-100 bg-stone-50 p-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><h3 className="break-words text-lg font-bold text-stone-950">{lead.name}</h3><span className={`rounded-full px-3 py-1 text-xs font-bold ${tone}`}>{lead.status}</span></div>
+                  <div className="flex flex-wrap items-center gap-2"><input aria-label={`Select ${lead.name}`} type="checkbox" checked={bulkSelection.selectedIds.includes(lead.id)} onChange={(event) => bulkSelection.toggle(lead.id, event.target.checked)} /><h3 className="break-words text-lg font-bold text-stone-950">{lead.name}</h3><span className={`rounded-full px-3 py-1 text-xs font-bold ${tone}`}>{lead.status}</span></div>
                   <p className="mt-1 break-words text-xs font-semibold text-stone-600">{lead.projectName} · {lead.phone || lead.email || 'No contact details'}</p>
                   <p className="mt-2 text-xs text-stone-500">Assigned assistant: <b className="text-stone-700">{lead.assignedTo ? assistantNames[lead.assignedTo] || 'Assistant unavailable' : 'Unassigned'}</b></p>
                   <p className="mt-1 text-xs text-stone-500">Updated: {formatDate(lead.updatedAt || lead.lastContactAt || lead.createdAt)}</p>
