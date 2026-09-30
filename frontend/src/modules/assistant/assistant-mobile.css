@@ -1,0 +1,41 @@
+.assistant-dashboard button:focus-visible,
+.assistant-dashboard a:focus-visible,
+.assistant-dashboard summary:focus-visible {
+  outline: 3px solid var(--crm-focus, #6252cc);
+  outline-offset: 3px;
+}
+.assistant-mobile-nav { display: none; }
+@media (max-width: 1023px) {
+  .assistant-dashboard { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .assistant-mobile-nav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 30;
+    gap: 4px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 24px rgb(0 0 0 / 6%);
+  }
+  .assistant-mobile-nav button { min-height: 52px; border-radius: 12px; }
+  .assistant-dashboard input:not([type=checkbox]),
+  .assistant-dashboard select,
+  .assistant-dashboard textarea { font-size: 16px; max-width: 100%; min-width: 0; }
+  .assistant-dashboard button, .assistant-dashboard summary, .assistant-dashboard a { touch-action: manipulation; }
+  .assistant-dashboard button, .assistant-dashboard summary { min-height: 44px; }
+  .assistant-filter-panel > section { margin-top: 12px; box-shadow: none; }
+  .assistant-filter-panel > section > div:nth-child(2) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .assistant-call-reminder { bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .assistant-lead-tabs { scrollbar-width: thin; scroll-snap-type: x proximity; }
+  .assistant-lead-tabs button { scroll-snap-align: start; flex-shrink: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .assistant-dashboard *, .assistant-dashboard *::before, .assistant-dashboard *::after { scroll-behavior: auto !important; transition: none !important; }
+}
+
+@media (max-width: 639px) {
+  .assistant-dashboard [aria-label="Lead pages"] > div { width: 100%; justify-content: space-between; gap: 8px; }
+  .assistant-dashboard [role="dialog"] { padding-bottom: env(safe-area-inset-bottom); }
+}

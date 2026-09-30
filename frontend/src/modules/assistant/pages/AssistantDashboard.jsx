@@ -1,3 +1,5 @@
+import MobileLeadCards from '../components/MobileLeadCards'
+import '../assistant-mobile.css'
 import { isScheduledLead, retryStatuses, canCloseSale } from '../../leads/workflow'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ThemeToggle from '../../../Components/ThemeToggle'
@@ -25,6 +27,8 @@ function AssistantDashboard({ user, onLogout }) {
   const { branding } = useBranding()
   const { summary: dailySummary, alert: dailyLeadAlert, dismissAlert: dismissDailyLeadAlert, recordVisit: recordDailyLeadVisit } = useDailyLeadSummary(user?.id, 'assistant')
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [search, setSearch] = useState('')
   const [arrivalSummary, setArrivalSummary] = useState(null)
   const [leads, setLeads] = useState([])
   const [addLeadOpen, setAddLeadOpen] = useState(false)
@@ -47,6 +51,14 @@ function AssistantDashboard({ user, onLogout }) {
   const [crmSettings, setCrmSettings] = useState({ notifyNewLead: true, notifyFollowUpDue: true, notifyOverdue: true, followUpReminderHours: 24, defaultCommissionPercent: 0 })
   const recordLeadArrivals = useLeadArrivals(user?.id, 'assistant')
   const notifiedFollowUps = useRef(new Set())
+
+  const dialogOpen = Boolean(addLeadOpen || selectedLead || bulkLeads)
+  useEffect(() => {
+    if (!dialogOpen) return undefined
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = previousOverflow }
+  }, [dialogOpen])
 
   useEffect(() => {
     if (!pendingCall) return undefined
@@ -202,8 +214,8 @@ function AssistantDashboard({ user, onLogout }) {
   const filteredLeads = useMemo(() => filterExportLeads(leads, { from: filterFrom, to: filterTo, project: filterProject }, timezone, filterDateField), [leads, filterFrom, filterTo, filterProject, timezone, filterDateField])
   const leadLists = useMemo(() => exportLeadLists(filteredLeads), [filteredLeads])
   const visibleLeads = useMemo(() => arrivalSummary ? filteredLeads.filter((lead) => matchesLeadSummary(lead, arrivalSummary.range)) : leadLists[activeList], [arrivalSummary, filteredLeads, leadLists, activeList])
-  const pageKey = JSON.stringify([activeList, effectiveFilters, arrivalSummary, dateField])
-  const pageResult = useLeadPage({ ...effectiveFilters, timezone, dateField: filterDateField, view: arrivalSummary ? 'all' : activeList, pageSize: 10, ...(arrivalSummary ? { summaryIds: visibleLeads.map((lead) => lead.id) } : {}) }, leadRevision, getAssignedLeadPage)
+  const pageKey = JSON.stringify([activeList, effectiveFilters, arrivalSummary, dateField, search])
+  const pageResult = useLeadPage({ ...effectiveFilters, query: search, timezone, dateField: filterDateField, view: arrivalSummary ? 'all' : activeList, pageSize: 10, ...(arrivalSummary ? { summaryIds: visibleLeads.map((lead) => lead.id) } : {}) }, leadRevision, getAssignedLeadPage)
   const { pagination, loading, error: pageError, setPage } = pageResult
   const { pageLeads, selectionKey, selectedIds, selectedLeads } = leadSelectionPage(pageResult.leads, pageKey, null, selection, pagination)
   useEffect(() => { setSelection({ key: selectionKey, ids: [] }) }, [selectionKey])
@@ -220,6 +232,7 @@ function AssistantDashboard({ user, onLogout }) {
   }
   const projects = useMemo(() => [...new Map(leads.map((lead) => [lead.projectId, lead.projectName])).entries()].sort((first, second) => first[1].localeCompare(second[1])), [leads])
   const resetLeadFilters = () => {
+    setSearch('')
     setLeadFilters({ from: '', to: '', project: '' })
     setDatePreset('all')
     setArrivalSummary(null)
@@ -239,25 +252,34 @@ function AssistantDashboard({ user, onLogout }) {
   ]
 
   return (
-    <main className="crm-theme min-h-screen bg-[#f7f6f2]">
+    <main className="crm-theme assistant-dashboard min-h-screen bg-[#f7f6f2]">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-[#171714] px-4 py-4 text-white sm:px-8">
-        <div className="flex min-w-0 items-center gap-3"><BrandLogo branding={branding} className="h-10 w-10 shrink-0 rounded-xl bg-white p-1" fallbackClassName="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-400 font-black text-stone-950" /><div className="min-w-0"><p className="truncate font-bold">{branding.companyName} Assistant CRM</p><p className="text-xs text-stone-500">{user?.name}</p></div></div>
+        <div className="flex min-w-0 flex-1 items-center gap-3"><BrandLogo branding={branding} className="h-10 w-10 shrink-0 rounded-xl bg-white p-1" fallbackClassName="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-400 font-black text-stone-950" /><div className="min-w-0"><p className="truncate font-bold">{branding.companyName}</p><p className="truncate text-xs text-stone-400">{user?.name} | My workspace</p></div></div>
         <div className="flex flex-wrap items-center gap-2">
-          <button className="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950 hover:bg-amber-300" onClick={() => setAddLeadOpen(true)} type="button">+ Add Lead</button>
-          <ThemeToggle />
+          <button className="hidden rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950 hover:bg-amber-300 lg:block" onClick={() => setAddLeadOpen(true)} type="button">+ Add Lead</button>
+          <span className="hidden sm:block"><ThemeToggle /></span>
           <div className="relative">
             <button className="relative grid h-10 w-10 place-items-center rounded-lg bg-white/10" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen((current) => !current)} type="button">
               <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>
               {dailyLeadAlert && <span className="absolute -right-1 -top-1 rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white">1</span>}
             </button>
-            {notificationsOpen && <div className="absolute right-0 top-12 z-30 w-64 rounded-xl border border-stone-200 bg-white p-4 text-stone-950 shadow-xl">
+            {notificationsOpen && <div className="fixed inset-x-4 top-24 z-30 sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-64 rounded-xl border border-stone-200 bg-white p-4 text-stone-950 shadow-xl">
               <p className="text-sm font-bold">Notifications</p>
               {dailySummary ? <button className="mt-3 w-full text-left" onClick={viewDailyLeads} type="button"><span className="block text-sm font-semibold">{dailySummary.title}</span><span className="mt-1 block text-xs text-stone-500">New leads assigned to you. View leads.</span></button> : <p className="mt-3 text-xs text-stone-500">No new notifications</p>}
             </div>}
           </div>
-          {!notificationsEnabled && <button className="rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-stone-950" onClick={enableNotifications} type="button">Enable notifications</button>}
-          <button className="rounded-lg bg-white/10 px-4 py-2 text-xs font-bold" onClick={onLogout} type="button">Logout</button>
+          {!notificationsEnabled && <button className="hidden rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-stone-950 lg:block" onClick={enableNotifications} type="button">Enable notifications</button>}
+          <button className="hidden rounded-lg bg-white/10 px-4 py-2 text-xs font-bold lg:block" onClick={onLogout} type="button">Logout</button>
         </div>
+        <details className="relative lg:hidden">
+          <summary className="flex cursor-pointer list-none items-center rounded-xl bg-white/10 px-3 text-xs font-bold">Menu</summary>
+          <div className="absolute right-0 top-12 z-40 w-60 rounded-2xl border border-stone-200 bg-white p-3 text-stone-950 shadow-xl">
+            <p className="break-words px-2 py-2 text-sm font-bold">{user?.name}</p>
+            <div className="px-2 py-2 sm:hidden"><ThemeToggle /></div>
+            {!notificationsEnabled && <button className="w-full rounded-xl bg-amber-50 px-3 text-left text-sm font-semibold text-amber-800" onClick={enableNotifications} type="button">Enable notifications</button>}
+            <button className="mt-2 w-full rounded-xl bg-stone-100 px-3 text-left text-sm font-semibold" onClick={onLogout} type="button">Log out</button>
+          </div>
+        </details>
       </header>
       {leadCreatedMessage && <p className="mx-4 mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700 sm:mx-8" role="status">{leadCreatedMessage}</p>}
       <NewLeadModal mode="assistant" open={addLeadOpen} onClose={() => setAddLeadOpen(false)} onCreated={({ lead }) => {
@@ -285,7 +307,7 @@ function AssistantDashboard({ user, onLogout }) {
               <div><p className="text-sm font-bold text-rose-950">Overdue follow-up alert</p><p className="mt-1 text-xs text-rose-700">{overdue.length} assigned lead{overdue.length === 1 ? ' is' : 's are'} waiting for follow-up.</p></div>
               <button className="shrink-0 rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white" onClick={() => setActiveList('followUps')} type="button">View all</button>
             </div>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="mt-3 hidden gap-2 sm:grid-cols-2 lg:grid">
               {overdue.slice(0, 5).map((lead) => (
                 <button className="rounded-xl border border-rose-200 bg-white p-3 text-left transition hover:border-rose-500" key={lead.id} onClick={() => { setActiveList('followUps'); setSelectedLead(lead) }} type="button">
                   <span className="block text-sm font-bold text-stone-950">{lead.name}</span>
@@ -302,7 +324,7 @@ function AssistantDashboard({ user, onLogout }) {
               <div><p className="text-sm font-bold text-blue-950">Today&apos;s follow-up reminder</p><p className="mt-1 text-xs text-blue-700">You need to contact {followUpsDueToday.length} lead{followUpsDueToday.length === 1 ? '' : 's'} today.</p></div>
               <button className="shrink-0 rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white" onClick={() => setActiveList('followUps')} type="button">View all</button>
             </div>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="mt-3 hidden gap-2 sm:grid-cols-2 lg:grid">
               {followUpsDueToday.slice(0, 5).map((lead) => (
                 <button className="rounded-xl border border-blue-200 bg-white p-3 text-left transition hover:border-blue-500" key={lead.id} onClick={() => { setActiveList('followUps'); setSelectedLead(lead) }} type="button">
                   <span className="block text-sm font-bold text-stone-950">Follow up with {lead.name}</span>
@@ -318,10 +340,10 @@ function AssistantDashboard({ user, onLogout }) {
           <p className="mt-1 text-sm text-stone-500">Contact, update and schedule follow-ups for your assigned clients.</p>
 
         </div>
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {summaryCards.map((card) => (
             <button
-              className="rounded-2xl border border-stone-200 bg-white p-5 text-left shadow-sm transition hover:border-amber-400 disabled:cursor-default disabled:hover:border-stone-200"
+              className="rounded-2xl border border-stone-200 bg-white p-4 text-left shadow-sm transition hover:border-amber-400 disabled:cursor-default disabled:hover:border-stone-200"
               disabled={!card.list}
               key={card.label}
               onClick={() => {
@@ -332,13 +354,21 @@ function AssistantDashboard({ user, onLogout }) {
               type="button"
             >
               <span className={`rounded-lg px-2.5 py-1 text-[10px] font-bold uppercase ${card.color}`}>{card.label}</span>
-              <p className="mt-4 text-3xl font-black text-stone-950">{card.value}</p>
+              <p className="mt-2 text-2xl font-black text-stone-950 sm:text-3xl">{card.value}</p>
             </button>
           ))}
         </div>
+        <label className="mt-5 block text-sm font-semibold text-stone-700">Search this lead list
+          <input className="mt-2 min-h-12 w-full rounded-xl border border-stone-200 bg-white px-4 font-normal outline-none focus:border-amber-500" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, phone or email" />
+        </label>
         {(error || pageError) && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error || pageError}</p>}
-        {loading ? <p className="mt-6 text-sm text-stone-500">Loading assigned leads...</p> : (
+        {loading && <p className="mt-4 text-sm text-stone-500" role="status">Loading assigned leads...</p>}
+        {(
           <>
+          <button className="mt-5 flex w-full items-center justify-between rounded-xl border border-stone-200 bg-white px-4 text-sm font-bold text-stone-700 lg:hidden" aria-expanded={filtersOpen} aria-controls="assistant-filters" onClick={() => setFiltersOpen((open) => !open)} type="button">
+            <span>{filtersOpen ? 'Hide filters' : 'Filter leads'}{(effectiveFilters.from || effectiveFilters.to || effectiveFilters.project) ? ' - Active' : ''}</span><span>{filtersOpen ? '-' : '+'}</span>
+          </button>
+          <div id="assistant-filters" className={`assistant-filter-panel ${filtersOpen ? '' : 'hidden lg:block'}`}>
           <LeadExportFilters dateField={arrivalSummary ? 'createdAt' : dateField} onDateField={(value) => { setDateField(value); setArrivalSummary(null) }} filters={effectiveFilters} preset={datePreset} projects={projects} timezone={timezone} count={pagination.total} listLabel={arrivalSummary ? 'Daily summary' : listLabels[activeList]} invalidRange={invalidRange}
             onPreset={(preset) => {
               setLeadFilters((current) => ({ ...current, ...leadDatePreset(preset, timezone) }))
@@ -352,9 +382,10 @@ function AssistantDashboard({ user, onLogout }) {
             }}
             onReset={resetLeadFilters}
           />
-          <div className="mt-4 grid gap-2 rounded-2xl border border-stone-200 bg-white p-2 shadow-sm sm:grid-cols-3 lg:grid-cols-6">
+          </div>
+          <div className="assistant-lead-tabs mt-4 flex gap-2 overflow-x-auto rounded-2xl border border-stone-200 bg-white p-2 shadow-sm lg:grid lg:grid-cols-6" aria-label="Lead views">
             {Object.entries(listLabels).map(([key, label]) => (
-              <button className={`flex items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition ${!arrivalSummary && activeList === key ? 'bg-stone-950 text-white' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-950'}`} key={key} onClick={() => { setArrivalSummary(null); setActiveList(key); setDateField(key === 'followUps' ? 'followUpAt' : key === 'pipeline' ? 'updatedAt' : 'createdAt') }} type="button">
+              <button className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-bold transition ${!arrivalSummary && activeList === key ? 'bg-stone-950 text-white' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-950'}`} aria-pressed={!arrivalSummary && activeList === key} key={key} onClick={() => { setArrivalSummary(null); setActiveList(key); setDateField(key === 'followUps' ? 'followUpAt' : key === 'pipeline' ? 'updatedAt' : 'createdAt') }} type="button">
                 <span>{label}</span>
                 <span className={`rounded-full px-2 py-0.5 text-[10px] ${activeList === key ? 'bg-amber-400 text-stone-950' : 'bg-stone-100 text-stone-600'}`}>{leadLists[key].length}</span>
               </button>
@@ -363,11 +394,12 @@ function AssistantDashboard({ user, onLogout }) {
           {arrivalSummary && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4"><p className="text-sm font-semibold text-blue-900">Daily summary: {pagination.total} assigned lead{visibleLeads.length === 1 ? '' : 's'}</p><button className="text-xs font-bold text-blue-800 underline" onClick={() => setArrivalSummary(null)} type="button">Show all lists</button></div>}
           {bulkMessage && <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{bulkMessage}</p>}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-4">
-            <span className="text-sm text-stone-600">{selectedLeads.length} selected / 10 leads per page</span>
-            <div className="flex gap-3"><button className="text-sm font-bold text-stone-600 disabled:opacity-40" disabled={!selectedLeads.length} onClick={() => setSelection({ key: '', ids: [] })} type="button">Clear selection</button><button className="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950 disabled:opacity-40" disabled={!selectedLeads.length} onClick={() => setBulkLeads(selectedLeads)} type="button">Change status ({selectedLeads.length})</button></div>
+            <label className="flex min-h-11 items-center gap-3 text-sm text-stone-600"><input className="h-5 w-5 accent-amber-500 lg:hidden" aria-label="Select all mobile leads on this page" type="checkbox" checked={pageLeads.length > 0 && selectedLeads.length === pageLeads.length} disabled={!pageLeads.length} onChange={(event) => setSelection({ key: selectionKey, ids: event.target.checked ? pageLeads.map((lead) => lead.id) : [] })} />{selectedLeads.length ? `${selectedLeads.length} selected` : `${pagination.total} leads - Select to update`}</label>
+            <div className={`${selectedLeads.length ? "flex" : "hidden lg:flex"} flex-wrap gap-3`}><button className="text-sm font-bold text-stone-600 disabled:opacity-40" disabled={!selectedLeads.length} onClick={() => setSelection({ key: '', ids: [] })} type="button">Clear selection</button><button className="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950 disabled:opacity-40" disabled={!selectedLeads.length} onClick={() => setBulkLeads(selectedLeads)} type="button">Change status ({selectedLeads.length})</button></div>
           </div>
+          <div className="mt-4" aria-busy={loading}><MobileLeadCards leads={pageLeads} selectedIds={selectedIds} onSelect={toggleLead} onOpen={(lead, mode) => { setLeadDialogMode(mode); setSelectedLead(lead) }} onCall={remindAfterCall} timezone={timezone} invalidRange={invalidRange} loading={loading} onTask={changeTask} taskOptions={taskOptions} /></div>
           <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
-            <div className="overflow-x-auto">
+            <div className="hidden overflow-x-auto lg:block">
               <table className="w-full min-w-[920px] text-left text-sm">
                 <thead className="bg-stone-50 text-[10px] uppercase tracking-wider text-stone-400">
                   <tr><th className="px-4 py-3"><input aria-label="Select all leads on this page" type="checkbox" checked={pageLeads.length > 0 && selectedLeads.length === pageLeads.length} ref={(element) => { if (element) element.indeterminate = selectedLeads.length > 0 && selectedLeads.length < pageLeads.length }} disabled={!pageLeads.length} onChange={(event) => setSelection({ key: selectionKey, ids: event.target.checked ? pageLeads.map((lead) => lead.id) : [] })} /></th><th className="px-5 py-3">Lead name</th><th className="px-4 py-3">Phone number</th><th className="px-4 py-3">Project</th><th className="px-4 py-3">Contact</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Task</th><th className="px-5 py-3 text-right">Action</th></tr>
@@ -421,10 +453,14 @@ function AssistantDashboard({ user, onLogout }) {
           </>
         )}
       </div>
+      <nav className="assistant-mobile-nav border-t border-stone-200 bg-white" aria-label="Assistant quick navigation">
+        {[['new', 'New leads'], ['followUps', 'Follow-ups'], ['all', 'All leads']].map(([key, label]) => <button aria-pressed={!arrivalSummary && activeList === key} className={`text-xs font-bold ${!arrivalSummary && activeList === key ? 'bg-amber-100 text-amber-900' : 'text-stone-600'}`} key={key} type="button" onClick={() => { resetLeadFilters(); setActiveList(key); setDateField(key === 'followUps' ? 'followUpAt' : 'createdAt') }}><span className="block text-base">{key === 'new' ? newLeads.length : key === 'followUps' ? followUps.length : leads.length}</span><span>{label}</span></button>)}
+        <button className="bg-amber-400 text-sm font-bold text-stone-950" type="button" onClick={() => setAddLeadOpen(true)}>+ Add lead</button>
+      </nav>
       {bulkLeads && <BulkLeadStatusModal leads={bulkLeads} defaultCommission={crmSettings.defaultCommissionPercent} onClose={() => setBulkLeads(null)} onUpdated={handleBulkUpdated} />}
       <LeadDetailsModal key={`${selectedLead?.id || ''}:${leadDialogMode}`} assistantMode defaultCommission={crmSettings.defaultCommissionPercent} mode={leadDialogMode} lead={selectedLead} onClose={() => { setSelectedLead(null); setLeadDialogMode('details') }} onUpdated={updated} onRequestUpdate={() => setLeadDialogMode('update')} onCall={remindAfterCall} />
       {callReminderLead && !(selectedLead?.id === callReminderLead.id && leadDialogMode === 'update') && (
-        <section className="fixed bottom-4 left-4 right-4 z-[60] rounded-2xl border border-amber-200 bg-white p-4 shadow-2xl sm:left-auto sm:w-96" aria-label="Call update reminder">
+        <section className="assistant-call-reminder fixed bottom-4 left-4 right-4 z-[60] rounded-2xl border border-amber-200 bg-white p-4 shadow-2xl sm:left-auto sm:w-96" aria-label="Call update reminder">
           <div role="status">
             <p className="text-sm font-bold text-stone-950">Update lead after your call</p>
             <p className="mt-1 text-sm leading-6 text-stone-600">{callReminderLead.name}: Please record what was discussed, or note if the client did not answer.</p>

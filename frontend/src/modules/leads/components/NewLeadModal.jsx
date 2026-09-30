@@ -59,13 +59,13 @@ function NewLeadModal({ open, onClose, onCreated, mode = 'admin' }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-stone-950/60 p-4 backdrop-blur-sm" onMouseDown={() => { if (!saving) onClose() }}>
-      <section className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
-        <header className="flex items-start justify-between border-b border-stone-100 p-6">
-          <div><p className="text-xs font-bold uppercase tracking-wider text-amber-600">CRM lead</p><h2 className="mt-1 text-2xl font-bold text-stone-950">Add new lead</h2></div>
+    <div className={`fixed inset-0 z-50 grid place-items-center bg-stone-950/60 backdrop-blur-sm ${mode === 'assistant' ? 'p-0 sm:p-4' : 'p-4'}`} onMouseDown={() => { if (!saving) onClose() }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="new-lead-title" className={`w-full max-w-2xl overflow-y-auto overscroll-contain bg-white shadow-2xl ${mode === 'assistant' ? 'h-[100dvh] sm:h-auto sm:max-h-[90dvh] sm:rounded-2xl' : 'max-h-[90dvh] rounded-2xl'}`} onMouseDown={(event) => event.stopPropagation()}>
+        <header className="sticky top-0 z-10 flex items-start justify-between border-b border-stone-100 bg-white p-4 sm:p-6">
+          <div><p className="text-xs font-bold uppercase tracking-wider text-amber-600">CRM lead</p><h2 id="new-lead-title" className="mt-1 text-2xl font-bold text-stone-950">Add new lead</h2></div>
           <button aria-label="Close add lead" className="grid h-10 w-10 place-items-center rounded-xl bg-stone-100 text-xl" disabled={saving} onClick={onClose} type="button">×</button>
         </header>
-        <form className="grid gap-4 p-6 sm:grid-cols-2" onSubmit={submit}>
+        <form className="grid gap-4 p-4 sm:grid-cols-2 sm:p-6" onSubmit={submit}>
           {mode === 'assistant' && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800 sm:col-span-2">This lead will be assigned to you and will also appear in the admin CRM.</p>}
           {[
             ['name', 'Client name', 'text', true],
