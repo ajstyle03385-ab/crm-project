@@ -1,3 +1,4 @@
+import SalesOverview from '../components/SalesOverview'
 import { isScheduledLead, isLeadActivity } from '../../leads/workflow'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ThemeToggle from '../../../Components/ThemeToggle'
@@ -111,7 +112,7 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
   const monthlyLeadData = Array.from({ length: monthsCount }, (_, index) => {
     const date = new Date()
     date.setDate(1)
-    date.setMonth(date.getMonth() - (monthsCount - 1 - index))
+    date.setMonth(salesTimeframe === 'year' ? index : date.getMonth() - (monthsCount - 1 - index))
     const monthLeads = dashboardLeads.filter((lead) => {
       const received = new Date(lead.createdAt)
       return received.getMonth() === date.getMonth() && received.getFullYear() === date.getFullYear()
@@ -125,10 +126,9 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
       count,
       closed,
       rate,
-      isCurrentMonth: index === monthsCount - 1,
+      isCurrentMonth: date.getMonth() === new Date().getMonth() && date.getFullYear() === new Date().getFullYear(),
     }
   })
-  const maximumMonthlyLeads = Math.max(...monthlyLeadData.map((month) => month.count), 1)
   const assistantPerformance = dashboardAssistants.map((assistant) => {
     const assigned = dashboardLeads.filter((lead) => lead.assignedTo === assistant.id)
     const closed = assigned.filter((lead) => lead.status === 'Sale Closed').length
@@ -564,41 +564,7 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
           </section>
 
           <section className="mt-7 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-            <article className="flex flex-col justify-between rounded-3xl bg-white p-6 shadow-sm">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-900">Sales overview</h2>
-                  <p className="mt-1 text-xs font-medium text-stone-500 dark:text-stone-500">Lead conversions in the last 6 months</p>
-                </div>
-                <select
-                  value={salesTimeframe}
-                  onChange={(e) => setSalesTimeframe(e.target.value)}
-                  className="rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2 text-xs font-semibold text-stone-800 outline-none transition focus:border-amber-400"
-                >
-                  <option value="6months">Last 6 months</option>
-                  <option value="year">This year</option>
-                </select>
-              </div>
-              <div className="mt-8 flex flex-1 min-h-[300px] items-end gap-3 sm:gap-5">
-                {monthlyLeadData.map((month) => (
-                  <div key={month.label} className="flex h-full flex-1 flex-col justify-end gap-2">
-                    <div className="group relative flex h-full items-end overflow-hidden rounded-2xl bg-[#f0f2f5] dark:bg-[#f0f2f5]">
-                      <div
-                        className="relative w-full rounded-2xl bg-gradient-to-t from-indigo-600 to-purple-400 transition-all duration-500 group-hover:brightness-95"
-                        style={{ height: `${month.count ? Math.max((month.count / maximumMonthlyLeads) * 100, 8) : 0}%` }}
-                      >
-                        {month.count > 0 && (
-                          <span className="absolute inset-x-0 top-2 text-center text-[11px] font-bold text-white drop-shadow-sm">
-                            {month.count}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <span className="text-center text-xs font-semibold text-stone-600 dark:text-stone-600">{month.label}</span>
-                  </div>
-                ))}
-              </div>
-            </article>
+            <SalesOverview months={monthlyLeadData} timeframe={salesTimeframe} onTimeframeChange={setSalesTimeframe} />
 
             <article className="rounded-2xl bg-[#171714] p-6 text-white shadow-sm">
               <div className="flex items-center justify-between">
