@@ -25,9 +25,9 @@ function getTransporter() {
   return { transporter: cachedTransporter, user }
 }
 
-async function sendEmail({ to, subject, html, idempotencyKey = randomUUID() }) {
+async function sendEmail({ to, subject, html, text, idempotencyKey = randomUUID() }) {
   const smtp = getTransporter()
-  const from = String(process.env.EMAIL_FROM || (smtp ? `Nexora CRM <${smtp.user}>` : '')).trim()
+  const from = String(process.env.EMAIL_FROM || (smtp ? `Nexora CRM <${smtp.user}>` : '')).trim().replace(/^<([^<>\s]+@[^<>\s]+)>$/, '$1')
 
   const apiKey = String(process.env.RESEND_API_KEY || '').trim()
   // Prefer HTTPS when configured: hosting providers can block SMTP ports.
@@ -37,6 +37,7 @@ async function sendEmail({ to, subject, html, idempotencyKey = randomUUID() }) {
       to,
       subject,
       html,
+      text,
     })
     if (result.rejected?.length || !result.accepted?.length) throw new Error('SMTP server did not accept the recipient')
     return result
@@ -49,7 +50,7 @@ async function sendEmail({ to, subject, html, idempotencyKey = randomUUID() }) {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
       signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({ from, to: [to], subject, html }),
+      body: JSON.stringify({ from, to: [to], subject, html, text }),
     })
     const data = await response.json().catch(() => ({}))
     if (!response.ok) {

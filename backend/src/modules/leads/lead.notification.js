@@ -1,3 +1,4 @@
+const { notificationEmail } = require('../notifications/email.template')
 const User = require('../../models/User.model')
 const Lead = require('../../models/Lead.model')
 const Setting = require('../../models/Setting.model')
@@ -89,156 +90,48 @@ function buildLeadDetailsHtml(lead) {
   `
 }
 
+function leadMessage(lead, name, title, intro, path, brand) {
+  const url = `${getFrontendUrl().replace(/\/$/, '')}${path}`
+  return {
+    subject: `${title}: ${lead.name} (${lead.projectName})`,
+    text: `${title}\nHello ${name},\n${intro}\nClient: ${lead.name}\nPhone: ${lead.phone || 'Not provided'}\nEmail: ${lead.email || 'Not provided'}\nProject: ${lead.projectName}\nOpen CRM: ${url}`,
+    html: notificationEmail({ brand, name, title, intro, details: buildLeadDetailsHtml(lead), url, action: path === '/assistant' ? 'Open assistant portal' : 'View leads' }),
+  }
+}
+
 async function notifyNewLead({ lead, assistantId, settings }) {
   try {
-    const frontendUrl = getFrontendUrl()
-    const activeSettings = settings || (await Setting.findOne({ key: 'crm' }).catch(() => null))
-
-    // 1. Send notification to assigned assistant if available
-    let assistant = null
-    if (assistantId) {
-      assistant = await User.findById(assistantId).catch(() => null)
-    }
-
+    const activeSettings = settings || await Setting.findOne({ key: 'crm' })
+    const assistant = assistantId ? await User.findById(assistantId) : null
     if (assistantId && !assistant?.email) await recordAssignmentEmail(lead, assistantId, 'missing_email')
     if (assistantId && activeSettings?.notifyNewLead === false) await recordAssignmentEmail(lead, assistantId, 'disabled')
-    if (assistant && assistant.email && activeSettings?.notifyNewLead !== false) {
-      const assistantPortalUrl = `${frontendUrl}/assistant`
-      const leadDetails = buildLeadDetailsHtml(lead)
-
-      const html = `
-        <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:600px;margin:auto;background:#ffffff;border:1px solid #e7e5e4;border-radius:16px;overflow:hidden;color:#1c1917">
-          <div style="background:#171714;padding:24px 28px">
-            <h1 style="color:#f59e0b;margin:0;font-size:20px;font-weight:bold">🔥 New Lead Assigned</h1>
-            <p style="color:#a8a29e;margin:6px 0 0 0;font-size:13px">You have been assigned a new client inquiry.</p>
-          </div>
-          <div style="padding:24px 28px">
-            <p style="font-size:15px;margin:0 0 16px 0">Hello <b>${escapeHtml(assistant.name || 'Assistant')}</b>,</p>
-            <p style="font-size:14px;color:#44403c;margin:0 0 20px 0">A new lead has just been assigned to you. Please review the details below and contact the client as soon as possible:</p>
-            
-            <div style="background:#f5f5f4;border-radius:12px;padding:16px 20px;margin:16px 0">
-              ${leadDetails}
-            </div>
-
-            <div style="margin:28px 0;text-align:center">
-              <a href="${escapeHtml(assistantPortalUrl)}" style="display:inline-block;background:#f59e0b;color:#171714;padding:14px 28px;border-radius:12px;text-decoration:none;font-weight:bold;font-size:15px;box-shadow:0 2px 4px rgba(0,0,0,0.1)">Open Assistant Portal & Contact Lead</a>
-            </div>
-
-            <div style="border-top:1px solid #e7e5e4;padding-top:16px;margin-top:24px">
-              <p style="font-size:12px;color:#a8a29e;margin:0">💡 <b>Quick Tip:</b> Contacting leads within the first 5 minutes increases conversion rates by over 70%!</p>
-            </div>
-          </div>
-        </div>
-      `
-
-      await sendAssignmentEmail(lead, assistantId, {
-        to: assistant.email,
-        subject: `🔥 New Lead Assigned: ${lead.name} (${lead.projectName})`,
-        html,
-      }).catch((emailError) => {
-        console.error(`Failed to send new lead email to assistant ${assistant.email}:`, emailError.message)
-      })
+    if (assistant?.email && assistant.isActive !== false && activeSettings?.notifyNewLead !== false) {
+      await sendAssignmentEmail(lead, assistantId, { to: assistant.email, ...leadMessage(lead, assistant.name || 'Assistant', 'New Lead Assigned', 'A new client inquiry is assigned to you. Review the details and make your first contact.', '/assistant', activeSettings?.companyName) })
+        .catch(error => console.error('Failed to send new lead email to assistant:', error.message))
     }
-
-    // 2. Send notification to Admin if enabled
     if (activeSettings?.notifyAdminNewLead !== false) {
-      let adminEmail = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase()
-      if (!adminEmail && activeSettings?.companyEmail) {
-        adminEmail = String(activeSettings.companyEmail).trim().toLowerCase()
-      }
-      if (!adminEmail) {
-        const superAdmin = await User.findOne({ role: 'super_admin' }).catch(() => null)
-        if (superAdmin?.email) adminEmail = superAdmin.email
-      }
-
-      if (adminEmail) {
-        const adminLeadsUrl = `${frontendUrl}/admin/leads`
-        const leadDetails = buildLeadDetailsHtml(lead)
-        const assignedName = assistant ? `${assistant.name} (@${assistant.username})` : 'Unassigned (No assistant available)'
-
-        const html = `
-          <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:600px;margin:auto;background:#ffffff;border:1px solid #e7e5e4;border-radius:16px;overflow:hidden;color:#1c1917">
-            <div style="background:#171714;padding:24px 28px">
-              <h1 style="color:#ffffff;margin:0;font-size:20px;font-weight:bold">📥 New CRM Lead Received</h1>
-              <p style="color:#a8a29e;margin:6px 0 0 0;font-size:13px">A new inquiry has been captured in the CRM system.</p>
-            </div>
-            <div style="padding:24px 28px">
-              <p style="font-size:15px;margin:0 0 16px 0">Hello <b>Administrator</b>,</p>
-              
-              <div style="background:#f5f5f4;border-radius:12px;padding:16px 20px;margin:16px 0">
-                <p style="margin:0 0 12px 0;font-size:14px;color:#1c1917"><b>Assignment Status:</b> <span style="background:${assistant ? '#dcfce7' : '#fee2e2'};color:${assistant ? '#166534' : '#991b1b'};padding:3px 8px;border-radius:6px;font-weight:bold;font-size:12px">${escapeHtml(assignedName)}</span></p>
-                ${leadDetails}
-              </div>
-
-              <div style="margin:28px 0;text-align:center">
-                <a href="${escapeHtml(adminLeadsUrl)}" style="display:inline-block;background:#171714;color:#ffffff;padding:14px 28px;border-radius:12px;text-decoration:none;font-weight:bold;font-size:15px">View All Leads in Admin Panel</a>
-              </div>
-            </div>
-          </div>
-        `
-
-        await emailService.sendEmail({
-          to: adminEmail,
-          subject: `📥 New Lead: ${lead.name} - ${lead.projectName}`,
-          html,
-        }).catch((emailError) => {
-          console.error(`Failed to send new lead email to admin ${adminEmail}:`, emailError.message)
-        })
-      }
+      let adminEmail = String(process.env.ADMIN_EMAIL || activeSettings?.companyEmail || '').trim()
+      if (!adminEmail) adminEmail = (await User.findOne({ role: 'super_admin' }))?.email
+      if (adminEmail) await emailService.sendEmail({ to: adminEmail, ...leadMessage(lead, 'Administrator', 'New Lead', assistant ? `Assigned to ${assistant.name} (@${assistant.username}).` : 'This lead is unassigned. Please review availability in your team.', '/leads', activeSettings?.companyName) })
+        .catch(error => console.error('Failed to send new lead email to admin:', error.message))
     }
-  } catch (error) {
-    console.error('Lead notification workflow error:', error.message)
-  }
+  } catch (error) { console.error('Lead notification workflow error:', error.message) }
 }
 
 async function notifyLeadAssigned({ lead, assistantId }) {
   try {
     if (!assistantId) return
-    const assistant = await User.findById(assistantId).catch(() => null)
-    if (!assistant || !assistant.email) {
+    const assistant = await User.findById(assistantId)
+    if (!assistant?.email || assistant.isActive === false) {
       await recordAssignmentEmail(lead, assistantId, 'missing_email')
       return
     }
-
-    const frontendUrl = getFrontendUrl()
-    const assistantPortalUrl = `${frontendUrl}/assistant`
-    const leadDetails = buildLeadDetailsHtml(lead)
-
-    const html = `
-      <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:600px;margin:auto;background:#ffffff;border:1px solid #e7e5e4;border-radius:16px;overflow:hidden;color:#1c1917">
-        <div style="background:#171714;padding:24px 28px">
-          <h1 style="color:#f59e0b;margin:0;font-size:20px;font-weight:bold">📋 Lead Assigned to You</h1>
-          <p style="color:#a8a29e;margin:6px 0 0 0;font-size:13px">An administrator assigned a lead directly to your account.</p>
-        </div>
-        <div style="padding:24px 28px">
-          <p style="font-size:15px;margin:0 0 16px 0">Hello <b>${escapeHtml(assistant.name || 'Assistant')}</b>,</p>
-          <p style="font-size:14px;color:#44403c;margin:0 0 20px 0">The following lead has been assigned to you. Please review their details and update the lead activity in your portal:</p>
-          
-          <div style="background:#f5f5f4;border-radius:12px;padding:16px 20px;margin:16px 0">
-            ${leadDetails}
-          </div>
-
-          <div style="margin:28px 0;text-align:center">
-            <a href="${escapeHtml(assistantPortalUrl)}" style="display:inline-block;background:#f59e0b;color:#171714;padding:14px 28px;border-radius:12px;text-decoration:none;font-weight:bold;font-size:15px">Open Lead in Assistant Portal</a>
-          </div>
-        </div>
-      </div>
-    `
-
-    await sendAssignmentEmail(lead, assistantId, {
-      to: assistant.email,
-      subject: `📋 Lead Assigned: ${lead.name} (${lead.projectName})`,
-      html,
-    }).catch((emailError) => {
-      console.error(`Failed to send lead assignment email to assistant ${assistant.email}:`, emailError.message)
-    })
-  } catch (error) {
-    console.error('Lead assignment notification workflow error:', error.message)
-  }
+    const settings = await Setting.findOne({ key: 'crm' })
+    if (settings?.notifyNewLead === false) {
+      await recordAssignmentEmail(lead, assistantId, 'disabled')
+      return
+    }
+    await sendAssignmentEmail(lead, assistantId, { to: assistant.email, ...leadMessage(lead, assistant.name || 'Assistant', 'Lead Assigned', 'An administrator assigned this client to you. Review their details and record your next action.', '/assistant', settings?.companyName) })
+  } catch (error) { console.error('Failed to send lead assignment email:', error.message) }
 }
-
-module.exports = {
-  buildLeadDetailsHtml,
-  notifyLeadAssigned,
-  notifyNewLead,
-}
+module.exports = { buildLeadDetailsHtml, notifyLeadAssigned, notifyNewLead }

@@ -90,6 +90,8 @@ test('notifyNewLead sends email to assistant with email and to admin', async () 
 })
 
 test('notifyLeadAssigned sends assignment email to assistant', async () => {
+  const originalSettings = Setting.findOne
+  Setting.findOne = async () => ({ notifyNewLead: true })
   const sentEmails = []
   const originalSendEmail = emailService.sendEmail
   const originalUserFindById = User.findById
@@ -123,5 +125,6 @@ test('notifyLeadAssigned sends assignment email to assistant', async () => {
   } finally {
     emailService.sendEmail = originalSendEmail
     User.findById = originalUserFindById
+    Setting.findOne = originalSettings
   }
 })

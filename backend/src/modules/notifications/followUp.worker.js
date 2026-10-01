@@ -1,3 +1,5 @@
+const { sendFollowUpEmails } = require('./followUp.email')
+let checking = false
 const Lead = require('../../models/Lead.model')
 const Setting = require('../../models/Setting.model')
 const { broadcastLeadEvent } = require('./notification.hub')
@@ -5,8 +7,11 @@ const { broadcastLeadEvent } = require('./notification.hub')
 const finishedStatuses = ['Closed', 'Sale Closed', 'Lost']
 
 async function checkFollowUps() {
+  if (checking) return
+  checking = true
   try {
-    const settings = await Setting.findOne({ key: 'crm' }).catch(() => null)
+    const settings = await Setting.findOne({ key: 'crm' })
+    await sendFollowUpEmails(settings).catch((error) => console.error('Follow-up email scan failed:', error.message))
     const notifyDue = settings?.notifyFollowUpDue !== false
     const notifyOverdue = settings?.notifyOverdue !== false
     if (!notifyDue && !notifyOverdue) return
@@ -28,7 +33,7 @@ async function checkFollowUps() {
       }).limit(50)
 
       for (const lead of dueLeads) {
-        await Lead.updateOne({ _id: lead._id }, { $set: { followUpNotifiedAt: new Date() } }).catch(() => {})
+        await Lead.updateOne({ _id: lead._id }, { $set: { followUpNotifiedAt: new Date(Math.max(Date.now(), new Date(lead.followUpAt).getTime())) } }).catch(() => {})
         void broadcastLeadEvent({ eventType: 'follow_up_due', lead }).catch((err) => {
           console.error('Failed to broadcast follow-up due event:', err.message)
         })
@@ -56,7 +61,7 @@ async function checkFollowUps() {
     }
   } catch (error) {
     console.error('Error in follow-up notification worker:', error.message)
-  }
+  } finally { checking = false }
 }
 
 function startFollowUpWorker(intervalMs = 60000) {

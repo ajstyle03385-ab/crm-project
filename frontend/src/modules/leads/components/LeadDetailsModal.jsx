@@ -152,7 +152,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
       onUpdated?.(result.lead)
       const assistantName = assistants.find((assistant) => assistant.id === assignedTo)?.name
       setAssignmentMessage(assignedTo
-        ? `Lead successfully assigned to ${assistantName || 'the selected assistant'}. It has been sent to their dashboard and they will receive the assignment alert.`
+        ? `Lead successfully assigned to ${assistantName || 'the selected assistant'}. It is available in their dashboard. Email is processed separately; reopen this lead to check its email status.`
         : 'Lead successfully removed from the assistant and is now unassigned.')
     } catch (requestError) {
       setError(requestError.message)

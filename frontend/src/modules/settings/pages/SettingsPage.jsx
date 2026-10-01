@@ -130,8 +130,8 @@ function SettingsPage({ onSaved, user, onUserUpdated }) {
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <SwitchField checked={form.notifyNewLead} description="Send an instant email alert to the assigned assistant when a new lead arrives." label="Assistant new lead alerts" onChange={(value) => update('notifyNewLead', value)} />
           <SwitchField checked={form.notifyAdminNewLead !== false} description="Send an email alert to the CRM Admin whenever a new lead arrives." label="Admin new lead alerts" onChange={(value) => update('notifyAdminNewLead', value)} />
-          <SwitchField checked={form.notifyFollowUpDue} description="Notify assistants when a scheduled follow-up is approaching." label="Follow-up due alerts" onChange={(value) => update('notifyFollowUpDue', value)} />
-          <SwitchField checked={form.notifyOverdue} description="Highlight missed follow-ups as overdue." label="Overdue alerts" onChange={(value) => update('notifyOverdue', value)} />
+          <SwitchField checked={form.notifyFollowUpDue} description="Email the assigned assistant within 5 minutes before a follow-up, while the service is running." label="Follow-up due alerts" onChange={(value) => update('notifyFollowUpDue', value)} />
+          <SwitchField checked={form.notifyOverdue} description="Highlight missed follow-ups and send one email after they are an hour overdue." label="Overdue alerts" onChange={(value) => update('notifyOverdue', value)} />
           <SwitchField checked={form.notifySaleClosed} description="Notify admin when an assistant closes a sale." label="Sale closed alerts" onChange={(value) => update('notifySaleClosed', value)} />
           <label className="text-sm font-semibold text-stone-700 sm:col-span-2">Follow-up reminder hours<input className="mt-2 w-full rounded-xl border border-stone-200 px-4 py-3 font-normal outline-none focus:border-amber-500" max="168" min="1" onChange={(event) => update('followUpReminderHours', Number(event.target.value))} type="number" value={form.followUpReminderHours} /></label>
         </div>
