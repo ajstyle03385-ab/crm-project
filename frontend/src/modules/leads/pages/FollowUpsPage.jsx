@@ -14,7 +14,9 @@ function FollowUpsPage({ onLeadUpdated }) {
   const { branding } = useBranding()
   const timezone = exportTimezone(branding.timezone)
   const [dates, setDates] = useState({ from: '', to: '' })
-  const { leads: followUps, loading, error, pagination, setPage, refresh } = useLeadPage({ ...dates, timezone, view: 'followUps', pageSize: 10 })
+  const [assistantFilter, setAssistantFilter] = useState('')
+  const filters = { ...dates, assistant: assistantFilter }
+  const { leads: followUps, loading, error, pagination, setPage, refresh } = useLeadPage({ ...filters, timezone, view: 'followUps', pageSize: 10 })
   const [selectedLead, setSelectedLead] = useState(null)
   const [leadMode, setLeadMode] = useState('full')
   const [assistants, setAssistants] = useState([])
@@ -35,7 +37,7 @@ function FollowUpsPage({ onLeadUpdated }) {
   const today = now.toDateString()
   const assistantNames = Object.fromEntries(assistants.map((assistant) => [assistant.id, assistant.name]))
 
-  const bulkSelection = useAdminLeadSelection(followUps, pagination, dates, onLeadUpdated, refresh)
+  const bulkSelection = useAdminLeadSelection(followUps, pagination, filters, onLeadUpdated, refresh)
 
   return (
     <section>
@@ -48,13 +50,24 @@ function FollowUpsPage({ onLeadUpdated }) {
       </div>
 
       <LeadDateRangeFilters {...dates} timezone={timezone} label="Scheduled follow-up date" onChange={setDates} />
+      <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:flex-row sm:items-end">
+        <label className="min-w-0 flex-1 text-xs font-bold text-stone-700">
+          Assigned assistant
+          <select aria-label="Filter follow-ups by assistant" className="mt-1 min-h-11 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-base font-normal text-stone-900 outline-none focus:border-amber-500 sm:text-sm" value={assistantFilter} onChange={(event) => setAssistantFilter(event.target.value)}>
+            <option value="">All assistants</option>
+            <option value="unassigned">Unassigned</option>
+            {assistants.map((assistant) => <option key={assistant.id} value={assistant.id}>{assistant.name}{assistant.isActive === false ? ' (Inactive)' : ''}</option>)}
+          </select>
+        </label>
+        {assistantFilter && <button className="min-h-11 rounded-xl px-3 text-sm font-semibold text-amber-800 underline" onClick={() => setAssistantFilter('')} type="button">Clear assistant filter</button>}
+      </div>
       {error && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
       <AdminLeadBulkActions selection={bulkSelection} loading={loading} leadCount={followUps.length} />
       {loading ? (
         <p className="mt-6 text-sm text-stone-500">Loading follow-ups...</p>
       ) : followUps.length === 0 ? (
         <div className="mt-6 grid min-h-80 place-items-center rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center">
-          <div><p className="text-lg font-bold text-stone-950">{dates.from || dates.to ? 'No follow-ups in this date range' : 'No follow-ups scheduled'}</p><p className="mt-2 text-sm text-stone-500">Open any lead, set its rating and follow-up date, then it will appear here automatically.</p></div>
+          <div><p className="text-lg font-bold text-stone-950">{assistantFilter || dates.from || dates.to ? 'No follow-ups match these filters' : 'No follow-ups scheduled'}</p><p className="mt-2 text-sm text-stone-500">{assistantFilter || dates.from || dates.to ? 'Try another assistant or date range.' : 'Open any lead, set its rating and follow-up date, then it will appear here automatically.'}</p></div>
         </div>
       ) : (
         <div className="mt-6 grid gap-4 xl:grid-cols-2">
