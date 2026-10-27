@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isScheduledLead, isPipelineLead, isLeadActivity, filterLeadActivity, canCloseSale } from '../src/modules/leads/workflow.js'
+import { isScheduledLead, isPipelineLead, isLeadActivity, filterLeadActivity, canCloseSale, leadQueueLabel } from '../src/modules/leads/workflow.js'
 
 test('legacy Lost, Closed and Sale Closed records never enter follow-ups or pipeline', () => {
   for (const status of ['Lost', 'Closed', 'Sale Closed']) {
@@ -75,4 +75,13 @@ test('positive lead stages offer Close Sale in either a scheduled or unscheduled
 
  test('task updates count as activity without claiming customer contact', () => {
   assert.equal(isLeadActivity({ status: 'New', taskUpdatedAt: '2026-10-26T10:00:00Z' }), true)
+})
+
+test('performance badges match assistant queues even for legacy New scheduled leads', () => {
+  assert.equal(leadQueueLabel({ status: 'New', followUpAt: '2030-01-01' }), 'New')
+  assert.equal(leadQueueLabel({ status: 'Contacted', followUpAt: '2030-01-01' }), 'Follow-ups')
+  assert.equal(leadQueueLabel({ status: 'New' }), 'New')
+  assert.equal(leadQueueLabel({ status: 'Contacted' }), 'Pipeline')
+  assert.equal(leadQueueLabel({ status: 'Closed', followUpAt: '2030-01-01' }), 'Lost / Closed')
+  assert.equal(leadQueueLabel({ status: 'Sale Closed' }), 'Sales closed')
 })

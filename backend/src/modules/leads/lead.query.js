@@ -30,8 +30,8 @@ function calendarRange(query, field) {
 function buildLeadFilter(query = {}) {
   const clauses = [{ archivedAt: null }]
   if (query.view === 'activity') clauses.push(activityFilter)
-  if (query.view === 'followUps') clauses.push({ status: { $nin: ['Closed', 'Sale Closed', 'Lost'] }, followUpAt: { $type: 'date' } })
-  if (query.view === 'new') clauses.push({ status: 'New', followUpAt: null })
+  if (query.view === 'followUps') clauses.push({ status: { $nin: ['New', 'Closed', 'Sale Closed', 'Lost'] }, followUpAt: { $type: 'date' } })
+  if (query.view === 'new') clauses.push({ status: 'New' })
   if (query.view === 'pipeline') clauses.push({ status: { $nin: ['New', 'Closed', 'Sale Closed', 'Lost'] }, followUpAt: null })
   if (query.view === 'sales') clauses.push({ status: 'Sale Closed' })
   if (query.view === 'lost') clauses.push({ status: { $in: ['Lost', 'Closed'] } })

@@ -1,3 +1,4 @@
+import { leadQueueLabel } from '../../leads/workflow'
 import { useEffect, useState } from 'react'
 import { createAssistant, deleteAssistant, getAssistants, getAssistantPerformance, updateAssistant, unassignAssistantLeads } from '../../../services/crmApi'
 
@@ -363,9 +364,26 @@ function PerformanceModal({ onClose, user }) {
   const [revision, setRevision] = useState(0)
   useEffect(() => {
     let active = true
-    getAssistantPerformance(user.id).then((result) => { if (active) { setPerformance(result.performance); setLoadError('') } })
-      .catch((error) => { if (active) setLoadError(error.message) })
-    return () => { active = false }
+    let pending = false
+    const load = async () => {
+      if (pending || document.hidden) return
+      pending = true
+      try {
+        const result = await getAssistantPerformance(user.id)
+        if (active) { setPerformance(result.performance); setLoadError('') }
+      } catch (error) { if (active) setLoadError(error.message) }
+      finally { pending = false }
+    }
+    load()
+    const timer = window.setInterval(load, 15000)
+    window.addEventListener('focus', load)
+    document.addEventListener('visibilitychange', load)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', load)
+      document.removeEventListener('visibilitychange', load)
+    }
   }, [user.id, revision])
   const [unassigning, setUnassigning] = useState(false)
   const [unassignMessage, setUnassignMessage] = useState('')
@@ -386,7 +404,7 @@ function PerformanceModal({ onClose, user }) {
       setUnassignError(error.message)
     } finally { setUnassigning(false) }
   }
-  const statuses = ['New', 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
+  const statuses = ['New', 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost', 'Closed']
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-stone-950/60 p-4 backdrop-blur-sm" onMouseDown={() => { if (!unassigning) onClose() }}>
@@ -425,7 +443,19 @@ function PerformanceModal({ onClose, user }) {
             ))}
           </div>
           <div className="mt-5 rounded-2xl border border-stone-200 bg-white p-5">
-            <h3 className="font-bold text-stone-950">Status breakdown</h3>
+            <h3 className="font-bold text-stone-950">Assistant tab breakdown</h3>
+            <p className="mt-1 text-xs leading-5 text-stone-500">All assigned leads, without date or project filters. New leads stay in New until a call outcome is saved, even if a follow-up date was previously set.</p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              {[['New', 'new'], ['Follow-ups', 'followUps'], ['Pipeline', 'pipeline'], ['Sales closed', 'sales'], ['Lost / Closed', 'lost']].map(([label, key]) => (
+                <div className="flex items-center justify-between rounded-xl bg-stone-50 px-3 py-2.5 text-xs" key={key}>
+                  <span className="font-semibold text-stone-600">{label}</span>
+                  <span className="font-black text-stone-950">{performance.queues?.[key] ?? '?'}</span>
+                </div>
+              ))}
+            </div>
+            <details className="mt-4">
+            <summary className="cursor-pointer text-xs font-semibold text-stone-600">Saved status details</summary>
+            <p className="mt-2 text-xs text-stone-500">These are recorded outcomes, not assistant tab counts. New always matches the New tab. Other active statuses may appear in Follow-ups when a date is scheduled.</p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {statuses.map((status) => (
                 <div className="flex items-center justify-between rounded-xl bg-stone-50 px-3 py-2.5 text-xs" key={status}>
@@ -434,6 +464,7 @@ function PerformanceModal({ onClose, user }) {
                 </div>
               ))}
             </div>
+            </details>
           </div>
           <div className="mt-5 overflow-hidden rounded-2xl border border-stone-200 bg-white">
             <div className="border-b border-stone-100 p-4"><h3 className="font-bold text-stone-950">Recent assigned leads</h3></div>
@@ -444,7 +475,7 @@ function PerformanceModal({ onClose, user }) {
                     <p className="text-sm font-bold text-stone-900">{lead.name}</p>
                     <p className="mt-0.5 text-xs text-stone-500">{lead.projectName} · {lead.phone || lead.email}</p>
                   </div>
-                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' ? 'bg-rose-600 text-white' : 'bg-amber-100 text-amber-800'}`}>{lead.status}</span>
+                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' ? 'bg-rose-600 text-white' : 'bg-amber-100 text-amber-800'}`}>{leadQueueLabel(lead)}</span>
                 </div>
               ))}
               {performance.assigned === 0 && <p className="p-8 text-center text-sm text-stone-400">No leads assigned to this assistant.</p>}

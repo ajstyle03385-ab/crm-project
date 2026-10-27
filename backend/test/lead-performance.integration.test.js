@@ -70,6 +70,23 @@ test('paged leads preserve filters, history details, complete exports and perfor
     const pageBytes = Buffer.byteLength(JSON.stringify(first))
     assert.ok(pageBytes < fullBytes / 5)
     console.log(`Synthetic fixture payload: full list ${fullBytes} bytes; first page ${pageBytes} bytes (${Math.round((1 - pageBytes / fullBytes) * 100)}% smaller).`)
+    // Reproduce the reported 107 assigned / 103 scheduled / 19 saved-New case.
+    const reportedAssistant = new mongoose.Types.ObjectId()
+    await Lead.insertMany(Array.from({ length: 107 }, (_, i) => ({
+      name: `Reported ${i}`, projectId, projectName: 'Test', projectSlug: 'test', assignedTo: reportedAssistant,
+      status: i < 19 ? 'New' : i < 73 ? 'Contacted' : i < 103 ? 'Follow-up' : 'Lost',
+      followUpAt: i < 103 ? new Date('2030-01-01') : null,
+    })))
+    const reported = (await invoke(assistantPerformance, { params: { id: String(reportedAssistant) } })).performance
+    assert.equal(reported.statuses.New, 19, 'preserve recorded outcomes separately')
+    assert.deepEqual(reported.queues, { new: 19, followUps: 84, pipeline: 0, sales: 0, lost: 4 })
+    assert.equal(Object.values(reported.queues).reduce((a, b) => a + b, 0), reported.assigned)
+    for (const view of ['new', 'followUps', 'pipeline', 'sales', 'lost']) {
+      const page = await readLeadPage({ view }, { assignedTo: reportedAssistant })
+      assert.equal(reported.queues[view], page.pagination.total, `${view} matches the assistant tab`)
+    }
+    assert.ok(reported.recentLeads.some((lead) => lead.followUpAt), 'recent badges receive schedule data')
+    assert.deepEqual(performance.queues, { new: 1, followUps: 121, pipeline: 0, sales: 1, lost: 0 })
   } finally {
     if (mongoose.connection.readyState === 1 && mongoose.connection.name === databaseName && databaseName.startsWith('crm_performance_test_')) await mongoose.connection.db.dropDatabase()
     await mongoose.disconnect()

@@ -202,7 +202,7 @@ function AssistantDashboard({ user, onLogout }) {
     }
   }
 
-  const newLeads = useMemo(() => leads.filter((lead) => lead.status === 'New' && !lead.followUpAt), [leads])
+  const newLeads = useMemo(() => leads.filter((lead) => lead.status === 'New'), [leads])
   const followUps = useMemo(() => leads.filter(isScheduledLead), [leads])
   const followUpsDueToday = followUps
     .filter((lead) => new Date(lead.followUpAt).toDateString() === new Date().toDateString())
