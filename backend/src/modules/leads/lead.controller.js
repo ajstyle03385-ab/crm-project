@@ -299,6 +299,7 @@ async function updateLeadActivity(request, response, next) {
     if (!allowedStatuses.includes(status)) {
       return response.status(400).json({ success: false, message: 'Please select a valid lead status' })
     }
+    if (status === 'New') return response.status(400).json({ success: false, message: 'Select the call outcome before saving activity; New is for leads without a recorded outcome' })
     if (status !== 'Sale Closed' && !contactNote) {
       return response.status(400).json({ success: false, message: 'Please write what was discussed with the lead' })
     }
@@ -338,6 +339,9 @@ async function updateLeadActivity(request, response, next) {
     if (existingLead.status === 'Already in Contact' && status === 'Sale Closed') {
       return response.status(409).json({ success: false, message: 'Update this lead to Contacted, Follow-up, Qualified or Negotiation before closing a sale' })
     }
+    if (request.body.expectedUpdatedAt && +new Date(request.body.expectedUpdatedAt) !== +new Date(existingLead.updatedAt)) {
+      return response.status(409).json({ success: false, message: 'This lead changed since you opened it. Close and reopen it to review the latest data before saving.' })
+    }
     const finalStatus = status
     const leadUpdate = {
       status: finalStatus,
@@ -371,8 +375,8 @@ async function updateLeadActivity(request, response, next) {
       method: 'Update', note: activityNote, status: finalStatus, rating, contactedAt,
       updatedById: actor?.id || null, updatedByName: actor?.name || 'Admin',
     } })
-    const lead = await Lead.findByIdAndUpdate(
-      request.params.id,
+    const lead = await Lead.findOneAndUpdate(
+      { _id: request.params.id, updatedAt: existingLead.updatedAt, archivedAt: null, ...(request.assistant ? { assignedTo: request.assistant.id } : {}) },
       {
         $set: leadUpdate,
         $push: {
@@ -390,7 +394,7 @@ async function updateLeadActivity(request, response, next) {
       { returnDocument: 'after', runValidators: true },
     )
     if (!lead) {
-      return response.status(404).json({ success: false, message: 'Lead not found' })
+      return response.status(409).json({ success: false, message: 'Lead changed or is no longer available. Close and reopen it before saving.' })
     }
 
     return response.json({
@@ -440,8 +444,18 @@ async function updateLeadTask(request, response, next) {
     if (!allowedTasks.includes(task)) {
       return response.status(400).json({ success: false, message: 'Please select a valid task' })
     }
-    const lead = await Lead.findByIdAndUpdate(request.params.id, { task }, { new: true, runValidators: true })
-    if (!lead) return response.status(404).json({ success: false, message: 'Lead not found' })
+    const scope = { _id: request.params.id, archivedAt: null, ...(request.assistant ? { assignedTo: request.assistant.id } : {}) }
+    const existing = await Lead.findOne(scope)
+    if (!existing) return response.status(404).json({ success: false, message: 'Lead not found or no longer assigned to you' })
+    if (finishedStatuses.includes(existing.status)) return response.status(409).json({ success: false, message: 'Reopen this lead before changing its task' })
+    if (existing.task === task) return response.json({ success: true, message: 'Task is already selected', lead: existing })
+    const actor = request.assistant || request.admin
+    const taskUpdatedAt = new Date()
+    const lead = await Lead.findOneAndUpdate({ ...scope, task: existing.task, status: existing.status }, {
+      $set: { task, taskUpdatedAt },
+      $push: { taskHistory: { task, previousTask: existing.task, updatedAt: taskUpdatedAt, updatedById: actor?.id, updatedByName: actor?.name || 'Admin' } },
+    }, { returnDocument: 'after', runValidators: true })
+    if (!lead) return response.status(409).json({ success: false, message: 'Lead changed while saving. Refresh and try again.' })
     return response.json({ success: true, message: 'Lead task updated', lead })
   } catch (error) {
     return next(error)

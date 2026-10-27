@@ -72,3 +72,7 @@ test('positive lead stages offer Close Sale in either a scheduled or unscheduled
   assert.equal(isScheduledLead(sold), false)
   assert.equal(filterLeadActivity([sold], { status: 'Sale Closed' }).length, 1)
 })
+
+ test('task updates count as activity without claiming customer contact', () => {
+  assert.equal(isLeadActivity({ status: 'New', taskUpdatedAt: '2026-10-26T10:00:00Z' }), true)
+})

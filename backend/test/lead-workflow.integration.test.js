@@ -5,7 +5,7 @@ const mongoose = require('mongoose')
 const Lead = require('../src/models/Lead.model')
 const Project = require('../src/models/Project.model')
 const Setting = require('../src/models/Setting.model')
-const { updateLeadActivity, updateLeadStatus, updateLeadFollowUp } = require('../src/modules/leads/lead.controller')
+const { updateLeadActivity, updateLeadStatus, updateLeadFollowUp, updateLeadTask } = require('../src/modules/leads/lead.controller')
 
 test('call retries require scheduling, keep distinct statuses, and Lost clears follow-ups', {
   skip: process.env.RUN_LEAD_WORKFLOW_MONGO_TEST !== '1', timeout: 60000,
@@ -23,6 +23,17 @@ test('call retries require scheduling, keep distinct statuses, and Lost clears f
       await handler({ params: { id: lead.id }, body, assistant: actor }, response, (error) => { throw error })
       return response
     }
+    await Lead.updateOne({ _id: lead.id }, { assignedTo: actor.id })
+    const taskUpdate = await run(updateLeadTask, { task: 'Send Details' })
+    assert.equal(taskUpdate.code, 200)
+    assert.equal(taskUpdate.data.lead.status, 'New', 'planning a task must not invent contact')
+    assert.equal(taskUpdate.data.lead.lastContactAt, null)
+    assert.equal(taskUpdate.data.lead.taskHistory.length, 1)
+    assert.equal(taskUpdate.data.lead.taskHistory[0].updatedByName, actor.name)
+    assert.ok(taskUpdate.data.lead.taskUpdatedAt)
+    assert.equal((await run(updateLeadTask, { task: 'Send Details' })).data.lead.taskHistory.length, 1)
+    assert.equal((await run(updateLeadActivity, { status: 'New', contactNote: 'Called' })).code, 400)
+    assert.equal((await run(updateLeadActivity, { status: 'Contacted', contactNote: 'Stale form', expectedUpdatedAt: '2000-01-01' })).code, 409)
     const future = new Date(Date.now() + 86400000).toISOString()
     for (const status of ['No Answer', 'Call Disconnected']) {
       for (const followUpAt of [undefined, 'invalid', '2000-01-01']) {
@@ -41,6 +52,7 @@ test('call retries require scheduling, keep distinct statuses, and Lost clears f
     }
     const lost = await run(updateLeadActivity, { status: 'Lost', contactNote: 'Not interested', scheduleFollowUp: true, followUpAt: 'invalid', followUpNote: 'Old callback' })
     assert.equal(lost.code, 200)
+    assert.equal((await run(updateLeadTask, { task: 'Meeting' })).code, 409)
     assert.equal(lost.data.lead.followUpAt, null)
     assert.equal(lost.data.lead.followUpNote, '')
     assert.equal(lost.data.lead.task, 'No Task')

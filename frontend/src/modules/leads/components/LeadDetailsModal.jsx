@@ -4,7 +4,7 @@ import { archiveLead, assignLead, getAssistants, getLead, getAssignedLead, updat
 import LeadInformation from './LeadInformation'
 import { finishedStatuses, retryStatuses } from '../workflow'
 
-const leadStatuses = ['New', 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
+const leadStatuses = [ 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
 
 function localDateTime(value) {
   const date = new Date(value)
@@ -17,7 +17,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
   const showDetails = mode === 'full' || mode === 'details'
   const showEditor = mode !== 'details'
   const saleMode = mode === 'sale'
-  const startingStatus = saleMode ? 'Sale Closed' : initialStatus || (mode === 'update' && ['New', 'Lost'].includes(lead?.status) ? 'Contacted' : lead?.status || 'New')
+  const startingStatus = saleMode ? 'Sale Closed' : initialStatus || ((lead?.status === 'New' || (mode === 'update' && lead?.status === 'Lost')) ? 'Contacted' : lead?.status || 'New')
   const [contactNote, setContactNote] = useState('')
   const [status, setStatus] = useState(startingStatus)
   const [closeReason, setCloseReason] = useState('')
@@ -125,6 +125,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
     try {
       const updateFunction = assistantMode ? updateAssignedLeadActivity : updateLeadActivity
       const result = await updateFunction(lead.id, {
+        expectedUpdatedAt: lead.updatedAt,
         contactNote,
         status,
         closeReason,

@@ -7,7 +7,7 @@ export const isPipelineLead = (lead) => !lead.archivedAt && !isFinishedLead(lead
 
 // Assignment alone does not make a new inquiry an updated lead.
 export const isLeadActivity = (lead) => !lead.archivedAt && Boolean(
-  (lead.status && lead.status !== 'New') || lead.lastContactAt || lead.lastContactNote?.trim() || lead.interactionHistory?.length || lead.followUpAt,
+  (lead.status && lead.status !== 'New') || lead.lastContactAt || lead.lastContactNote?.trim() || lead.interactionHistory?.length || lead.followUpAt || lead.taskUpdatedAt,
 )
 
 export function filterLeadActivity(leads, { status = '', assistant = '', query = '' } = {}) {

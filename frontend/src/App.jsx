@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import useIdleSession from './hooks/useIdleSession'
+import { startSession, isIdle } from './services/session'
+import { useCallback, useEffect, useState } from 'react'
 import {
   BrowserRouter,
   Navigate,
@@ -39,8 +41,14 @@ function AppRoutes() {
     Promise.allSettled([getCurrentAdmin(), getCurrentAssistant()])
       .then(([adminResult, assistantResult]) => {
         if (!active) return
-        setAdmin(adminResult.status === 'fulfilled' ? adminResult.value.user : null)
-        setAssistant(assistantResult.status === 'fulfilled' ? assistantResult.value.user : null)
+        if (adminResult.status === 'fulfilled' && !isIdle('admin')) {
+          if (!localStorage.getItem('crm:lastActivity:admin')) startSession('admin')
+          setAdmin(adminResult.value.user)
+        }
+        if (assistantResult.status === 'fulfilled' && !isIdle('assistant')) {
+          if (!localStorage.getItem('crm:lastActivity:assistant')) startSession('assistant')
+          setAssistant(assistantResult.value.user)
+        }
       }).finally(() => {
         if (active) setIsCheckingSession(false)
       })
@@ -51,6 +59,7 @@ function AppRoutes() {
   }, [])
 
   const handleAdminLogin = (user) => {
+    startSession('admin')
     setAdmin(user)
     navigate(user.accountSetupCompleted ? '/' : '/admin/setup', { replace: true })
   }
@@ -61,6 +70,7 @@ function AppRoutes() {
   }
 
   const handleAssistantLogin = (user) => {
+    startSession('assistant')
     setAssistant(user)
     navigate('/assistant', { replace: true })
   }
@@ -82,6 +92,19 @@ function AppRoutes() {
       navigate('/admin/login', { replace: true })
     }
   }
+
+  const expireAdmin = useCallback(() => {
+    setAdmin(null)
+    void adminLogout().catch(() => {})
+    navigate('/admin/login', { replace: true })
+  }, [navigate])
+  const expireAssistant = useCallback(() => {
+    setAssistant(null)
+    void assistantLogout().catch(() => {})
+    navigate('/assistant/login', { replace: true })
+  }, [navigate])
+  useIdleSession('admin', admin, expireAdmin)
+  useIdleSession('assistant', assistant, expireAssistant)
 
   if (isCheckingSession) {
     return (

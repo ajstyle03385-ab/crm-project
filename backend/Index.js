@@ -51,6 +51,8 @@ app.get('/api/health', (_request, response) => {
   response.status(databaseConnected ? 200 : 503).json({ success: databaseConnected, service: 'crm-api', database: databaseConnected ? 'connected' : 'disconnected', timestamp: new Date().toISOString() })
 })
 
+app.use('/api', (_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })
+
 app.use('/api/auth', authRoutes)
 app.use('/api/projects', projectRoutes)
 app.use('/api/leads', leadRoutes)

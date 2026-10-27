@@ -1,8 +1,11 @@
+import { checkRequestSession, handleUnauthorized } from './session'
 const API_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || (/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) ? `${window.location.protocol}//${window.location.hostname}:5000/api` : `${window.location.origin}/api`)
 
 async function apiRequest(path, options = {}) {
+  checkRequestSession(path)
   const response = await fetch(`${API_URL}${path}`, {
     credentials: 'include',
+    cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
       ...options.headers,
@@ -12,6 +15,7 @@ async function apiRequest(path, options = {}) {
 
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
+    if (response.status === 401) handleUnauthorized(path)
     throw new Error(data.message || 'Something went wrong')
   }
   return data

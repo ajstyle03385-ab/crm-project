@@ -3,9 +3,9 @@ const Lead = require('../../models/Lead.model')
 
 const activityFilter = { $or: [
   { status: { $nin: ['New', '', null] } }, { lastContactAt: { $ne: null } },
-  { lastContactNote: /\S/ }, { 'interactionHistory.0': { $exists: true } }, { followUpAt: { $ne: null } },
+  { lastContactNote: /\S/ }, { 'interactionHistory.0': { $exists: true } }, { followUpAt: { $ne: null } }, { taskUpdatedAt: { $type: 'date' } },
 ] }
-const compactProjection = { interactionHistory: { $slice: -1 }, customFields: 0 }
+const compactProjection = { interactionHistory: { $slice: -1 }, taskHistory: { $slice: -1 }, customFields: 0 }
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 function invalid(message) { return Object.assign(new Error(message), { status: 400, statusCode: 400 }) }
 

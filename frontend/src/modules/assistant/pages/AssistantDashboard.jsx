@@ -193,6 +193,8 @@ function AssistantDashboard({ user, onLogout }) {
   const changeTask = async (lead, task) => {
     try {
       const result = await updateAssignedLeadTask(lead.id, task)
+      setError('')
+      setLeadCreatedMessage('Task saved. Use Update Lead to record the call result and change lead status.')
       setLeadRevision((value) => value + 1)
       setLeads((current) => current.map((item) => item.id === lead.id ? result.lead : item))
     } catch (requestError) {

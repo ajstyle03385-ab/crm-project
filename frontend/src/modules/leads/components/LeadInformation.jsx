@@ -115,6 +115,12 @@ function LeadInformation({ lead, assistantMode = false }) {
         </div>
       </section>
     )}
+    {Boolean(lead.taskHistory?.length) && <section className="mt-4 rounded-xl border border-stone-200 p-4">
+      <h3 className="text-xs font-bold uppercase text-stone-500">Task history</h3>
+      {[...lead.taskHistory].reverse().map((entry, index) => <p className="mt-3 text-sm text-stone-700" key={index}>
+        {entry.previousTask} ? {entry.task} ? {entry.updatedByName || 'Admin'} ? {new Date(entry.updatedAt).toLocaleString()}
+      </p>)}
+    </section>}
     </>
   )
 }
