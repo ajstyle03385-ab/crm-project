@@ -1,6 +1,6 @@
 const { isValidObjectId } = require('mongoose')
 const Lead = require('../../models/Lead.model')
-const { readLeadPage, serializeCompactLead } = require('../leads/lead.query')
+const { hydrateMissingPhones, readLeadPage, serializeCompactLead } = require('../leads/lead.query')
 
 async function listAssignedLeadIndex(request, response, next) {
   try {
@@ -9,6 +9,7 @@ async function listAssignedLeadIndex(request, response, next) {
     const leads = await Lead.find({ assignedTo: request.assistant.id, archivedAt: null })
       .select('name phone projectId projectName status followUpAt followUpNote createdAt updatedAt')
       .sort({ createdAt: -1, _id: -1 }).lean()
+    await hydrateMissingPhones(leads)
     return response.json({ success: true, leads: leads.map(serializeCompactLead) })
   } catch (error) { return next(error) }
 }

@@ -7,20 +7,23 @@ const { readLeads } = require('./lead.store')
 const { withLeadAssignment } = require('./lead.assignment')
 const { notifyNewLead, notifyLeadAssigned } = require('./lead.notification')
 const { broadcastLeadEvent } = require('../notifications/notification.hub')
+const { exactPhoneAliases, extractPhoneFromBody, flattenIncomingPayload, normalizeFieldName } = require('./lead.phone')
 const finishedStatuses = ['Closed', 'Sale Closed', 'Lost']
 const retryStatuses = ['No Answer', 'Call Disconnected']
 
-function normalizeFieldName(value) {
-  return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '')
-}
-
 function readIncomingField(body, aliases) {
   const normalizedAliases = aliases.map(normalizeFieldName)
-  for (const [key, value] of Object.entries(body || {})) {
+  const entries = flattenIncomingPayload(body)
+  let emptyMatch = ''
+  for (const [key, value] of entries) {
     const normalizedKey = normalizeFieldName(key)
-    if (normalizedAliases.includes(normalizedKey)) return value
+    const strippedNoLabel = normalizedKey.replace(/^nolabel/, '')
+    if (normalizedAliases.includes(normalizedKey) || (strippedNoLabel && normalizedAliases.includes(strippedNoLabel))) {
+      if (String(value ?? '').trim() !== '') return value
+      if (emptyMatch === '' && value !== undefined && value !== null) emptyMatch = value
+    }
   }
-  return ''
+  return emptyMatch
 }
 
 function readProjectReference(body, type) {
@@ -45,15 +48,16 @@ function parseMetaCreatedAt(value) {
 async function createLead(request, response, next) {
   try {
     const body = request.body || {}
-    const explicitName = String(readIncomingField(body, ['name', 'fullName', 'yourName'])).trim()
+    const explicitName = String(readIncomingField(body, ['name', 'fullName', 'yourName', 'clientName', 'customerName'])).trim()
     let name = explicitName || [readIncomingField(body, ['firstName']), readIncomingField(body, ['lastName'])].map((value) => String(value || '').trim()).filter(Boolean).join(' ')
-    let phone = String(readIncomingField(body, ['phone', 'phoneNumber', 'contact', 'contactNumber', 'mobile', 'mobileNumber', 'whatsapp'])).trim()
-    let email = String(readIncomingField(body, ['email', 'emailAddress'])).trim().toLowerCase()
+    const { phone: extractedPhone, matchedKey: matchedPhoneKey } = extractPhoneFromBody(body)
+    let phone = String(extractedPhone || '').trim()
+    let email = String(readIncomingField(body, ['email', 'emailAddress', 'yourEmail', 'clientEmail', 'customerEmail'])).trim().toLowerCase()
     const projectSlug = String(request.publicFormProjectSlug || readProjectReference(body, 'slug')).trim()
     const projectId = String(readProjectReference(body, 'id')).trim()
-    const budget = String(readIncomingField(body, ['budget', 'estimatedBudget'])).trim()
-    const propertyType = String(readIncomingField(body, ['propertyType', 'property_type', 'property', 'ourVillas', 'villaType', 'villaDetails', 'villaSelection', 'selectVilla', 'villa'])).trim()
-    const message = String(readIncomingField(body, ['message', 'comments', 'requirements', 'description'])).trim()
+    const budget = String(readIncomingField(body, ['budget', 'estimatedBudget', 'yourBudget'])).trim()
+    const propertyType = String(readIncomingField(body, ['propertyType', 'property_type', 'property', 'ourVillas', 'sbdVillas', 'villaType', 'villaDetails', 'villaSelection', 'selectVilla', 'villa', 'plotSize', 'unitType'])).trim()
+    const message = String(readIncomingField(body, ['message', 'comments', 'requirements', 'description', 'yourMessage', 'notes'])).trim()
     const metaLeadId = String(readIncomingField(body, ['metaLeadId', 'leadgenId', 'leadgen_id'])).trim()
     const metaPageId = String(readIncomingField(body, ['metaPageId', 'page_id'])).trim()
     const metaFormId = String(readIncomingField(body, ['metaFormId', 'form_id'])).trim()
@@ -77,7 +81,8 @@ async function createLead(request, response, next) {
     }
 
     const integrationToken = String(request.params.integrationToken || '').trim()
-    const contactMissing = isMetaLead ? (!email && !phone) : (!email || !phone)
+    const isConnectedWebhook = Boolean(integrationToken || request.externalIntegration || ((projectSlug || projectId) && request.is?.('application/x-www-form-urlencoded')))
+    const contactMissing = (isMetaLead || isConnectedWebhook) ? (!email && !phone) : (!email || !phone)
     if (!name || (!isMetaLead && contactMissing) || (!request.integrationProject && !integrationToken && !projectSlug && !projectId)) {
       return response.status(400).json({
         success: false,
@@ -118,18 +123,30 @@ async function createLead(request, response, next) {
 
     const settings = await Setting.findOne({ key: 'crm' })
     const knownBodyFields = new Set([
-      'name', 'fullname', 'yourname', 'phone', 'phonenumber', 'contact', 'contactnumber', 'mobile', 'mobilenumber', 'whatsapp',
-      'email', 'emailaddress', 'projectslug', 'projectid', 'budget', 'estimatedbudget', 'propertytype', 'property', 'ourvillas', 'villatype', 'villadetails', 'villaselection', 'selectvilla', 'villa',
-      'message', 'comments', 'requirements', 'description', 'source', 'task', 'status', 'followupat', 'followupnote', 'assignedto',
+      ...exactPhoneAliases,
+      'name', 'fullname', 'yourname', 'clientname', 'customername', 'firstname', 'lastname',
+      'email', 'emailaddress', 'youremail', 'clientemail', 'customeremail',
+      'projectslug', 'projectid', 'budget', 'estimatedbudget', 'yourbudget',
+      'propertytype', 'property', 'ourvillas', 'sbdvillas', 'villatype', 'villadetails', 'villaselection', 'selectvilla', 'villa', 'plotsize', 'unittype',
+      'message', 'comments', 'requirements', 'description', 'yourmessage', 'notes',
+      'source', 'task', 'status', 'followupat', 'followupnote', 'assignedto',
       'date', 'time', 'pageurl', 'useragent', 'remoteip', 'poweredby', 'formid', 'formname', 'metaleadid', 'leadgenid', 'metapageid', 'metaformid', 'metaadid', 'metacreatedat', 'metarecoverysource', 'pageid', 'adid', 'createdtime',
-      'turnstiletoken', 'cfturnstileresponse',
+      'turnstiletoken', 'cfturnstileresponse', 'fields', 'formfields', 'data',
     ])
+    const matchedPhoneNormalized = matchedPhoneKey ? normalizeFieldName(matchedPhoneKey) : ''
     const customFields = {}
     if (unverifiedMetaPhone) customFields['Unverified phone'] = unverifiedMetaPhone
     if (unverifiedMetaEmail) customFields['Unverified email'] = unverifiedMetaEmail
-    for (const [key, value] of Object.entries(body)) {
+    for (const [key, value] of flattenIncomingPayload(body)) {
       const normalizedKey = normalizeFieldName(key)
-      if (knownBodyFields.has(normalizedKey) || normalizedKey.includes('projectslug') || normalizedKey.includes('projectid')) continue
+      const strippedNoLabel = normalizedKey.replace(/^nolabel/, '')
+      if (
+        knownBodyFields.has(normalizedKey)
+        || (strippedNoLabel && knownBodyFields.has(strippedNoLabel))
+        || (phone && matchedPhoneNormalized && normalizedKey === matchedPhoneNormalized)
+        || normalizedKey.includes('projectslug')
+        || normalizedKey.includes('projectid')
+      ) continue
       if (value === undefined || value === null || value === '') continue
       customFields[key] = value
     }

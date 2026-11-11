@@ -5,6 +5,7 @@ const Setting = require('../src/models/Setting.model')
 const User = require('../src/models/User.model')
 const Project = require('../src/models/Project.model')
 const { createLead } = require('../src/modules/leads/lead.controller')
+const { extractPhoneFromBody, resolveLeadPhone, sanitizeLeadPhone } = require('../src/modules/leads/lead.phone')
 
 // Capture tests have no eligible agents. Stub the database lease now acquired
 // for every automatic-assignment request; locking itself has dedicated tests.
@@ -163,4 +164,48 @@ test('keeps non-Meta form submissions strict about email and phone', async () =>
   await createLead({ body: { name: 'Test Person', phone: '+923001234567' }, params: {}, is: () => false }, response, (error) => { throw error })
   assert.equal(response.statusCode, 400)
   assert.match(response.payload.message, /Name, email, phone/)
+})
+
+test('extracts SBD Villas phone numbers across Meta, Elementor, WhatsApp, and prefixed formats', async () => {
+  assert.equal(sanitizeLeadPhone('p:+923001234567'), '+923001234567')
+  assert.equal(sanitizeLeadPhone('\u202A+92 321 9876543\u202C'), '+92 321 9876543')
+  assert.equal(extractPhoneFromBody({ phone: '', whatsapp_number: '0300-1122334' }).phone, '0300-1122334')
+  assert.equal(extractPhoneFromBody({ 'No Label phone': '0333 4455667', 'No Label name': 'SBD Client' }).phone, '0333 4455667')
+  assert.equal(extractPhoneFromBody({ what_is_your_phone_number: 'p:+923451234567' }).phone, '+923451234567')
+  assert.equal(extractPhoneFromBody({ fields: { phone: { value: '0301-7654321' } } }).phone, '0301-7654321')
+  assert.equal(resolveLeadPhone({ phone: '', customFields: { 'No Label field_2': '+92 300 5556677' } }), '+92 300 5556677')
+
+  const originals = { leadFindOne: Lead.findOne, leadCreate: Lead.create, projectDistinct: Project.distinct, settingFindOne: Setting.findOne, userFind: User.find }
+  let createdLead
+  Lead.findOne = async () => null
+  Lead.create = async (lead) => { createdLead = lead; return { id: 'sbd-villas-lead-1' } }
+  Setting.findOne = async () => null
+  Project.distinct = async () => []
+  User.find = () => ({ select() { return this }, async sort() { return [] } })
+  const request = {
+    body: {
+      'No Label name': 'SBD Villas Buyer',
+      phone: '',
+      'No Label whatsapp_number': '\u200ep:+92 300 9988776\u200e',
+    },
+    params: {},
+    integrationProject: { id: 'project-sbd', _id: 'project-sbd', name: 'SBD Villas', slug: 'sbd-villas' },
+    externalIntegration: true,
+    leadSource: 'Connected Website',
+    is: () => false,
+  }
+  try {
+    const response = responseRecorder()
+    await createLead(request, response, (error) => { throw error })
+    assert.equal(response.statusCode, 200)
+    assert.equal(createdLead.name, 'SBD Villas Buyer')
+    assert.equal(createdLead.projectName, 'SBD Villas')
+    assert.equal(createdLead.phone, '+92 300 9988776')
+  } finally {
+    Lead.findOne = originals.leadFindOne
+    Lead.create = originals.leadCreate
+    Setting.findOne = originals.settingFindOne
+    Project.distinct = originals.projectDistinct
+    User.find = originals.userFind
+  }
 })

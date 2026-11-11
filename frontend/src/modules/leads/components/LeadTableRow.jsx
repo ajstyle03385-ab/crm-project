@@ -1,4 +1,7 @@
+import { resolveLeadPhone } from '../workflow'
+
 function LeadTableRow({ lead, onOpen, selected = false, onSelect }) {
+  const phone = resolveLeadPhone(lead)
   return (
     <tr
       className="cursor-pointer transition hover:bg-amber-50/60 focus-within:bg-amber-50/60"
@@ -13,7 +16,7 @@ function LeadTableRow({ lead, onOpen, selected = false, onSelect }) {
       </td>
       <td className="px-4 py-4 text-stone-600">{lead.email || 'No email'}</td>
       <td className="px-4 py-4 font-medium text-stone-700">{lead.projectName}</td>
-      <td className="px-4 py-4 text-stone-600">{lead.phone}</td>
+      <td className="px-4 py-4 text-stone-600">{phone || 'No phone'}</td>
       <td className="px-4 py-4 text-stone-600">{lead.budget || 'Not specified'}</td>
       <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' || lead.status === 'Closed' ? 'bg-rose-600 text-white' : 'bg-amber-100 text-amber-800'}`}>{lead.status}</span></td>
       <td className="px-4 py-4"><span className={`rounded-lg px-2.5 py-1.5 text-xs font-bold ${lead.task === 'No Task' ? 'bg-stone-100 text-stone-500' : 'bg-blue-50 text-blue-700'}`}>{lead.task || 'Contact Lead'}</span></td>

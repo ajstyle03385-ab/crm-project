@@ -1,5 +1,5 @@
 import { crmDateKey } from '../dashboard/dailyLeadSummary.js'
-import { isPipelineLead, isScheduledLead } from './workflow.js'
+import { isPipelineLead, isScheduledLead, resolveLeadPhone } from './workflow.js'
 
 export function exportLeadLists(leads) {
   return {
@@ -65,7 +65,7 @@ export function buildLeadCsv(leads, timezone) {
     ['Lead ID', (lead) => lead.id],
     [`Received (${zone})`, (lead) => formatLeadExportDate(lead.createdAt, zone)],
     ['Name', (lead) => lead.name],
-    ['Phone', (lead) => lead.phone],
+    ['Phone', (lead) => resolveLeadPhone(lead)],
     ['Email', (lead) => lead.email],
     ['Project', (lead) => lead.projectName],
     ['Source', (lead) => lead.source],

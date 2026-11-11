@@ -1,4 +1,4 @@
-import { isScheduledLead } from '../workflow'
+import { isScheduledLead, resolveLeadPhone } from '../workflow'
 
 function DetailItem({ label, value }) {
   if (value === null || value === undefined || String(value).trim() === '') return null
@@ -24,11 +24,12 @@ function readableAnswer(value) {
 }
 
 function LeadInformation({ lead, assistantMode = false }) {
+  const resolvedPhone = resolveLeadPhone(lead)
   const hiddenCustomFields = new Set(['projectslug', 'projectid', 'pageurl', 'useragent', 'remoteip', 'poweredby', 'formid', 'formname'])
   const displayedFields = {
     name: lead.name, fullname: lead.name,
     email: lead.email, emailaddress: lead.email,
-    phone: lead.phone, contact: lead.phone, contactnumber: lead.phone, mobile: lead.phone,
+    phone: resolvedPhone, contact: resolvedPhone, contactnumber: resolvedPhone, mobile: resolvedPhone, phonenumber: resolvedPhone, whatsapp: resolvedPhone, whatsappnumber: resolvedPhone,
     budget: lead.budget, propertytype: lead.propertyType,
   }
   const visibleCustomFields = Object.entries(lead.customFields || {}).filter(([key, value]) => {
@@ -37,12 +38,13 @@ function LeadInformation({ lead, assistantMode = false }) {
       && !hiddenCustomFields.has(normalizedKey)
       && !normalizedKey.includes('projectslug')
       && readableAnswer(value) !== readableAnswer(displayedFields[normalizedKey])
+      && (!resolvedPhone || readableAnswer(value).replace(/^(?:p|tel|phone|whatsapp)\s*:\s*/i, '').trim() !== resolvedPhone)
   })
 
   return (
     <>
     <div className="grid gap-3 sm:grid-cols-2">
-      <DetailItem label="Phone" value={lead.phone} />
+      <DetailItem label="Phone" value={resolvedPhone} />
       <DetailItem label="Email" value={lead.email} />
       <DetailItem label="Budget" value={lead.budget} />
       <DetailItem label="Property type" value={lead.propertyType} />

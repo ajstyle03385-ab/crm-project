@@ -69,8 +69,13 @@ function verifyWebhook(request) {
 function fieldDataToPayload(fieldData) {
   const payload = {}
   for (const field of fieldData || []) {
-    const value = Array.isArray(field.values) ? field.values.join(', ') : field.values
-    if (value !== undefined && value !== null) payload[field.name] = value
+    const rawValues = field.values !== undefined ? field.values : field.value
+    const value = Array.isArray(rawValues)
+      ? rawValues.map((item) => (item === undefined || item === null ? '' : String(item).trim())).filter(Boolean).join(', ')
+      : rawValues
+    if (value !== undefined && value !== null && (String(value).trim() !== '' || !(field.name in payload))) {
+      payload[field.name] = value
+    }
   }
   return payload
 }

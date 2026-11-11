@@ -5,6 +5,33 @@ export const isFinishedLead = (lead) => finishedStatuses.includes(lead.status)
 export const isScheduledLead = (lead) => !lead.archivedAt && lead.status !== 'New' && !isFinishedLead(lead) && Boolean(lead.followUpAt) && Number.isFinite(new Date(lead.followUpAt).getTime())
 export const isPipelineLead = (lead) => !lead.archivedAt && !isFinishedLead(lead) && lead.status !== 'New' && !lead.followUpAt
 
+export function resolveLeadPhone(lead) {
+  if (!lead || typeof lead !== 'object') return ''
+  const direct = String(lead.phone || '').trim()
+  if (direct) return direct
+  const custom = lead.customFields
+  if (!custom || typeof custom !== 'object') return ''
+  for (const [key, value] of Object.entries(custom)) {
+    const text = String(value ?? '').trim()
+    if (!text) continue
+    const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '')
+    if (/(?:phone|whatsapp|mobile|contact|cell|tel|number|rabta)/.test(normalized) && !/(?:time|email|page|form|adid|leadgen|project)/.test(normalized)) {
+      return text.replace(/^(?:p|tel|phone|whatsapp)\s*:\s*/i, '').trim()
+    }
+  }
+  for (const [key, value] of Object.entries(custom)) {
+    const text = String(value ?? '').replace(/^(?:p|tel|phone|whatsapp)\s*:\s*/i, '').trim()
+    if (!text) continue
+    const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '')
+    if (/(?:time|date|email|page|form|adid|leadgen|project|budget|price|amount|name|city|status|source|rating)/.test(normalized)) continue
+    const digits = text.replace(/\D/g, '')
+    if (/^[+0-9()\-\s]{7,20}$/.test(text) && digits.length >= 10 && digits.length <= 15 && (/^(\+|00|03|92)/.test(text.replace(/[\s()-]/g, '')) || digits.length >= 11)) {
+      return text
+    }
+  }
+  return ''
+}
+
 export function leadQueueLabel(lead) {
   if (lead.archivedAt) return 'Archived'
   if (lead.status === 'Sale Closed') return 'Sales closed'

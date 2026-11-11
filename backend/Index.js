@@ -19,6 +19,7 @@ const { startMetaRetryWorker } = require('./src/modules/integrations/meta.contro
 const { ensureAdminExists } = require('./src/modules/auth/admin.store')
 const { connectDatabase } = require('./src/config/database')
 const { migrateLegacyData } = require('./src/config/migrateLegacyData')
+const { repairMissingLeadPhones } = require('./src/modules/leads/lead.phone')
 const { validateEnvironment } = require('./src/config/validateEnvironment')
 const { requestLogger, securityHeaders } = require('./src/middleware/security')
 
@@ -93,6 +94,7 @@ async function startServer() {
   validateEnvironment()
   await connectDatabase()
   await migrateLegacyData()
+  await repairMissingLeadPhones()
   await ensureAdminExists()
   const stopMetaRetryWorker = startMetaRetryWorker()
   const stopFollowUpWorker = startFollowUpWorker()

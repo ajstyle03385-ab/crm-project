@@ -1,5 +1,6 @@
 const { isValidObjectId } = require('mongoose')
 const Lead = require('../../models/Lead.model')
+const { isValidLeadPhone, resolveLeadPhone } = require('./lead.phone')
 
 const activityFilter = { $or: [
   { status: { $nin: ['New', '', null] } }, { lastContactAt: { $ne: null } },
@@ -76,7 +77,35 @@ function buildLeadFilter(query = {}) {
 
 function serializeCompactLead(lead) {
   const { _id, ...rest } = lead
-  return { ...rest, id: String(_id), projectId: String(lead.projectId), assignedTo: lead.assignedTo ? String(lead.assignedTo) : null, detailsLoaded: false }
+  const phone = resolveLeadPhone(lead)
+  return { ...rest, phone, id: String(_id), projectId: String(lead.projectId), assignedTo: lead.assignedTo ? String(lead.assignedTo) : null, detailsLoaded: false }
+}
+
+async function hydrateMissingPhones(leads) {
+  const missingIds = leads.filter((lead) => !String(lead.phone || '').trim() && lead._id).map((lead) => lead._id)
+  if (!missingIds.length) return leads
+  try {
+    const withCustom = await Lead.find({ _id: { $in: missingIds } }).select('_id customFields').lean()
+    const recoveredById = new Map()
+    const updates = []
+    for (const item of withCustom) {
+      const recovered = resolveLeadPhone(item)
+      if (recovered) {
+        recoveredById.set(String(item._id), recovered)
+        if (isValidLeadPhone(recovered)) {
+          updates.push({ updateOne: { filter: { _id: item._id, $or: [{ phone: '' }, { phone: null }] }, update: { $set: { phone: recovered } } } })
+        }
+      }
+    }
+    if (updates.length) void Lead.bulkWrite(updates, { ordered: false }).catch(() => {})
+    for (const lead of leads) {
+      const recovered = recoveredById.get(String(lead._id))
+      if (recovered) lead.phone = recovered
+    }
+  } catch {
+    // Non-fatal fallback; return leads as loaded.
+  }
+  return leads
 }
 
 async function readLeadPage(query = {}, scope = {}) {
@@ -88,6 +117,7 @@ async function readLeadPage(query = {}, scope = {}) {
   const page = Math.min(requestedPage, pages)
   const sort = query.view === 'followUps' ? { followUpAt: 1, _id: 1 } : query.view === 'activity' ? { updatedAt: -1, _id: -1 } : { createdAt: -1, _id: -1 }
   const leads = await Lead.find(filter, compactProjection).sort(sort).skip((page - 1) * pageSize).limit(pageSize).lean()
+  await hydrateMissingPhones(leads)
   return { leads: leads.map(serializeCompactLead), pagination: { page, pageSize, total, pages } }
 }
 
@@ -106,4 +136,4 @@ async function getLead(request, response, next) {
   } catch (error) { return next(error) }
 }
 
-module.exports = { activityFilter, compactProjection, serializeCompactLead, buildLeadFilter, readLeadPage, listLeadPage, leadListOptions, getLead }
+module.exports = { activityFilter, compactProjection, serializeCompactLead, hydrateMissingPhones, buildLeadFilter, readLeadPage, listLeadPage, leadListOptions, getLead }

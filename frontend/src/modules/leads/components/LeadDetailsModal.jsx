@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { archiveLead, assignLead, getAssistants, getLead, getAssignedLead, updateAssignedLeadActivity, updateLeadActivity } from '../../../services/crmApi'
 
 import LeadInformation from './LeadInformation'
-import { finishedStatuses, retryStatuses } from '../workflow'
+import { finishedStatuses, resolveLeadPhone, retryStatuses } from '../workflow'
 
 const leadStatuses = [ 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
 
@@ -216,7 +216,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
 
           {showDetails && <div className="mt-5 flex flex-col gap-3 sm:flex-row">
             {mode === 'details' && onRequestUpdate && !['Sale Closed', 'Closed'].includes(lead.status) && <button className="flex-1 rounded-xl bg-amber-400 px-4 py-3 text-center text-sm font-bold text-stone-950 transition hover:bg-amber-500" onClick={onRequestUpdate} type="button">{lead.status === 'Lost' ? 'Reopen Lead' : 'Update Lead'}</button>}
-            {lead.phone?.trim() && <a className="flex-1 rounded-xl bg-stone-950 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-amber-500 hover:text-stone-950" href={`tel:${lead.phone}`} onClick={() => onCall?.(lead)}>Call client</a>}
+            {resolveLeadPhone(lead) && <a className="flex-1 rounded-xl bg-stone-950 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-amber-500 hover:text-stone-950" href={`tel:${resolveLeadPhone(lead)}`} onClick={() => onCall?.(lead)}>Call client</a>}
             {lead.email && <a className="flex-1 rounded-xl border border-stone-200 px-4 py-3 text-center text-sm font-bold text-stone-700 transition hover:border-amber-400" href={`mailto:${lead.email}`}>Send email</a>}
           </div>}
 

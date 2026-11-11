@@ -77,6 +77,11 @@ const leadSchema = new mongoose.Schema({
       result.id = result._id.toString()
       result.projectId = result.projectId.toString()
       if (result.assignedTo) result.assignedTo = result.assignedTo.toString()
+      if (!result.phone && result.customFields && typeof result.customFields === 'object') {
+        const { resolveLeadPhone } = require('../modules/leads/lead.phone')
+        const recovered = resolveLeadPhone(result)
+        if (recovered) result.phone = recovered
+      }
       delete result._id
       return result
     },
