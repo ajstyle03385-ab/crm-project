@@ -76,8 +76,19 @@ app.use('/api', (_request, response) => {
 
 if (process.env.NODE_ENV === 'production') {
   const frontendDirectory = path.join(__dirname, '..', 'frontend', 'dist')
-  app.use(express.static(frontendDirectory, { maxAge: '1d', etag: true }))
-  app.get('/{*path}', (_request, response) => response.sendFile(path.join(frontendDirectory, 'index.html')))
+  app.use(express.static(frontendDirectory, {
+    maxAge: '1d',
+    etag: true,
+    setHeaders(response, filePath) {
+      if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+        response.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate')
+      }
+    },
+  }))
+  app.get('/{*path}', (_request, response) => {
+    response.set('Cache-Control', 'no-cache, no-store, must-revalidate')
+    response.sendFile(path.join(frontendDirectory, 'index.html'))
+  })
 }
 
 app.use((error, request, response, _next) => {

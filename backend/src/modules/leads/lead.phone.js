@@ -270,32 +270,80 @@ function resolveLeadPhone(lead) {
 }
 
 async function repairMissingLeadPhones() {
+  let updatedCount = 0
   try {
     const candidates = await Lead.find({
       $or: [{ phone: '' }, { phone: null }, { phone: { $exists: false } }],
       customFields: { $exists: true, $ne: {} },
     }).select('_id phone customFields').lean()
 
-    if (!candidates.length) return 0
-    const operations = []
-    for (const candidate of candidates) {
-      const recovered = resolveLeadPhone(candidate)
-      if (recovered && isValidLeadPhone(recovered)) {
-        operations.push({
-          updateOne: {
-            filter: { _id: candidate._id, $or: [{ phone: '' }, { phone: null }, { phone: { $exists: false } }] },
-            update: { $set: { phone: recovered } },
-          },
-        })
+    if (candidates.length) {
+      const operations = []
+      for (const candidate of candidates) {
+        const recovered = resolveLeadPhone(candidate)
+        if (recovered && isValidLeadPhone(recovered)) {
+          operations.push({
+            updateOne: {
+              filter: { _id: candidate._id, $or: [{ phone: '' }, { phone: null }, { phone: { $exists: false } }] },
+              update: { $set: { phone: recovered } },
+            },
+          })
+        }
+      }
+      if (operations.length) {
+        await Lead.bulkWrite(operations, { ordered: false })
+        updatedCount += operations.length
       }
     }
-    if (operations.length) {
-      await Lead.bulkWrite(operations, { ordered: false })
+
+    const metaMissing = await Lead.find({
+      metaLeadId: { $nin: [null, ''] },
+      $or: [{ phone: '' }, { phone: null }, { phone: { $exists: false } }],
+    }).select('_id metaLeadId metaPageId metaFormId projectId customFields').limit(200).lean()
+
+    if (metaMissing.length) {
+      const MetaConnection = require('../../models/MetaConnection.model')
+      const { decryptToken } = require('../integrations/meta.crypto')
+      const { graphRequest } = require('../integrations/meta.graph')
+
+      const projectIds = [...new Set(metaMissing.map((lead) => String(lead.projectId || '')).filter(Boolean))]
+      const connections = await MetaConnection.find({ projectId: { $in: projectIds }, status: 'active' }).select('+encryptedAccessToken').lean()
+
+      for (const lead of metaMissing) {
+        try {
+          const connection = connections.find((item) => String(item.projectId) === String(lead.projectId) && (!lead.metaPageId || item.pageId === lead.metaPageId))
+            || connections.find((item) => String(item.projectId) === String(lead.projectId))
+          if (!connection?.encryptedAccessToken) continue
+          const accessToken = decryptToken(connection.encryptedAccessToken)
+          const metaLead = await graphRequest(`${encodeURIComponent(lead.metaLeadId)}?fields=id,created_time,ad_id,form_id,field_data`, accessToken)
+          const payload = {}
+          for (const field of metaLead?.field_data || []) {
+            const rawValues = field.values !== undefined ? field.values : field.value
+            const value = Array.isArray(rawValues)
+              ? rawValues.map((item) => (item === undefined || item === null ? '' : String(item).trim())).filter(Boolean).join(', ')
+              : rawValues
+            if (value !== undefined && value !== null && (String(value).trim() !== '' || !(field.name in payload))) {
+              payload[field.name] = value
+            }
+          }
+          const { phone: extractedPhone } = extractPhoneFromBody(payload)
+          if (extractedPhone && isValidLeadPhone(extractedPhone)) {
+            await Lead.updateOne(
+              { _id: lead._id, $or: [{ phone: '' }, { phone: null }, { phone: { $exists: false } }] },
+              { $set: { phone: extractedPhone } },
+            )
+            updatedCount += 1
+          }
+        } catch {
+          // Continue repairing remaining leads if one Graph call fails.
+        }
+      }
     }
-    return operations.length
+
+    return updatedCount
   } catch (error) {
     console.error('Lead phone repair warning:', error.message)
-    return 0
+    return updatedCount
   }
 }
 

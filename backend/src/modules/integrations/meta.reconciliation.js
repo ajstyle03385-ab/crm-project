@@ -1,4 +1,5 @@
 const crypto = require('crypto')
+const Lead = require('../../models/Lead.model')
 const MetaConnection = require('../../models/MetaConnection.model')
 const MetaLeadDelivery = require('../../models/MetaLeadDelivery.model')
 const MetaPageOwnership = require('../../models/MetaPageOwnership.model')
@@ -81,7 +82,22 @@ async function upsertRecoveredDelivery({ projectId, connectionId, pageId, formId
     { metaLeadId, status: 'failed', ...(projectId ? { projectId } : {}) },
     { $set: { status: 'retry', attempts: 0, nextRetryAt: new Date(), lastErrorCode: '', lastError: 'Recovered by reconciliation and queued again' }, $inc: { replayCount: 1 }, $currentDate: { lastReplayAt: true } },
   )
-  return { queued: Boolean(replay.modifiedCount) }
+  if (replay.modifiedCount) return { queued: true }
+  if (Lead.db?.readyState === 1 && typeof Lead.exists === 'function') {
+    try {
+      const missingPhoneLead = await Lead.exists({ metaLeadId, $or: [{ phone: '' }, { phone: null }, { phone: { $exists: false } }] })
+      if (missingPhoneLead) {
+        const repairReplay = await DeliveryModel.updateOne(
+          { metaLeadId, status: 'completed', ...(projectId ? { projectId } : {}) },
+          { $set: { status: 'retry', attempts: 0, nextRetryAt: new Date(), lastErrorCode: '', lastError: 'Re-queued to backfill missing lead phone number' }, $inc: { replayCount: 1 }, $currentDate: { lastReplayAt: true } },
+        )
+        return { queued: Boolean(repairReplay.modifiedCount) }
+      }
+    } catch {
+      // Ignore if Lead model is mocked or unavailable in unit tests.
+    }
+  }
+  return { queued: false }
 }
 
 function hasLeadgenSubscription(result) {

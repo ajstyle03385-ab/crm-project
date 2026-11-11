@@ -110,7 +110,12 @@ async function createLead(request, response, next) {
 
     if (metaLeadId) {
       const exactMetaDuplicate = await Lead.findOne({ metaLeadId })
-      if (exactMetaDuplicate) return response.status(200).json({ success: true, duplicate: true, message: 'This Meta lead was already received', leadId: exactMetaDuplicate.id, assigned: Boolean(exactMetaDuplicate.assignedTo) })
+      if (exactMetaDuplicate) {
+        if (!String(exactMetaDuplicate.phone || '').trim() && phone) {
+          await Lead.updateOne({ _id: exactMetaDuplicate._id }, { $set: { phone } })
+        }
+        return response.status(200).json({ success: true, duplicate: true, message: 'This Meta lead was already received', leadId: exactMetaDuplicate.id, assigned: Boolean(exactMetaDuplicate.assignedTo) })
+      }
     }
     if ((integrationToken || request.externalIntegration || request.publicFormProjectSlug) && !isMetaLead) {
       const duplicateSince = new Date(Date.now() - 2 * 60 * 1000)
