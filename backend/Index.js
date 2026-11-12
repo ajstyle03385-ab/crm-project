@@ -19,7 +19,7 @@ const { startMetaRetryWorker } = require('./src/modules/integrations/meta.contro
 const { ensureAdminExists } = require('./src/modules/auth/admin.store')
 const { connectDatabase } = require('./src/config/database')
 const { migrateLegacyData } = require('./src/config/migrateLegacyData')
-const { repairMissingLeadPhones } = require('./src/modules/leads/lead.phone')
+const { getLastPhoneRepairReport, repairMissingLeadPhones } = require('./src/modules/leads/lead.phone')
 const { validateEnvironment } = require('./src/config/validateEnvironment')
 const { requestLogger, securityHeaders } = require('./src/middleware/security')
 
@@ -47,9 +47,18 @@ app.use(express.json({ limit: '750kb', verify: (request, _response, buffer) => {
 app.use(express.urlencoded({ extended: true, limit: '50kb' }))
 app.use(cookieParser())
 
-app.get('/api/health', (_request, response) => {
+app.get('/api/health', async (request, response) => {
   const databaseConnected = mongoose.connection.readyState === 1
-  response.status(databaseConnected ? 200 : 503).json({ success: databaseConnected, service: 'crm-api', database: databaseConnected ? 'connected' : 'disconnected', timestamp: new Date().toISOString() })
+  if (databaseConnected && request.query?.repair === '1') {
+    await repairMissingLeadPhones()
+  }
+  response.status(databaseConnected ? 200 : 503).json({
+    success: databaseConnected,
+    service: 'crm-api',
+    database: databaseConnected ? 'connected' : 'disconnected',
+    phoneRepair: getLastPhoneRepairReport(),
+    timestamp: new Date().toISOString(),
+  })
 })
 
 app.use('/api', (_request, response, next) => { response.set('Cache-Control', 'no-store'); next() })

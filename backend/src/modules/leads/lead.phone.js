@@ -1,7 +1,30 @@
 const Lead = require('../../models/Lead.model')
 
+let lastPhoneRepairReport = {
+  ranAt: null,
+  customFieldsChecked: 0,
+  customFieldsRepaired: 0,
+  metaMissingCount: 0,
+  metaConnectionsCount: 0,
+  metaGraphRepaired: 0,
+  observedFieldNames: [],
+  observedCustomFieldKeys: [],
+  observedFormQuestions: [],
+  errors: [],
+}
+
+function getLastPhoneRepairReport() {
+  return lastPhoneRepairReport
+}
+
+function normalizeEasternDigits(value) {
+  return String(value || '')
+    .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) - 0x06F0))
+}
+
 function normalizeFieldName(value) {
-  return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+  return normalizeEasternDigits(value).toLowerCase().replace(/[^a-z0-9]/g, '')
 }
 
 const exactPhoneAliases = new Set([
@@ -18,6 +41,8 @@ const exactPhoneAliases = new Set([
   'contactno',
   'contactnum',
   'contactphone',
+  'contactinfo',
+  'contactdetails',
   'mobile',
   'mobilenumber',
   'mobileno',
@@ -28,6 +53,9 @@ const exactPhoneAliases = new Set([
   'whatsappno',
   'whatsappnum',
   'whatsappphone',
+  'whatsap',
+  'watsapp',
+  'whatspp',
   'workphone',
   'workphonenumber',
   'homephone',
@@ -60,9 +88,12 @@ const exactPhoneAliases = new Set([
 const phoneKeySubstrings = [
   'phone',
   'whatsapp',
+  'whatsap',
+  'watsapp',
+  'whatspp',
   'mobile',
-  'contactno',
-  'contactnum',
+  'contact',
+  'number',
   'phoneno',
   'mobileno',
   'cell',
@@ -73,40 +104,46 @@ const phoneKeySubstrings = [
   'nolabelcontact',
   'nolabelnumber',
   'rabta',
+  'call',
+  'sms',
+  'gsm',
+  'sim',
+  'nmbr',
+  'nbr',
 ]
 
-const excludedPhoneKeySubstrings = [
-  'calltime',
-  'contacttime',
-  'besttime',
-  'preferredtime',
-  'email',
-  'pageid',
-  'formid',
-  'adid',
-  'leadgenid',
+const excludedExactMetadataKeys = new Set([
   'metaleadid',
+  'leadgenid',
+  'metapageid',
+  'pageid',
+  'metaformid',
+  'formid',
+  'metaadid',
+  'adid',
+  'metacreatedat',
+  'createdtime',
+  'metarecoverysource',
   'projectid',
   'projectslug',
-]
-
-const nonPhoneValueKeys = new Set([
-  'name', 'fullname', 'yourname', 'firstname', 'lastname',
-  'email', 'emailaddress', 'unverifiedemail',
-  'projectslug', 'projectid',
-  'budget', 'estimatedbudget',
-  'propertytype', 'property', 'ourvillas', 'villatype', 'villadetails', 'villaselection', 'selectvilla', 'villa',
-  'message', 'comments', 'requirements', 'description',
-  'source', 'task', 'status', 'followupat', 'followupnote', 'assignedto',
-  'date', 'time', 'pageurl', 'useragent', 'remoteip', 'poweredby',
-  'formid', 'formname', 'metaleadid', 'leadgenid', 'metapageid', 'metaformid', 'metaadid', 'metacreatedat', 'metarecoverysource', 'pageid', 'adid', 'createdtime',
-  'turnstiletoken', 'cfturnstileresponse',
+  'id',
+  'date',
+  'time',
+  'pageurl',
+  'useragent',
+  'remoteip',
+  'poweredby',
+  'formname',
+  'turnstiletoken',
+  'cfturnstileresponse',
 ])
 
-const nonPhoneKeyMarkers = [
-  'name', 'email', 'budget', 'price', 'amount', 'property', 'villa', 'plot', 'marla', 'kanal',
-  'date', 'time', 'page', 'form', 'adid', 'leadgen', 'meta', 'project', 'ip', 'url', 'agent', 'turnstile',
-]
+const nonPhoneValueKeys = new Set([
+  ...excludedExactMetadataKeys,
+  'name', 'fullname', 'yourname', 'firstname', 'lastname',
+  'email', 'emailaddress', 'unverifiedemail',
+  'source', 'task', 'status', 'followupat', 'followupnote', 'assignedto',
+])
 
 function scalarToString(value) {
   if (value === undefined || value === null) return ''
@@ -118,6 +155,7 @@ function scalarToString(value) {
   }
   if (typeof value === 'object') {
     if (value.value !== undefined) return scalarToString(value.value)
+    if (value.values !== undefined) return scalarToString(value.values)
     return ''
   }
   return String(value).trim()
@@ -139,7 +177,7 @@ function flattenIncomingPayload(body) {
   }
 
   for (const [key, value] of Object.entries(body)) {
-    if ((key === 'fields' || key === 'form_fields' || key === 'data') && value && typeof value === 'object') {
+    if ((key === 'fields' || key === 'form_fields' || key === 'data' || key === 'field_data') && value && typeof value === 'object') {
       if (Array.isArray(value)) {
         for (const item of value) {
           if (item && typeof item === 'object') {
@@ -172,7 +210,7 @@ function flattenIncomingPayload(body) {
 }
 
 function isValidLeadPhone(value) {
-  const text = String(value || '').trim()
+  const text = normalizeEasternDigits(value).trim()
   if (!/^[+0-9()\-\s]{7,20}$/.test(text)) return false
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return false
   const digits = text.replace(/\D/g, '')
@@ -180,12 +218,12 @@ function isValidLeadPhone(value) {
 }
 
 function sanitizeLeadPhone(rawValue) {
-  const raw = scalarToString(rawValue)
+  const raw = normalizeEasternDigits(scalarToString(rawValue))
   if (!raw) return ''
   const cleaned = raw
     .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
     .replace(/\u00A0/g, ' ')
-    .replace(/^(?:p|tel|phone|whatsapp|wa|mob|mobile|call)\s*:\s*/i, '')
+    .replace(/^(?:p|tel|phone|whatsapp|wa|mob|mobile|call|ph|no|number)\s*[:#-]*\s*/i, '')
     .replace(/(\d)[./](\d)/g, '$1-$2')
     .replace(/\s+/g, ' ')
     .trim()
@@ -194,8 +232,14 @@ function sanitizeLeadPhone(rawValue) {
 
   const candidateMatches = cleaned.match(/\+?\d[\d()\-\s.]{5,18}\d/g) || []
   for (const match of candidateMatches) {
-    const normalizedCandidate = match.replace(/(\d)\.(\d)/g, '$1-$2').replace(/\s+/g, ' ').trim()
+    const normalizedCandidate = match.replace(/(\d)[./](\d)/g, '$1-$2').replace(/\s+/g, ' ').trim()
     if (isValidLeadPhone(normalizedCandidate)) return normalizedCandidate
+  }
+
+  const digitsOnly = cleaned.replace(/\D/g, '')
+  if (digitsOnly.length >= 10 && digitsOnly.length <= 15 && !/[a-z]/i.test(cleaned)) {
+    const prefixed = cleaned.trim().startsWith('+') ? `+${digitsOnly}` : digitsOnly
+    if (isValidLeadPhone(prefixed)) return prefixed
   }
 
   return cleaned
@@ -209,7 +253,8 @@ function extractPhoneFromBody(body) {
   for (const [key, value] of entries) {
     if (!value) continue
     const normalizedKey = normalizeFieldName(key)
-    if (exactPhoneAliases.has(normalizedKey)) {
+    const strippedNoLabel = normalizedKey.replace(/^nolabel/, '')
+    if (exactPhoneAliases.has(normalizedKey) || (strippedNoLabel && exactPhoneAliases.has(strippedNoLabel))) {
       const sanitized = sanitizeLeadPhone(value)
       if (isValidLeadPhone(sanitized)) return { phone: sanitized, matchedKey: key }
       if (!rawFallback) {
@@ -222,7 +267,9 @@ function extractPhoneFromBody(body) {
   for (const [key, value] of entries) {
     if (!value) continue
     const normalizedKey = normalizeFieldName(key)
-    if (excludedPhoneKeySubstrings.some((marker) => normalizedKey.includes(marker))) continue
+    if (excludedExactMetadataKeys.has(normalizedKey)) continue
+    if (normalizedKey.includes('email') && String(value).includes('@') && !/\d{7,}/.test(normalizeEasternDigits(value))) continue
+    if (/(?:calltime|contacttime|besttime|preferredtime)/.test(normalizedKey) && !/\d{7,}/.test(normalizeEasternDigits(value).replace(/\D/g, ''))) continue
     const hasPhoneKeyword = phoneKeySubstrings.some((marker) => normalizedKey.includes(marker))
       || /(?:فون|نمبر|واٹس|رابطہ|موبائل)/.test(key)
     if (hasPhoneKeyword) {
@@ -239,10 +286,8 @@ function extractPhoneFromBody(body) {
     if (!value) continue
     const normalizedKey = normalizeFieldName(key)
     if (nonPhoneValueKeys.has(normalizedKey)) continue
-    if (nonPhoneKeySubstringsMatch(normalizedKey)) continue
-    const strippedPrefix = value.replace(/^(?:p|tel|phone|whatsapp|wa|mob|mobile|call)\s*:\s*/i, '').trim()
-    if (/[a-z]/i.test(strippedPrefix)) continue
-    const sanitized = sanitizeLeadPhone(strippedPrefix)
+    if (String(value).includes('@') && !/\d{10,}/.test(normalizeEasternDigits(value).replace(/\D/g, ''))) continue
+    const sanitized = sanitizeLeadPhone(value)
     const digits = sanitized.replace(/\D/g, '')
     if (isValidLeadPhone(sanitized) && digits.length >= 10 && digits.length <= 15) {
       return { phone: sanitized, matchedKey: key }
@@ -250,10 +295,6 @@ function extractPhoneFromBody(body) {
   }
 
   return { phone: rawFallback, matchedKey: rawFallbackKey }
-}
-
-function nonPhoneKeySubstringsMatch(normalizedKey) {
-  return nonPhoneKeyMarkers.some((marker) => normalizedKey.includes(marker))
 }
 
 function resolveLeadPhone(lead) {
@@ -266,20 +307,47 @@ function resolveLeadPhone(lead) {
     const unverified = String(lead.customFields['Unverified phone'] || '').trim()
     if (unverified && /\d{5,}/.test(unverified)) return unverified
   }
+  for (const fallbackField of ['propertyType', 'budget', 'message']) {
+    const candidateText = String(lead[fallbackField] || '').trim()
+    if (!candidateText) continue
+    const sanitized = sanitizeLeadPhone(candidateText)
+    const digits = sanitized.replace(/\D/g, '')
+    if (isValidLeadPhone(sanitized) && digits.length >= 10 && digits.length <= 15 && /^(?:\+?92|0092|03)/.test(sanitized.replace(/[\s()-]/g, ''))) {
+      return sanitized
+    }
+  }
   return ''
 }
 
 async function repairMissingLeadPhones() {
-  let updatedCount = 0
+  const report = {
+    ranAt: new Date().toISOString(),
+    customFieldsChecked: 0,
+    customFieldsRepaired: 0,
+    metaMissingCount: 0,
+    metaConnectionsCount: 0,
+    metaGraphRepaired: 0,
+    observedFieldNames: [],
+    observedCustomFieldKeys: [],
+    observedFormQuestions: [],
+    errors: [],
+  }
+  const fieldNamesSet = new Set()
+  const customKeysSet = new Set()
+  const formQuestionsMap = new Map()
+
   try {
     const candidates = await Lead.find({
       $or: [{ phone: '' }, { phone: null }, { phone: { $exists: false } }],
-      customFields: { $exists: true, $ne: {} },
-    }).select('_id phone customFields').lean()
+    }).select('_id phone customFields propertyType budget message').limit(500).lean()
 
+    report.customFieldsChecked = candidates.length
     if (candidates.length) {
       const operations = []
       for (const candidate of candidates) {
+        if (candidate.customFields && typeof candidate.customFields === 'object') {
+          for (const k of Object.keys(candidate.customFields)) customKeysSet.add(k)
+        }
         const recovered = resolveLeadPhone(candidate)
         if (recovered && isValidLeadPhone(recovered)) {
           operations.push({
@@ -292,32 +360,56 @@ async function repairMissingLeadPhones() {
       }
       if (operations.length) {
         await Lead.bulkWrite(operations, { ordered: false })
-        updatedCount += operations.length
+        report.customFieldsRepaired = operations.length
       }
     }
 
     const metaMissing = await Lead.find({
       metaLeadId: { $nin: [null, ''] },
       $or: [{ phone: '' }, { phone: null }, { phone: { $exists: false } }],
-    }).select('_id metaLeadId metaPageId metaFormId projectId customFields').limit(200).lean()
+    }).select('_id metaLeadId metaPageId metaFormId projectId projectName customFields').limit(200).lean()
+
+    report.metaMissingCount = metaMissing.length
 
     if (metaMissing.length) {
       const MetaConnection = require('../../models/MetaConnection.model')
       const { decryptToken } = require('../integrations/meta.crypto')
       const { graphRequest } = require('../integrations/meta.graph')
 
-      const projectIds = [...new Set(metaMissing.map((lead) => String(lead.projectId || '')).filter(Boolean))]
-      const connections = await MetaConnection.find({ projectId: { $in: projectIds }, status: 'active' }).select('+encryptedAccessToken').lean()
+      const connections = await MetaConnection.find({}).select('+encryptedAccessToken').lean()
+      report.metaConnectionsCount = connections.length
+
+      const checkedFormIds = new Set()
 
       for (const lead of metaMissing) {
         try {
-          const connection = connections.find((item) => String(item.projectId) === String(lead.projectId) && (!lead.metaPageId || item.pageId === lead.metaPageId))
+          const connection = connections.find((item) => item.status === 'active' && String(item.projectId) === String(lead.projectId) && (!lead.metaPageId || item.pageId === lead.metaPageId))
             || connections.find((item) => String(item.projectId) === String(lead.projectId))
-          if (!connection?.encryptedAccessToken) continue
+            || connections.find((item) => lead.metaPageId && item.pageId === lead.metaPageId)
+          if (!connection?.encryptedAccessToken) {
+            report.errors.push(`No MetaConnection for project ${lead.projectName || lead.projectId} (page ${lead.metaPageId || 'unknown'})`)
+            continue
+          }
           const accessToken = decryptToken(connection.encryptedAccessToken)
+
+          if (lead.metaFormId && !checkedFormIds.has(lead.metaFormId)) {
+            checkedFormIds.add(lead.metaFormId)
+            try {
+              const formInfo = await graphRequest(`${encodeURIComponent(lead.metaFormId)}?fields=id,name,questions`, accessToken)
+              formQuestionsMap.set(lead.metaFormId, {
+                formId: lead.metaFormId,
+                formName: formInfo?.name || '',
+                questions: (formInfo?.questions || []).map((q) => ({ key: q.key, type: q.type, label: q.label })),
+              })
+            } catch (formErr) {
+              report.errors.push(`Form ${lead.metaFormId} inspect error: ${formErr.message}`)
+            }
+          }
+
           const metaLead = await graphRequest(`${encodeURIComponent(lead.metaLeadId)}?fields=id,created_time,ad_id,form_id,field_data`, accessToken)
           const payload = {}
           for (const field of metaLead?.field_data || []) {
+            if (field?.name) fieldNamesSet.add(field.name)
             const rawValues = field.values !== undefined ? field.values : field.value
             const value = Array.isArray(rawValues)
               ? rawValues.map((item) => (item === undefined || item === null ? '' : String(item).trim())).filter(Boolean).join(', ')
@@ -326,31 +418,57 @@ async function repairMissingLeadPhones() {
               payload[field.name] = value
             }
           }
+
           const { phone: extractedPhone } = extractPhoneFromBody(payload)
-          if (extractedPhone && isValidLeadPhone(extractedPhone)) {
-            await Lead.updateOne(
-              { _id: lead._id, $or: [{ phone: '' }, { phone: null }, { phone: { $exists: false } }] },
-              { $set: { phone: extractedPhone } },
-            )
-            updatedCount += 1
+          const extraCustom = { ...(lead.customFields || {}) }
+          let customChanged = false
+          for (const [k, v] of Object.entries(payload)) {
+            const norm = normalizeFieldName(k)
+            if (['name', 'fullname', 'email', 'emailaddress'].includes(norm)) continue
+            if (v !== undefined && v !== null && String(v).trim() !== '' && !(k in extraCustom)) {
+              extraCustom[k] = v
+              customChanged = true
+            }
           }
-        } catch {
-          // Continue repairing remaining leads if one Graph call fails.
+
+          const updateFields = {}
+          if (extractedPhone && isValidLeadPhone(extractedPhone)) {
+            updateFields.phone = extractedPhone
+          }
+          if (customChanged) {
+            updateFields.customFields = extraCustom
+          }
+          if (Object.keys(updateFields).length > 0) {
+            await Lead.updateOne(
+              { _id: lead._id },
+              { $set: updateFields },
+            )
+            if (updateFields.phone) report.metaGraphRepaired += 1
+          }
+        } catch (err) {
+          if (report.errors.length < 10) {
+            report.errors.push(`Lead ${lead.metaLeadId}: ${err.message}`)
+          }
         }
       }
     }
-
-    return updatedCount
   } catch (error) {
     console.error('Lead phone repair warning:', error.message)
-    return updatedCount
+    report.errors.push(error.message)
   }
+
+  report.observedFieldNames = [...fieldNamesSet]
+  report.observedCustomFieldKeys = [...customKeysSet]
+  report.observedFormQuestions = [...formQuestionsMap.values()]
+  lastPhoneRepairReport = report
+  return report.customFieldsRepaired + report.metaGraphRepaired
 }
 
 module.exports = {
   exactPhoneAliases,
   extractPhoneFromBody,
   flattenIncomingPayload,
+  getLastPhoneRepairReport,
   isValidLeadPhone,
   normalizeFieldName,
   repairMissingLeadPhones,
