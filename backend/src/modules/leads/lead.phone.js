@@ -142,8 +142,31 @@ const nonPhoneValueKeys = new Set([
   ...excludedExactMetadataKeys,
   'name', 'fullname', 'yourname', 'firstname', 'lastname',
   'email', 'emailaddress', 'unverifiedemail',
+  'budget', 'estimatedbudget', 'yourbudget', 'plannedbudget', 'budgetrange', 'whatisyourbudgetrange',
+  'propertytype', 'property', 'villa', 'villasize', 'plotsize', 'unittype', 'city', 'jobtitle',
   'source', 'task', 'status', 'followupat', 'followupnote', 'assignedto',
 ])
+
+const nonPhoneKeySubstrings = [
+  'budget',
+  'price',
+  'amount',
+  'payment',
+  'installment',
+  'income',
+  'salary',
+  'cost',
+  'villasize',
+  'whichvilla',
+  'typeofproperty',
+  'propertytype',
+  'plotsize',
+  'purpose',
+  'readyto',
+  'profession',
+  'jobtitle',
+  'investmentdecision',
+]
 
 function scalarToString(value) {
   if (value === undefined || value === null) return ''
@@ -220,6 +243,7 @@ function isValidLeadPhone(value) {
 function sanitizeLeadPhone(rawValue) {
   const raw = normalizeEasternDigits(scalarToString(rawValue))
   if (!raw) return ''
+  if (/[$€£¥₨%]|\d,\d{3}|\b(?:lac|lakh|crore|cr|million|pkr|usd|rs)\b/i.test(raw)) return ''
   const cleaned = raw
     .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
     .replace(/\u00A0/g, ' ')
@@ -286,6 +310,8 @@ function extractPhoneFromBody(body) {
     if (!value) continue
     const normalizedKey = normalizeFieldName(key)
     if (nonPhoneValueKeys.has(normalizedKey)) continue
+    if (nonPhoneKeySubstrings.some((marker) => normalizedKey.includes(marker))) continue
+    if (/(?:بجٹ|ولا|پیشہ|مقصد|تیار)/.test(key)) continue
     if (String(value).includes('@') && !/\d{10,}/.test(normalizeEasternDigits(value).replace(/\D/g, ''))) continue
     const sanitized = sanitizeLeadPhone(value)
     const digits = sanitized.replace(/\D/g, '')
@@ -297,20 +323,36 @@ function extractPhoneFromBody(body) {
   return { phone: rawFallback, matchedKey: rawFallbackKey }
 }
 
+function isBudgetDerivedPhone(phone, budget, customFields) {
+  const digits = String(phone || '').replace(/\D/g, '')
+  if (!digits) return false
+  if (/^(?:1000050000|50000100000|100000250000)$/.test(digits)) return true
+  const budgetDigits = String(budget || '').replace(/\D/g, '')
+  if (budgetDigits.length >= 7 && digits === budgetDigits) return true
+  if (customFields && typeof customFields === 'object') {
+    for (const [k, v] of Object.entries(customFields)) {
+      if (/budget|price|amount|بجٹ/i.test(k)) {
+        const cfDigits = String(v || '').replace(/\D/g, '')
+        if (cfDigits.length >= 7 && digits === cfDigits) return true
+      }
+    }
+  }
+  return false
+}
+
 function resolveLeadPhone(lead) {
   if (!lead || typeof lead !== 'object') return ''
   const direct = String(lead.phone || '').trim()
-  if (direct) return direct
+  if (direct && !isBudgetDerivedPhone(direct, lead.budget, lead.customFields)) return direct
   if (lead.customFields && typeof lead.customFields === 'object') {
     const { phone } = extractPhoneFromBody(lead.customFields)
-    if (phone && isValidLeadPhone(phone)) return phone
+    if (phone && isValidLeadPhone(phone) && !isBudgetDerivedPhone(phone, lead.budget, lead.customFields)) return phone
     const unverified = String(lead.customFields['Unverified phone'] || '').trim()
-    if (unverified && /\d{5,}/.test(unverified)) return unverified
+    if (unverified && /\d{5,}/.test(unverified) && !/^<test lead/i.test(unverified)) return unverified
   }
-  for (const fallbackField of ['propertyType', 'budget', 'message']) {
-    const candidateText = String(lead[fallbackField] || '').trim()
-    if (!candidateText) continue
-    const sanitized = sanitizeLeadPhone(candidateText)
+  const messageText = String(lead.message || '').trim()
+  if (messageText) {
+    const sanitized = sanitizeLeadPhone(messageText)
     const digits = sanitized.replace(/\D/g, '')
     if (isValidLeadPhone(sanitized) && digits.length >= 10 && digits.length <= 15 && /^(?:\+?92|0092|03)/.test(sanitized.replace(/[\s()-]/g, ''))) {
       return sanitized
@@ -410,6 +452,27 @@ async function repairMissingLeadPhones() {
   const missingGroupMap = new Map()
 
   try {
+    const possibleFalsePhones = await Lead.find({
+      phone: { $nin: ['', null] },
+    }).select('_id phone budget customFields').limit(500).lean()
+
+    if (possibleFalsePhones.length) {
+      const clearOps = []
+      for (const lead of possibleFalsePhones) {
+        if (isBudgetDerivedPhone(lead.phone, lead.budget, lead.customFields)) {
+          clearOps.push({
+            updateOne: {
+              filter: { _id: lead._id },
+              update: { $set: { phone: '' } },
+            },
+          })
+        }
+      }
+      if (clearOps.length) {
+        await Lead.bulkWrite(clearOps, { ordered: false })
+      }
+    }
+
     const budgetPropertyCandidates = await Lead.find({
       customFields: { $exists: true, $ne: null },
       $or: [

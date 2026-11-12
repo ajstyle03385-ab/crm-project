@@ -5,7 +5,6 @@ import { useBranding } from '../../../context/BrandingContext'
 import {
   buildAssistantResponseAndWork,
   evaluateLeadResponse,
-  formatResponseDuration,
 } from '../leadResponseMetrics'
 
 const statuses = ['New', 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
@@ -95,7 +94,6 @@ function ReportsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [filters, setFilters] = useState({ from: '', to: '', project: '', source: '', status: '', rating: '', assistant: '' })
-  const [responseFilter, setResponseFilter] = useState('all')
 
   useEffect(() => {
     Promise.all([getLeads({ compact: false }), getProjects(), getAssistants({ activity: true })])
@@ -147,22 +145,15 @@ function ReportsPage() {
     const onTime = leadEvaluations.filter((item) => item.evaluation.category === 'on_time').length
     const late = leadEvaluations.filter((item) => item.evaluation.category === 'late').length
     const unrespondedLate = leadEvaluations.filter((item) => item.evaluation.category === 'unresponded_late').length
-    const waiting = leadEvaluations.filter((item) => item.evaluation.category === 'waiting').length
-    const times = respondedItems.map((item) => item.evaluation.responseMinutes).filter(Number.isFinite)
-    const avgMinutes = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null
+    const scoredCount = fast + onTime + late + unrespondedLate
+    const responseScore = scoredCount > 0 ? Math.round(((fast * 100) + (onTime * 75) + (late * 35)) / scoredCount) : 0
     const rate = filteredLeads.length ? Math.round((respondedItems.length / filteredLeads.length) * 100) : 0
     return {
       respondedCount: respondedItems.length,
       untouchedCount: filteredLeads.length - respondedItems.length,
-      fast,
-      onTime,
-      late,
-      unrespondedLate,
-      waiting,
-      avgMinutes,
-      avgText: avgMinutes !== null ? formatResponseDuration(avgMinutes) : 'No response',
+      responseScore,
       rate,
-      tone: avgMinutes === null ? 'stone' : avgMinutes <= 30 ? 'emerald' : avgMinutes <= 120 ? 'blue' : 'rose',
+      tone: responseScore >= 75 ? 'emerald' : responseScore >= 50 ? 'blue' : 'rose',
     }
   }, [filteredLeads.length, leadEvaluations])
 
@@ -195,20 +186,12 @@ function ReportsPage() {
     }
   }).filter((project) => project.total > 0).sort((first, second) => second.total - first.total)
 
-  const assistantActivity = Object.values(filteredLeads.flatMap((lead) => (lead.interactionHistory || []).map((activity) => ({
-    ...activity,
-    leadCreatedAt: lead.createdAt,
-  }))).reduce((summary, activity) => {
+  const assistantActivity = Object.values(filteredLeads.flatMap((lead) => lead.interactionHistory || []).reduce((summary, activity) => {
     const name = activity.updatedByName || 'Admin'
-    if (!summary[name]) summary[name] = { name, updates: 0, closed: 0, followUps: 0, fastUpdates: 0, lateUpdates: 0 }
+    if (!summary[name]) summary[name] = { name, updates: 0, closed: 0, followUps: 0 }
     summary[name].updates += 1
     if (activity.status === 'Sale Closed') summary[name].closed += 1
     if (activity.status === 'Follow-up') summary[name].followUps += 1
-    const diffMinutes = Math.max(0, Math.round((new Date(activity.contactedAt) - new Date(activity.leadCreatedAt)) / 60000))
-    if (Number.isFinite(diffMinutes)) {
-      if (diffMinutes <= 30) summary[name].fastUpdates += 1
-      else if (diffMinutes > 120) summary[name].lateUpdates += 1
-    }
     return summary
   }, {})).sort((first, second) => second.updates - first.updates)
 
@@ -216,23 +199,12 @@ function ReportsPage() {
     assistants
       .filter((assistant) => !filters.assistant || filters.assistant === assistant.id)
       .map((assistant) => buildAssistantResponseAndWork(assistant, filteredLeads, statuses))
-      .sort((first, second) => second.total - first.total)
+      .sort((first, second) => second.overallScore - first.overallScore || second.total - first.total)
   ), [assistants, filters.assistant, filteredLeads])
-
-  const filteredLeadResponseRows = useMemo(() => {
-    return leadEvaluations.filter(({ evaluation }) => {
-      if (responseFilter === 'fast') return evaluation.category === 'fast'
-      if (responseFilter === 'on_time') return evaluation.category === 'on_time'
-      if (responseFilter === 'late') return evaluation.category === 'late' || evaluation.category === 'unresponded_late'
-      if (responseFilter === 'waiting') return !evaluation.hasResponded
-      return true
-    }).slice(0, 25)
-  }, [leadEvaluations, responseFilter])
 
   const updateFilter = (field, value) => setFilters((current) => ({ ...current, [field]: value }))
   const resetFilters = () => {
     setFilters({ from: '', to: '', project: '', source: '', status: '', rating: '', assistant: '' })
-    setResponseFilter('all')
   }
 
   if (loading) return <p className="text-sm text-stone-500">Preparing live reports...</p>
@@ -242,8 +214,8 @@ function ReportsPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700">Live CRM intelligence</p>
-          <h2 className="mt-1 text-3xl font-bold tracking-tight text-stone-950">Lead Performance &amp; User Response Report</h2>
-          <p className="mt-1 text-sm text-stone-500">Real-time user response speed (fast vs late), lead work quality, projects and follow-up activity.</p>
+          <h2 className="mt-1 text-3xl font-bold tracking-tight text-stone-950">Lead &amp; User Performance Report</h2>
+          <p className="mt-1 text-sm text-stone-500">Percentage-based user response rating, lead work score, project outcomes and sales.</p>
         </div>
         <button className="print:hidden rounded-xl bg-stone-950 px-5 py-3 text-sm font-bold text-white transition hover:bg-amber-400 hover:text-stone-950" onClick={() => window.print()} type="button">Print / Save PDF</button>
       </div>
@@ -264,14 +236,14 @@ function ReportsPage() {
       <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard detail="Matching selected filters" label="Total leads" value={filteredLeads.length} />
         <MetricCard
-          detail={`Fast (≤30m): ${overallResponseSummary.fast} · On time (≤2h): ${overallResponseSummary.onTime} · Late (>2h): ${overallResponseSummary.late + overallResponseSummary.unrespondedLate}`}
-          label="Avg. lead response"
+          detail={overallResponseSummary.responseScore >= 75 ? 'Fast response (Jaldi)' : overallResponseSummary.responseScore >= 50 ? 'On-time response' : 'Slow / late response'}
+          label="Response rating"
           tone={overallResponseSummary.tone}
-          value={overallResponseSummary.avgText}
+          value={`${overallResponseSummary.responseScore}%`}
         />
         <MetricCard
-          detail={`${overallResponseSummary.respondedCount} responded · ${overallResponseSummary.untouchedCount} untouched`}
-          label="Response rate"
+          detail={`${overallResponseSummary.respondedCount} worked · ${overallResponseSummary.untouchedCount} pending`}
+          label="Leads worked"
           tone={overallResponseSummary.rate >= 75 ? 'emerald' : overallResponseSummary.rate >= 50 ? 'blue' : 'rose'}
           value={`${overallResponseSummary.rate}%`}
         />
@@ -283,187 +255,66 @@ function ReportsPage() {
       </div>
 
       <article className="mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-stone-100 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h3 className="text-lg font-bold text-stone-950" id="user-response-report-caption">User lead response &amp; work performance report</h3>
-            <p className="mt-1 text-xs text-stone-500">See how each user responds to assigned leads (Fast / Jaldi ≤ 30m, On Time ≤ 2h, Late &gt; 2h) and how their work on leads is progressing.</p>
-          </div>
-          <div className="flex flex-wrap gap-2 text-[11px] font-bold">
-            <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-emerald-800">Fast (Jaldi): ≤ 30 min</span>
-            <span className="rounded-lg bg-blue-50 px-2.5 py-1 text-blue-800">On Time: 30m – 2h</span>
-            <span className="rounded-lg bg-rose-50 px-2.5 py-1 text-rose-800">Late: &gt; 2 hours</span>
-          </div>
+        <div className="border-b border-stone-100 p-5">
+          <h3 className="text-lg font-bold text-stone-950" id="user-response-report-caption">User response &amp; work rating (%)</h3>
+          <p className="mt-1 text-xs text-stone-500">Simple percentage score showing how fast each user responds (Jaldi vs Late) and what % of their leads they have worked.</p>
         </div>
         <div aria-labelledby="user-response-report-caption" className="overflow-x-auto" role="region" tabIndex={0}>
-          <table className="w-full min-w-[1050px] text-left text-sm">
+          <table className="w-full min-w-[780px] text-left text-sm">
             <thead className="bg-stone-50 text-[10px] uppercase tracking-wider text-stone-400">
               <tr>
-                <th className="px-5 py-3" scope="col">User / Assistant</th>
-                <th className="px-4 py-3" scope="col">Assigned &amp; Worked</th>
-                <th className="px-4 py-3" scope="col">Lead Response Speed (Jaldi / Late)</th>
-                <th className="px-4 py-3" scope="col">Work on Leads (Kaam Kaisa Hai)</th>
-                <th className="px-4 py-3" scope="col">Lead Outcomes &amp; Status Progress</th>
+                <th className="px-5 py-3" scope="col">User</th>
+                <th className="px-4 py-3" scope="col">Leads</th>
+                <th className="px-4 py-3" scope="col">Response (%)</th>
+                <th className="px-4 py-3" scope="col">Lead Work (%)</th>
+                <th className="px-4 py-3" scope="col">Overall Score</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
               {assistantWorkload.map((assistant) => (
-                <tr className="align-top transition hover:bg-stone-50/70" key={assistant.id}>
-                  <th className="px-5 py-4 font-normal" scope="row">
+                <tr className="transition hover:bg-stone-50/70" key={assistant.id}>
+                  <th className="px-5 py-3.5 font-normal" scope="row">
                     <p className="font-bold text-stone-950">{assistant.name}</p>
-                    {assistant.username && <p className="text-[11px] text-stone-400">@{assistant.username}</p>}
-                    <span className={`mt-1.5 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${assistant.active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
-                      {assistant.active ? 'Active' : 'Inactive'}
-                    </span>
+                    <p className="text-[11px] text-stone-400">@{assistant.username}</p>
                   </th>
-                  <td className="px-4 py-4">
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-xl font-black text-stone-950">{assistant.total}</span>
-                      <span className="text-xs font-semibold text-stone-500">assigned</span>
-                    </div>
-                    <p className="mt-1 text-xs font-bold text-stone-700">
-                      Worked: {assistant.responded}/{assistant.total} ({assistant.responseRate}%)
-                    </p>
-                    <div className="mt-1.5 h-1.5 w-36 overflow-hidden rounded-full bg-stone-100">
-                      <div className={`h-full rounded-full ${assistant.responseRate >= 75 ? 'bg-emerald-500' : assistant.responseRate >= 50 ? 'bg-amber-400' : 'bg-rose-500'}`} style={{ width: `${assistant.responseRate}%` }} />
-                    </div>
-                    <p className="mt-1.5 text-[11px] text-stone-500">
-                      Untouched (New): <b className={assistant.untouched > 0 ? 'text-rose-600' : 'text-stone-700'}>{assistant.untouched}</b>
-                    </p>
+                  <td className="px-4 py-3.5 text-xs text-stone-600">
+                    <span className="font-bold text-stone-950">{assistant.total}</span> assigned · <span className="font-semibold text-emerald-700">{assistant.responded} worked</span> · <span className={assistant.untouched > 0 ? 'font-semibold text-rose-600' : 'text-stone-400'}>{assistant.untouched} new</span>
                   </td>
-                  <td className="px-4 py-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${badgeTones[assistant.responseVerdict.tone]}`}>
+                  <td className="px-4 py-3.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base font-black text-stone-950">{assistant.responseScore}%</span>
+                      <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${badgeTones[assistant.responseVerdict.tone]}`}>
                         {assistant.responseVerdict.label}
                       </span>
-                      <span className="text-xs font-bold text-stone-800">{assistant.responseVerdict.detail}</span>
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                      <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-emerald-800">Fast (≤30m): {assistant.fast}</span>
-                      <span className="rounded-md bg-blue-50 px-2 py-0.5 text-blue-800">On time (≤2h): {assistant.onTime}</span>
-                      <span className="rounded-md bg-rose-50 px-2 py-0.5 text-rose-800">Late (&gt;2h): {assistant.lateResponded}</span>
-                      {assistant.unrespondedLate > 0 && (
-                        <span className="rounded-md bg-rose-100 px-2 py-0.5 font-bold text-rose-900">Waiting &gt;2h: {assistant.unrespondedLate}</span>
-                      )}
-                      {assistant.waiting > 0 && (
-                        <span className="rounded-md bg-amber-50 px-2 py-0.5 text-amber-800">Waiting: {assistant.waiting}</span>
-                      )}
+                    <div className="mt-1.5 h-1.5 w-28 overflow-hidden rounded-full bg-stone-100">
+                      <div className={`h-full rounded-full ${assistant.responseScore >= 75 ? 'bg-emerald-500' : assistant.responseScore >= 50 ? 'bg-blue-500' : 'bg-rose-500'}`} style={{ width: `${assistant.responseScore}%` }} />
                     </div>
-                    {assistant.fastestMinutes !== null && (
-                      <p className="mt-1.5 text-[11px] text-stone-400">
-                        Fastest: {formatResponseDuration(assistant.fastestMinutes)} · Slowest: {formatResponseDuration(assistant.slowestMinutes)}
-                      </p>
-                    )}
                   </td>
-                  <td className="max-w-xs px-4 py-4">
-                    <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${badgeTones[assistant.workVerdict.tone]}`}>
-                      {assistant.workVerdict.label}
-                    </span>
-                    <p className="mt-2 text-xs leading-5 text-stone-600">{assistant.workVerdict.summary}</p>
-                    <div className="mt-2 flex flex-wrap gap-2 text-[11px] font-bold text-stone-700">
-                      <span className="rounded bg-stone-100 px-2 py-0.5">Updates: {assistant.updatesCount}</span>
-                      <span className="rounded bg-blue-50 px-2 py-0.5 text-blue-800">Follow-ups: {assistant.followUps}</span>
-                      <span className={`rounded px-2 py-0.5 ${assistant.overdue > 0 ? 'bg-rose-100 text-rose-800' : 'bg-stone-100 text-stone-600'}`}>
-                        Overdue: {assistant.overdue}
+                  <td className="px-4 py-3.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base font-black text-stone-950">{assistant.responseRate}%</span>
+                      <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${badgeTones[assistant.workVerdict.tone]}`}>
+                        {assistant.workVerdict.label}
                       </span>
                     </div>
-                  </td>
-                  <td className="max-w-xs px-4 py-4">
-                    <div className="flex flex-wrap gap-2 text-xs font-bold">
-                      <span className="text-stone-700">Pipeline: {assistant.pipeline}</span>
-                      <span className="text-emerald-700">Closed: {assistant.closed} ({assistant.closeRate}%)</span>
+                    <div className="mt-1.5 h-1.5 w-28 overflow-hidden rounded-full bg-stone-100">
+                      <div className={`h-full rounded-full ${assistant.responseRate >= 75 ? 'bg-emerald-500' : assistant.responseRate >= 50 ? 'bg-amber-400' : 'bg-rose-500'}`} style={{ width: `${assistant.responseRate}%` }} />
                     </div>
-                    <p className="mt-2 text-xs leading-5 text-stone-600">{assistant.progress}</p>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <span className={`inline-flex rounded-xl border px-3 py-1 text-sm font-black ${assistant.overallScore >= 75 ? badgeTones.emerald : assistant.overallScore >= 50 ? badgeTones.blue : badgeTones.rose}`}>
+                      {assistant.overallScore}%
+                    </span>
+                    <span className="ml-2 text-xs text-stone-500">
+                      Closed: <b className="text-stone-900">{assistant.closed}</b> · Follow-ups: <b className="text-stone-900">{assistant.followUps}</b>
+                    </span>
                   </td>
                 </tr>
               ))}
               {assistantWorkload.length === 0 && (
                 <tr>
                   <td className="px-5 py-10 text-center text-stone-400" colSpan="5">No assistant accounts match these filters.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </article>
-
-      <article className="mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-stone-100 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h3 className="text-lg font-bold text-stone-950" id="lead-response-details-caption">Lead-by-lead response &amp; work tracker</h3>
-            <p className="mt-1 text-xs text-stone-500">Inspect individual leads to see how fast the assigned user responded and what work has been done on each lead.</p>
-          </div>
-          <div className="print:hidden flex flex-wrap gap-1.5">
-            {[
-              ['all', `All (${leadEvaluations.length})`],
-              ['fast', `Fast / Jaldi (${overallResponseSummary.fast})`],
-              ['on_time', `On Time (${overallResponseSummary.onTime})`],
-              ['late', `Late (${overallResponseSummary.late + overallResponseSummary.unrespondedLate})`],
-              ['waiting', `Untouched (${overallResponseSummary.untouchedCount})`],
-            ].map(([key, label]) => (
-              <button
-                aria-pressed={responseFilter === key}
-                className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${responseFilter === key ? 'bg-stone-950 text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'}`}
-                key={key}
-                onClick={() => setResponseFilter(key)}
-                type="button"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div aria-labelledby="lead-response-details-caption" className="overflow-x-auto" role="region" tabIndex={0}>
-          <table className="w-full min-w-[980px] text-left text-sm">
-            <thead className="bg-stone-50 text-[10px] uppercase tracking-wider text-stone-400">
-              <tr>
-                <th className="px-5 py-3" scope="col">Lead &amp; Project</th>
-                <th className="px-4 py-3" scope="col">Assigned User</th>
-                <th className="px-4 py-3" scope="col">Response Speed (Jaldi / Late)</th>
-                <th className="px-4 py-3" scope="col">Lead Work &amp; Current Progress</th>
-                <th className="px-4 py-3" scope="col">Latest Conversation / Note</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {filteredLeadResponseRows.map(({ lead, evaluation }) => {
-                const phone = resolveLeadPhone(lead)
-                return (
-                  <tr className="align-top transition hover:bg-stone-50/70" key={lead.id}>
-                    <th className="px-5 py-4 font-normal" scope="row">
-                      <p className="font-bold text-stone-950">{lead.name}</p>
-                      <p className="mt-0.5 text-xs font-medium text-stone-600">{lead.projectName} · {phone || lead.email || 'No phone'}</p>
-                      <p className="mt-1 text-[11px] text-stone-400">Received: {new Date(lead.createdAt).toLocaleString()}</p>
-                    </th>
-                    <td className="px-4 py-4">
-                      <p className="font-bold text-stone-900">{lead.assignedTo ? assistantNames[lead.assignedTo] || 'Assigned User' : 'Unassigned'}</p>
-                      <p className="mt-0.5 text-[11px] text-stone-400">{lead.source || 'CRM Form'}</p>
-                    </td>
-                    <td className="px-4 py-4">
-                      <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${badgeTones[evaluation.tone]}`}>
-                        {evaluation.badgeText}
-                      </span>
-                      <p className="mt-1.5 text-[11px] text-stone-500">
-                        {evaluation.firstResponseAt
-                          ? `1st response: ${new Date(evaluation.firstResponseAt).toLocaleString()}`
-                          : 'No response recorded yet'}
-                      </p>
-                    </td>
-                    <td className="px-4 py-4">
-                      <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${badgeTones[evaluation.workStatus.tone]}`}>
-                        {evaluation.workStatus.label}
-                      </span>
-                      <p className="mt-1.5 text-xs text-stone-600">{evaluation.workStatus.detail}</p>
-                    </td>
-                    <td className="max-w-xs px-4 py-4">
-                      <p className="line-clamp-2 text-xs leading-5 text-stone-600">
-                        {evaluation.lastNote || 'No conversation note recorded yet.'}
-                      </p>
-                    </td>
-                  </tr>
-                )
-              })}
-              {filteredLeadResponseRows.length === 0 && (
-                <tr>
-                  <td className="px-5 py-10 text-center text-stone-400" colSpan="5">No leads match this response filter.</td>
                 </tr>
               )}
             </tbody>
@@ -508,11 +359,11 @@ function ReportsPage() {
       <article className="mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
         <div className="border-b border-stone-100 p-5"><h3 className="text-lg font-bold text-stone-950" id="assistant-activity-caption">Assistant activity log</h3><p className="mt-1 text-xs text-stone-500">Every saved lead update is attributed to the user who performed it.</p></div>
         <div aria-labelledby="assistant-activity-caption" className="overflow-x-auto" role="region" tabIndex={0}>
-          <table className="w-full min-w-[680px] text-left text-sm">
-            <thead className="bg-stone-50 text-[10px] uppercase tracking-wider text-stone-400"><tr><th className="px-5 py-3" scope="col">User</th><th className="px-4 py-3" scope="col">Lead updates</th><th className="px-4 py-3" scope="col">Fast updates (≤30m)</th><th className="px-4 py-3" scope="col">Late updates (&gt;2h)</th><th className="px-4 py-3" scope="col">Follow-up updates</th><th className="px-4 py-3" scope="col">Sales closed</th></tr></thead>
+          <table className="w-full min-w-[600px] text-left text-sm">
+            <thead className="bg-stone-50 text-[10px] uppercase tracking-wider text-stone-400"><tr><th className="px-5 py-3" scope="col">User</th><th className="px-4 py-3" scope="col">Lead updates</th><th className="px-4 py-3" scope="col">Follow-up updates</th><th className="px-4 py-3" scope="col">Sales closed</th></tr></thead>
             <tbody className="divide-y divide-stone-100">
-              {assistantActivity.map((activity) => <tr key={activity.name}><th className="px-5 py-4 font-bold text-stone-900" scope="row">{activity.name}</th><td className="px-4 py-4 font-bold">{activity.updates}</td><td className="px-4 py-4 font-semibold text-emerald-700">{activity.fastUpdates}</td><td className="px-4 py-4 font-semibold text-rose-600">{activity.lateUpdates}</td><td className="px-4 py-4">{activity.followUps}</td><td className="px-4 py-4 font-bold text-emerald-700">{activity.closed}</td></tr>)}
-              {assistantActivity.length === 0 && <tr><td className="px-5 py-10 text-center text-stone-400" colSpan="6">No assistant activity recorded yet.</td></tr>}
+              {assistantActivity.map((activity) => <tr key={activity.name}><th className="px-5 py-4 font-bold text-stone-900" scope="row">{activity.name}</th><td className="px-4 py-4 font-bold">{activity.updates}</td><td className="px-4 py-4">{activity.followUps}</td><td className="px-4 py-4 font-bold text-emerald-700">{activity.closed}</td></tr>)}
+              {assistantActivity.length === 0 && <tr><td className="px-5 py-10 text-center text-stone-400" colSpan="4">No assistant activity recorded yet.</td></tr>}
             </tbody>
           </table>
         </div>

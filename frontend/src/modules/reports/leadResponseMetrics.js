@@ -236,6 +236,11 @@ export function buildAssistantResponseAndWork(assistant, filteredLeads, statuses
   const waiting = evaluations.filter((item) => item.category === 'waiting').length
   const lateTotal = lateResponded + unrespondedLate
 
+  const scoredLeadsCount = fast + onTime + lateResponded + unrespondedLate
+  const responseScore = scoredLeadsCount > 0
+    ? Math.round(((fast * 100) + (onTime * 75) + (lateResponded * 35)) / scoredLeadsCount)
+    : 0
+
   const responseTimes = evaluations
     .filter((item) => item.hasResponded && Number.isFinite(item.responseMinutes))
     .map((item) => item.responseMinutes)
@@ -249,17 +254,17 @@ export function buildAssistantResponseAndWork(assistant, filteredLeads, statuses
 
   let responseVerdict
   if (total === 0) {
-    responseVerdict = { label: 'No Leads', tone: 'stone', detail: 'No assigned leads' }
+    responseVerdict = { label: 'No Leads', tone: 'stone', detail: '0%' }
   } else if (responded === 0) {
     responseVerdict = unrespondedLate > 0
-      ? { label: 'Late (No Response)', tone: 'rose', detail: `${unrespondedLate} lead(s) waiting > 2h` }
-      : { label: 'Waiting Response', tone: 'amber', detail: `${untouched} new lead(s) waiting` }
-  } else if (avgResponseMinutes <= 30 && unrespondedLate === 0) {
-    responseVerdict = { label: 'Fast (Jaldi)', tone: 'emerald', detail: `Avg ${avgResponseText}` }
-  } else if (avgResponseMinutes <= 120 && unrespondedLate <= Math.max(1, Math.floor(total * 0.25))) {
-    responseVerdict = { label: 'On Time', tone: 'blue', detail: `Avg ${avgResponseText}` }
+      ? { label: 'Late', tone: 'rose', detail: '0%' }
+      : { label: 'Pending', tone: 'amber', detail: '0%' }
+  } else if (responseScore >= 75 && (avgResponseMinutes === null || avgResponseMinutes <= 30)) {
+    responseVerdict = { label: 'Fast (Jaldi)', tone: 'emerald', detail: `${responseScore}%` }
+  } else if (responseScore >= 50) {
+    responseVerdict = { label: 'On Time', tone: 'blue', detail: `${responseScore}%` }
   } else {
-    responseVerdict = { label: 'Late (Slow)', tone: 'rose', detail: `Avg ${avgResponseText} · ${lateTotal} late` }
+    responseVerdict = { label: 'Late', tone: 'rose', detail: `${responseScore}%` }
   }
 
   const followUps = assignedLeads.filter(isScheduledLead).length
@@ -268,43 +273,38 @@ export function buildAssistantResponseAndWork(assistant, filteredLeads, statuses
   const closed = statusCounts['Sale Closed'] || 0
   const closeRate = total > 0 ? Math.round((closed / total) * 100) : 0
   const progressed = (statusCounts.Contacted || 0) + (statusCounts['Follow-up'] || 0) + (statusCounts.Qualified || 0) + (statusCounts.Negotiation || 0) + closed
+  const overallScore = total > 0 ? Math.round((responseScore + responseRate) / 2) : 0
 
   let workVerdict
   if (total === 0) {
     workVerdict = {
-      label: 'No Workload',
+      label: 'No Leads',
       tone: 'stone',
-      summary: 'No leads assigned for the selected filters.',
+      summary: '0%',
     }
-  } else if (responded === 0) {
-    workVerdict = {
-      label: 'Not Started',
-      tone: 'rose',
-      summary: `All ${total} assigned lead(s) are still untouched (New). Immediate action needed.`,
-    }
-  } else if (responseRate >= 80 && overdue === 0 && (avgResponseMinutes === null || avgResponseMinutes <= 120)) {
+  } else if (responseRate >= 80 && overdue === 0) {
     workVerdict = {
       label: 'Excellent Work',
       tone: 'emerald',
-      summary: `Responded to ${responded}/${total} leads (${responseRate}%), ${updatesCount} total updates, 0 overdue follow-ups, ${closed} sale(s) closed.`,
+      summary: `${responseRate}% worked`,
     }
-  } else if (responseRate >= 60 && overdue <= 2) {
+  } else if (responseRate >= 60) {
     workVerdict = {
-      label: 'Good / Active',
+      label: 'Good',
       tone: 'blue',
-      summary: `Responded to ${responded}/${total} leads (${responseRate}%) with ${updatesCount} updates. ${overdue ? `${overdue} overdue follow-up(s) to clear.` : 'Follow-ups on track.'}`,
+      summary: `${responseRate}% worked`,
     }
-  } else if (overdue > 2 || unrespondedLate > 2 || responseRate < 50) {
+  } else if (responseRate >= 40) {
     workVerdict = {
-      label: 'Slow / Needs Attention',
-      tone: 'rose',
-      summary: `${untouched} untouched lead(s) and ${overdue} overdue follow-up(s). Only ${responseRate}% leads worked.`,
+      label: 'Average',
+      tone: 'amber',
+      summary: `${responseRate}% worked`,
     }
   } else {
     workVerdict = {
-      label: 'Moderate Work',
-      tone: 'amber',
-      summary: `Worked on ${responded}/${total} leads (${responseRate}%) with ${updatesCount} updates and ${followUps} scheduled follow-up(s).`,
+      label: 'Slow',
+      tone: 'rose',
+      summary: `${responseRate}% worked`,
     }
   }
 
@@ -318,6 +318,8 @@ export function buildAssistantResponseAndWork(assistant, filteredLeads, statuses
     responded,
     untouched,
     responseRate,
+    responseScore,
+    overallScore,
     fast,
     onTime,
     lateResponded,

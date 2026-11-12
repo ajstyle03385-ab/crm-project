@@ -83,6 +83,8 @@ async function assistantPerformance(request, response, next) {
     const late = sum('lateCount')
     const waiting = Math.max(0, assigned - fast - onTime - late)
     const avgResponseMinutes = sum('responseMinutesCount') ? Math.round(sum('responseMinutesSum') / sum('responseMinutesCount')) : null
+    const scoredTotal = fast + onTime + late
+    const responseScore = scoredTotal > 0 ? Math.round(((fast * 100) + (onTime * 75)) / scoredTotal) : 0
 
     return response.json({ success: true, performance: {
       assigned, sales, followUps: sum('followUps'), overdue: sum('overdue'), pipeline: sum('pipeline'), updates: updates[0]?.count || 0,
@@ -92,6 +94,7 @@ async function assistantPerformance(request, response, next) {
         responded,
         untouched,
         responseRate,
+        responseScore,
         fast,
         onTime,
         late,

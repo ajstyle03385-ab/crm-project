@@ -1,5 +1,4 @@
 import { leadQueueLabel, resolveLeadPhone } from '../../leads/workflow'
-import { evaluateLeadResponse, formatResponseDuration } from '../../reports/leadResponseMetrics'
 import { useEffect, useState } from 'react'
 import { createAssistant, deleteAssistant, getAssistants, getAssistantPerformance, updateAssistant, unassignAssistantLeads } from '../../../services/crmApi'
 
@@ -444,56 +443,30 @@ function PerformanceModal({ onClose, user }) {
             ))}
           </div>
           {performance.responseSummary && (
-            <div className="mt-5 rounded-2xl border border-stone-200 bg-white p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-white p-4">
                 <div>
-                  <h3 className="font-bold text-stone-950">Lead response speed & work status</h3>
-                  <p className="mt-1 text-xs leading-5 text-stone-500">Measures how fast this user responds after a lead arrives and how many assigned leads have been worked.</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">Response rating (%)</p>
+                  <p className="mt-1 text-2xl font-black text-stone-950">{performance.responseSummary.responseScore ?? performance.responseSummary.responseRate}%</p>
                 </div>
                 <span className={`rounded-full px-3 py-1 text-xs font-bold ${
-                  performance.responseSummary.avgResponseMinutes !== null && performance.responseSummary.avgResponseMinutes <= 30
+                  (performance.responseSummary.responseScore ?? 0) >= 75
                     ? 'bg-emerald-100 text-emerald-800'
-                    : performance.responseSummary.avgResponseMinutes !== null && performance.responseSummary.avgResponseMinutes <= 120
+                    : (performance.responseSummary.responseScore ?? 0) >= 50
                       ? 'bg-blue-100 text-blue-800'
-                      : performance.responseSummary.late > 0
-                        ? 'bg-rose-100 text-rose-800'
-                        : 'bg-stone-100 text-stone-700'
+                      : 'bg-rose-100 text-rose-800'
                 }`}>
-                  {performance.responseSummary.avgResponseMinutes !== null && performance.responseSummary.avgResponseMinutes <= 30
-                    ? 'Fast Responder (Jaldi)'
-                    : performance.responseSummary.avgResponseMinutes !== null && performance.responseSummary.avgResponseMinutes <= 120
-                      ? 'On Time Responder'
-                      : performance.responseSummary.late > 0
-                        ? 'Late Response Alert'
-                        : 'Awaiting First Response'}
+                  {(performance.responseSummary.responseScore ?? 0) >= 75 ? 'Fast (Jaldi)' : (performance.responseSummary.responseScore ?? 0) >= 50 ? 'On Time' : 'Late'}
                 </span>
               </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                <div className="rounded-xl bg-stone-50 p-3">
-                  <p className="text-[10px] font-bold uppercase text-stone-400">Avg. response time</p>
-                  <p className="mt-1 text-lg font-black text-stone-950">{formatResponseDuration(performance.responseSummary.avgResponseMinutes)}</p>
-                  <p className="mt-0.5 text-[11px] text-stone-500">Response rate: {performance.responseSummary.responseRate}%</p>
+              <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-white p-4">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">Lead work rating (%)</p>
+                  <p className="mt-1 text-2xl font-black text-stone-950">{performance.responseSummary.responseRate}%</p>
                 </div>
-                <div className="rounded-xl bg-emerald-50/70 p-3">
-                  <p className="text-[10px] font-bold uppercase text-emerald-700">Fast / Jaldi (≤ 30m)</p>
-                  <p className="mt-1 text-lg font-black text-emerald-800">{performance.responseSummary.fast}</p>
-                  <p className="mt-0.5 text-[11px] text-emerald-700">Quick first contact</p>
-                </div>
-                <div className="rounded-xl bg-blue-50/70 p-3">
-                  <p className="text-[10px] font-bold uppercase text-blue-700">On Time (30m – 2h)</p>
-                  <p className="mt-1 text-lg font-black text-blue-800">{performance.responseSummary.onTime}</p>
-                  <p className="mt-0.5 text-[11px] text-blue-700">Timely response</p>
-                </div>
-                <div className="rounded-xl bg-rose-50/70 p-3">
-                  <p className="text-[10px] font-bold uppercase text-rose-700">Late (&gt; 2h)</p>
-                  <p className="mt-1 text-lg font-black text-rose-800">{performance.responseSummary.late}</p>
-                  <p className="mt-0.5 text-[11px] text-rose-700">Delayed or overdue new</p>
-                </div>
-                <div className="rounded-xl bg-amber-50/70 p-3">
-                  <p className="text-[10px] font-bold uppercase text-amber-800">Worked vs Untouched</p>
-                  <p className="mt-1 text-lg font-black text-amber-900">{performance.responseSummary.responded} / {performance.assigned}</p>
-                  <p className="mt-0.5 text-[11px] text-amber-800">{performance.responseSummary.untouched} untouched</p>
-                </div>
+                <span className="text-xs font-semibold text-stone-500">
+                  {performance.responseSummary.responded} / {performance.assigned} worked
+                </span>
               </div>
             </div>
           )}
@@ -522,34 +495,14 @@ function PerformanceModal({ onClose, user }) {
             </details>
           </div>
           <div className="mt-5 overflow-hidden rounded-2xl border border-stone-200 bg-white">
-            <div className="border-b border-stone-100 p-4"><h3 className="font-bold text-stone-950">Recent assigned leads & response tracker</h3></div>
+            <div className="border-b border-stone-100 p-4"><h3 className="font-bold text-stone-950">Recent assigned leads</h3></div>
             <div className="divide-y divide-stone-100">
-              {performance.recentLeads.map((lead) => {
-                const evaluation = evaluateLeadResponse(lead)
-                const phone = resolveLeadPhone(lead)
-                const toneClasses = {
-                  emerald: 'bg-emerald-100 text-emerald-800',
-                  blue: 'bg-blue-100 text-blue-800',
-                  amber: 'bg-amber-100 text-amber-800',
-                  rose: 'bg-rose-100 text-rose-800',
-                  stone: 'bg-stone-100 text-stone-700',
-                }
-                return (
-                  <div className="flex flex-wrap items-center justify-between gap-4 p-4" key={lead.id}>
-                    <div>
-                      <p className="text-sm font-bold text-stone-900">{lead.name}</p>
-                      <p className="mt-0.5 text-xs text-stone-500">{lead.projectName} · {phone || lead.email || 'No contact'}</p>
-                      <p className="mt-1 text-[11px] text-stone-600">{evaluation.workStatus.label} · {evaluation.workStatus.detail}</p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${toneClasses[evaluation.tone] || toneClasses.stone}`}>
-                        {evaluation.badgeText}
-                      </span>
-                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' ? 'bg-rose-600 text-white' : 'bg-amber-100 text-amber-800'}`}>{leadQueueLabel(lead)}</span>
-                    </div>
-                  </div>
-                )
-              })}
+              {performance.recentLeads.map((lead) => (
+                <div className="flex flex-wrap items-center justify-between gap-4 p-4" key={lead.id}>
+                  <div><p className="text-sm font-bold text-stone-900">{lead.name}</p><p className="mt-0.5 text-xs text-stone-500">{lead.projectName} · {resolveLeadPhone(lead) || lead.email || 'No contact'}</p></div>
+                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' ? 'bg-rose-600 text-white' : 'bg-amber-100 text-amber-800'}`}>{leadQueueLabel(lead)}</span>
+                </div>
+              ))}
               {performance.assigned === 0 && <p className="p-8 text-center text-sm text-stone-400">No leads assigned to this assistant.</p>}
             </div>
           </div>
