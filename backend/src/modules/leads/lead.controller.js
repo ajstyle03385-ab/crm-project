@@ -7,7 +7,7 @@ const { readLeads } = require('./lead.store')
 const { withLeadAssignment } = require('./lead.assignment')
 const { notifyNewLead, notifyLeadAssigned } = require('./lead.notification')
 const { broadcastLeadEvent } = require('../notifications/notification.hub')
-const { exactPhoneAliases, extractPhoneFromBody, flattenIncomingPayload, normalizeFieldName } = require('./lead.phone')
+const { exactPhoneAliases, extractBudgetFromBody, extractPhoneFromBody, extractPropertyTypeFromBody, flattenIncomingPayload, normalizeFieldName } = require('./lead.phone')
 const finishedStatuses = ['Closed', 'Sale Closed', 'Lost']
 const retryStatuses = ['No Answer', 'Call Disconnected']
 
@@ -55,8 +55,8 @@ async function createLead(request, response, next) {
     let email = String(readIncomingField(body, ['email', 'emailAddress', 'yourEmail', 'clientEmail', 'customerEmail'])).trim().toLowerCase()
     const projectSlug = String(request.publicFormProjectSlug || readProjectReference(body, 'slug')).trim()
     const projectId = String(readProjectReference(body, 'id')).trim()
-    const budget = String(readIncomingField(body, ['budget', 'estimatedBudget', 'yourBudget'])).trim()
-    const propertyType = String(readIncomingField(body, ['propertyType', 'property_type', 'property', 'ourVillas', 'sbdVillas', 'villaType', 'villaDetails', 'villaSelection', 'selectVilla', 'villa', 'plotSize', 'unitType'])).trim()
+    const budget = String(readIncomingField(body, ['budget', 'estimatedBudget', 'yourBudget']) || extractBudgetFromBody(body)).trim()
+    const propertyType = String(readIncomingField(body, ['propertyType', 'property_type', 'property', 'ourVillas', 'sbdVillas', 'villaType', 'villaDetails', 'villaSelection', 'selectVilla', 'villa', 'plotSize', 'unitType']) || extractPropertyTypeFromBody(body)).trim()
     const message = String(readIncomingField(body, ['message', 'comments', 'requirements', 'description', 'yourMessage', 'notes'])).trim()
     const metaLeadId = String(readIncomingField(body, ['metaLeadId', 'leadgenId', 'leadgen_id'])).trim()
     const metaPageId = String(readIncomingField(body, ['metaPageId', 'page_id'])).trim()

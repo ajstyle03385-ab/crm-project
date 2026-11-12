@@ -319,24 +319,133 @@ function resolveLeadPhone(lead) {
   return ''
 }
 
+function formatMetaAnswerValue(value) {
+  const text = scalarToString(value)
+  if (!text) return ''
+  return /https?:\/\/|@/i.test(text) ? text : text.replace(/_/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+function extractBudgetFromBody(body) {
+  const entries = flattenIncomingPayload(body)
+  for (const [key, value] of entries) {
+    if (!value) continue
+    const norm = normalizeFieldName(key)
+    if (['budget', 'estimatedbudget', 'yourbudget', 'plannedbudget', 'budgetrange', 'whatisyourbudgetrange'].includes(norm)) {
+      return formatMetaAnswerValue(value)
+    }
+  }
+  for (const [key, value] of entries) {
+    if (!value) continue
+    const norm = normalizeFieldName(key)
+    if (norm.includes('budget') || key.includes('بجٹ')) {
+      return formatMetaAnswerValue(value)
+    }
+  }
+  return ''
+}
+
+function extractPropertyTypeFromBody(body) {
+  const entries = flattenIncomingPayload(body)
+  const exactAliases = new Set([
+    'propertytype', 'property', 'ourvillas', 'sbdvillas', 'villatype',
+    'villadetails', 'villaselection', 'selectvilla', 'villa', 'plotsize', 'unittype',
+    'whichvillayouintressted', 'whichvillasizeareyouinterestedin', 'whichvillawouldyouliketopurchase',
+    'whattypeofpropertyareyouinterestedin',
+  ])
+  for (const [key, value] of entries) {
+    if (!value) continue
+    const norm = normalizeFieldName(key)
+    if (exactAliases.has(norm)) {
+      return formatMetaAnswerValue(value)
+    }
+  }
+  for (const [key, value] of entries) {
+    if (!value) continue
+    const norm = normalizeFieldName(key)
+    if (
+      norm.includes('villasize')
+      || norm.includes('whichvilla')
+      || norm.includes('typeofproperty')
+      || norm.includes('propertytype')
+      || norm.includes('plotsize')
+      || key.includes('کون_سا_ولا')
+      || key.includes('کون سا ولا')
+    ) {
+      return formatMetaAnswerValue(value)
+    }
+  }
+  return ''
+}
+
+function maskDiagnosticValue(value) {
+  const text = String(value || '').trim()
+  if (!text) return ''
+  if (/^<test lead/i.test(text)) return text
+  const digits = text.replace(/\D/g, '')
+  if (digits.length >= 5) {
+    return text.replace(/\d/g, 'X')
+  }
+  return `[len:${text.length}]`
+}
+
 async function repairMissingLeadPhones() {
   const report = {
     ranAt: new Date().toISOString(),
     customFieldsChecked: 0,
     customFieldsRepaired: 0,
+    budgetOrPropertyBackfilled: 0,
     metaMissingCount: 0,
     metaConnectionsCount: 0,
     metaGraphRepaired: 0,
     observedFieldNames: [],
     observedCustomFieldKeys: [],
     observedFormQuestions: [],
+    missingByProjectAndForm: [],
+    pageForms: [],
     errors: [],
   }
   const fieldNamesSet = new Set()
   const customKeysSet = new Set()
   const formQuestionsMap = new Map()
+  const missingGroupMap = new Map()
 
   try {
+    const budgetPropertyCandidates = await Lead.find({
+      customFields: { $exists: true, $ne: null },
+      $or: [
+        { budget: '' }, { budget: null }, { budget: { $exists: false } },
+        { propertyType: '' }, { propertyType: null }, { propertyType: { $exists: false } },
+      ],
+    }).select('_id budget propertyType customFields').limit(500).lean()
+
+    if (budgetPropertyCandidates.length) {
+      const bpOps = []
+      for (const lead of budgetPropertyCandidates) {
+        if (!lead.customFields || typeof lead.customFields !== 'object') continue
+        const setUpdate = {}
+        if (!String(lead.budget || '').trim()) {
+          const extractedBudget = extractBudgetFromBody(lead.customFields)
+          if (extractedBudget) setUpdate.budget = extractedBudget
+        }
+        if (!String(lead.propertyType || '').trim()) {
+          const extractedProp = extractPropertyTypeFromBody(lead.customFields)
+          if (extractedProp) setUpdate.propertyType = extractedProp
+        }
+        if (Object.keys(setUpdate).length > 0) {
+          bpOps.push({
+            updateOne: {
+              filter: { _id: lead._id },
+              update: { $set: setUpdate },
+            },
+          })
+        }
+      }
+      if (bpOps.length) {
+        await Lead.bulkWrite(bpOps, { ordered: false })
+        report.budgetOrPropertyBackfilled = bpOps.length
+      }
+    }
+
     const candidates = await Lead.find({
       $or: [{ phone: '' }, { phone: null }, { phone: { $exists: false } }],
     }).select('_id phone customFields propertyType budget message').limit(500).lean()
@@ -367,9 +476,31 @@ async function repairMissingLeadPhones() {
     const metaMissing = await Lead.find({
       metaLeadId: { $nin: [null, ''] },
       $or: [{ phone: '' }, { phone: null }, { phone: { $exists: false } }],
-    }).select('_id metaLeadId metaPageId metaFormId projectId projectName customFields').limit(200).lean()
+    }).select('_id metaLeadId metaPageId metaFormId projectId projectName customFields budget propertyType').limit(200).lean()
 
     report.metaMissingCount = metaMissing.length
+
+    for (const lead of metaMissing) {
+      const groupKey = `${lead.projectName || lead.projectId || 'unknown'}::${lead.metaFormId || 'none'}`
+      const existing = missingGroupMap.get(groupKey) || {
+        projectName: lead.projectName || String(lead.projectId || ''),
+        metaFormId: lead.metaFormId || '',
+        metaPageId: lead.metaPageId || '',
+        count: 0,
+        phoneLikeValues: [],
+      }
+      existing.count += 1
+      const cf = lead.customFields || {}
+      for (const [k, v] of Object.entries(cf)) {
+        if (/phone|whatsapp|mobile|contact|number|tel|rabta/i.test(k) && v) {
+          const masked = `${k}: ${maskDiagnosticValue(v)}`
+          if (!existing.phoneLikeValues.includes(masked) && existing.phoneLikeValues.length < 5) {
+            existing.phoneLikeValues.push(masked)
+          }
+        }
+      }
+      missingGroupMap.set(groupKey, existing)
+    }
 
     if (metaMissing.length) {
       const MetaConnection = require('../../models/MetaConnection.model')
@@ -378,6 +509,30 @@ async function repairMissingLeadPhones() {
 
       const connections = await MetaConnection.find({}).select('+encryptedAccessToken').lean()
       report.metaConnectionsCount = connections.length
+
+      for (const conn of connections) {
+        if (!conn.encryptedAccessToken || !conn.pageId) continue
+        try {
+          const token = decryptToken(conn.encryptedAccessToken)
+          const formsRes = await graphRequest(`${encodeURIComponent(conn.pageId)}/leadgen_forms?fields=id,name,status,created_time,questions&limit=25`, token)
+          report.pageForms.push({
+            projectId: String(conn.projectId || ''),
+            pageId: conn.pageId,
+            pageName: conn.pageName || '',
+            status: conn.status,
+            forms: (formsRes?.data || []).map((f) => ({
+              id: f.id,
+              name: f.name,
+              status: f.status,
+              createdTime: f.created_time,
+              hasPhoneQuestion: Array.isArray(f.questions) && f.questions.some((q) => q.type === 'PHONE' || /phone|mobile|whatsapp|contact|number/i.test(String(q.key || '') + ' ' + String(q.label || ''))),
+              questions: (f.questions || []).map((q) => ({ key: q.key, type: q.type, label: q.label })),
+            })),
+          })
+        } catch (connErr) {
+          report.errors.push(`Page ${conn.pageId} forms error: ${connErr.message}`)
+        }
+      }
 
       const checkedFormIds = new Set()
 
@@ -425,6 +580,7 @@ async function repairMissingLeadPhones() {
           for (const [k, v] of Object.entries(payload)) {
             const norm = normalizeFieldName(k)
             if (['name', 'fullname', 'email', 'emailaddress'].includes(norm)) continue
+            if (/^<test lead/i.test(String(v || '').trim()) && ['phone', 'phonenumber'].includes(norm)) continue
             if (v !== undefined && v !== null && String(v).trim() !== '' && !(k in extraCustom)) {
               extraCustom[k] = v
               customChanged = true
@@ -434,6 +590,14 @@ async function repairMissingLeadPhones() {
           const updateFields = {}
           if (extractedPhone && isValidLeadPhone(extractedPhone)) {
             updateFields.phone = extractedPhone
+          }
+          if (!String(lead.budget || '').trim()) {
+            const extractedBudget = extractBudgetFromBody(payload)
+            if (extractedBudget) updateFields.budget = extractedBudget
+          }
+          if (!String(lead.propertyType || '').trim()) {
+            const extractedProp = extractPropertyTypeFromBody(payload)
+            if (extractedProp) updateFields.propertyType = extractedProp
           }
           if (customChanged) {
             updateFields.customFields = extraCustom
@@ -460,13 +624,16 @@ async function repairMissingLeadPhones() {
   report.observedFieldNames = [...fieldNamesSet]
   report.observedCustomFieldKeys = [...customKeysSet]
   report.observedFormQuestions = [...formQuestionsMap.values()]
+  report.missingByProjectAndForm = [...missingGroupMap.values()]
   lastPhoneRepairReport = report
   return report.customFieldsRepaired + report.metaGraphRepaired
 }
 
 module.exports = {
   exactPhoneAliases,
+  extractBudgetFromBody,
   extractPhoneFromBody,
+  extractPropertyTypeFromBody,
   flattenIncomingPayload,
   getLastPhoneRepairReport,
   isValidLeadPhone,

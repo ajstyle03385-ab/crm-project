@@ -34,17 +34,28 @@ function LeadInformation({ lead, assistantMode = false }) {
   }
   const visibleCustomFields = Object.entries(lead.customFields || {}).filter(([key, value]) => {
     const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, '')
-    return readableAnswer(value) !== ''
-      && !hiddenCustomFields.has(normalizedKey)
-      && !normalizedKey.includes('projectslug')
-      && readableAnswer(value) !== readableAnswer(displayedFields[normalizedKey])
-      && (!resolvedPhone || readableAnswer(value).replace(/^(?:p|tel|phone|whatsapp)\s*:\s*/i, '').trim() !== resolvedPhone)
+    const answerText = readableAnswer(value)
+    if (answerText === '') return false
+    if (hiddenCustomFields.has(normalizedKey) || normalizedKey.includes('projectslug')) return false
+    if (answerText === readableAnswer(displayedFields[normalizedKey])) return false
+    if (lead.budget && (normalizedKey.includes('budget') || key.includes('بجٹ')) && answerText === readableAnswer(lead.budget)) return false
+    if (lead.propertyType && (normalizedKey.includes('villa') || normalizedKey.includes('property') || key.includes('ولا')) && answerText === readableAnswer(lead.propertyType)) return false
+    if (resolvedPhone && answerText.replace(/^(?:p|tel|phone|whatsapp)\s*:\s*/i, '').trim() === resolvedPhone) return false
+    return true
   })
 
   return (
     <>
+    {!resolvedPhone && lead.source === 'Meta Lead Ads' && (
+      <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-950" role="status">
+        <p className="font-bold text-amber-900">Phone number was not sent by Meta for this lead</p>
+        <p className="mt-1 text-amber-800">
+          Meta Instant Form {lead.metaFormId ? <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono font-bold">{lead.metaFormId}</code> : null} only submitted the contact fields shown below (e.g. Full Name, Email, City, Job Title) without a <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">phone_number</code> / <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">phone</code> field. To receive phone numbers on new leads, add a <b>Phone number</b> question to the active Meta Instant Form in Meta Ads Manager.
+        </p>
+      </div>
+    )}
     <div className="grid gap-3 sm:grid-cols-2">
-      <DetailItem label="Phone" value={resolvedPhone} />
+      <DetailItem label="Phone" value={resolvedPhone || 'Not provided in form'} />
       <DetailItem label="Email" value={lead.email} />
       <DetailItem label="Budget" value={lead.budget} />
       <DetailItem label="Property type" value={lead.propertyType} />

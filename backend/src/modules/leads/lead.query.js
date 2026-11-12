@@ -1,6 +1,6 @@
 const { isValidObjectId } = require('mongoose')
 const Lead = require('../../models/Lead.model')
-const { isValidLeadPhone, resolveLeadPhone } = require('./lead.phone')
+const { extractBudgetFromBody, extractPropertyTypeFromBody, isValidLeadPhone, resolveLeadPhone } = require('./lead.phone')
 
 const activityFilter = { $or: [
   { status: { $nin: ['New', '', null] } }, { lastContactAt: { $ne: null } },
@@ -82,25 +82,36 @@ function serializeCompactLead(lead) {
 }
 
 async function hydrateMissingPhones(leads) {
-  const missingIds = leads.filter((lead) => !String(lead.phone || '').trim() && lead._id).map((lead) => lead._id)
+  const missingIds = leads
+    .filter((lead) => (!String(lead.phone || '').trim() || !String(lead.budget || '').trim() || !String(lead.propertyType || '').trim()) && lead._id)
+    .map((lead) => lead._id)
   if (!missingIds.length) return leads
   try {
-    const withCustom = await Lead.find({ _id: { $in: missingIds } }).select('_id customFields').lean()
+    const withCustom = await Lead.find({ _id: { $in: missingIds } }).select('_id phone budget propertyType customFields').lean()
     const recoveredById = new Map()
     const updates = []
     for (const item of withCustom) {
-      const recovered = resolveLeadPhone(item)
-      if (recovered) {
-        recoveredById.set(String(item._id), recovered)
-        if (isValidLeadPhone(recovered)) {
-          updates.push({ updateOne: { filter: { _id: item._id, $or: [{ phone: '' }, { phone: null }] }, update: { $set: { phone: recovered } } } })
-        }
+      const recoveredPhone = !String(item.phone || '').trim() ? resolveLeadPhone(item) : ''
+      const recoveredBudget = !String(item.budget || '').trim() && item.customFields ? extractBudgetFromBody(item.customFields) : ''
+      const recoveredProp = !String(item.propertyType || '').trim() && item.customFields ? extractPropertyTypeFromBody(item.customFields) : ''
+      const setFields = {}
+      if (recoveredPhone && isValidLeadPhone(recoveredPhone)) setFields.phone = recoveredPhone
+      if (recoveredBudget) setFields.budget = recoveredBudget
+      if (recoveredProp) setFields.propertyType = recoveredProp
+      if (recoveredPhone || recoveredBudget || recoveredProp) {
+        recoveredById.set(String(item._id), { phone: recoveredPhone, budget: recoveredBudget, propertyType: recoveredProp })
+      }
+      if (Object.keys(setFields).length > 0) {
+        updates.push({ updateOne: { filter: { _id: item._id }, update: { $set: setFields } } })
       }
     }
     if (updates.length) void Lead.bulkWrite(updates, { ordered: false }).catch(() => {})
     for (const lead of leads) {
       const recovered = recoveredById.get(String(lead._id))
-      if (recovered) lead.phone = recovered
+      if (!recovered) continue
+      if (!String(lead.phone || '').trim() && recovered.phone) lead.phone = recovered.phone
+      if (!String(lead.budget || '').trim() && recovered.budget) lead.budget = recovered.budget
+      if (!String(lead.propertyType || '').trim() && recovered.propertyType) lead.propertyType = recovered.propertyType
     }
   } catch {
     // Non-fatal fallback; return leads as loaded.
