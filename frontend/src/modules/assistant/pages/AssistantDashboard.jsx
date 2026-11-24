@@ -18,7 +18,7 @@ import { matchesLeadSummary } from '../../dashboard/dailyLeadSummary'
 import DeviceNotificationPrompt from '../../../Components/DeviceNotificationPrompt'
 import useLeadRealtimeNotification from '../../../hooks/useLeadRealtimeNotification'
 import LeadExportFilters from '../../leads/components/LeadExportFilters'
-import { exportLeadLists, exportTimezone, filterExportLeads, formatLeadExportDate, leadDatePreset } from '../../leads/leadExport'
+import { exportLeadLists, exportTimezone, filterExportLeads, formatLeadExportDate, leadDatePreset, matchesLeadSearch } from '../../leads/leadExport'
 
 const taskOptions = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
 const listLabels = { all: 'All Leads', new: 'New Leads', followUps: 'Follow-ups', pipeline: 'Pipeline', sales: 'Sales Closed', lost: 'Lost / Closed' }
@@ -51,6 +51,8 @@ function AssistantDashboard({ user, onLogout }) {
   const [crmSettings, setCrmSettings] = useState({ notifyNewLead: true, notifyFollowUpDue: true, notifyOverdue: true, followUpReminderHours: 24, defaultCommissionPercent: 0 })
   const recordLeadArrivals = useLeadArrivals(user?.id, 'assistant')
   const notifiedFollowUps = useRef(new Set())
+  const searchInputRef = useRef(null)
+  const preSearchListRef = useRef(null)
 
   const dialogOpen = Boolean(addLeadOpen || selectedLead || bulkLeads)
   useEffect(() => {
@@ -214,7 +216,11 @@ function AssistantDashboard({ user, onLogout }) {
   const invalidRange = Boolean(effectiveFilters.from && effectiveFilters.to && effectiveFilters.from > effectiveFilters.to)
   const filterDateField = arrivalSummary ? 'createdAt' : dateField
   const { from: filterFrom, to: filterTo, project: filterProject } = effectiveFilters
-  const filteredLeads = useMemo(() => filterExportLeads(leads, { from: filterFrom, to: filterTo, project: filterProject }, timezone, filterDateField), [leads, filterFrom, filterTo, filterProject, timezone, filterDateField])
+  const trimmedSearch = search.trim()
+  const hasActiveDateOrProject = Boolean(filterFrom || filterTo || filterProject)
+  const activeFilterCount = (filterFrom || filterTo ? 1 : 0) + (filterProject ? 1 : 0)
+  const allSearchMatchCount = useMemo(() => (trimmedSearch ? leads.filter((lead) => matchesLeadSearch(lead, trimmedSearch)).length : leads.length), [leads, trimmedSearch])
+  const filteredLeads = useMemo(() => filterExportLeads(leads, { from: filterFrom, to: filterTo, project: filterProject, query: trimmedSearch }, timezone, filterDateField), [leads, filterFrom, filterTo, filterProject, trimmedSearch, timezone, filterDateField])
   const leadLists = useMemo(() => exportLeadLists(filteredLeads), [filteredLeads])
   const visibleLeads = useMemo(() => arrivalSummary ? filteredLeads.filter((lead) => matchesLeadSummary(lead, arrivalSummary.range)) : leadLists[activeList], [arrivalSummary, filteredLeads, leadLists, activeList])
   const pageKey = JSON.stringify([activeList, effectiveFilters, arrivalSummary, dateField, search])
@@ -234,7 +240,28 @@ function AssistantDashboard({ user, onLogout }) {
     setLeadRevision((value) => value + 1)
   }
   const projects = useMemo(() => [...new Map(leads.map((lead) => [lead.projectId, lead.projectName])).entries()].sort((first, second) => first[1].localeCompare(second[1])), [leads])
+  const handleSearchChange = (nextValue) => {
+    const wasSearching = Boolean(search.trim())
+    const isSearching = Boolean(nextValue.trim())
+    if (!wasSearching && isSearching) {
+      preSearchListRef.current = activeList
+      setArrivalSummary(null)
+      setActiveList('all')
+      setDateField('createdAt')
+    } else if (wasSearching && !isSearching && preSearchListRef.current) {
+      const restoredList = preSearchListRef.current
+      preSearchListRef.current = null
+      setActiveList(restoredList)
+      setDateField(restoredList === 'followUps' ? 'followUpAt' : restoredList === 'pipeline' ? 'updatedAt' : 'createdAt')
+    }
+    setSearch(nextValue)
+  }
+  const clearSearch = () => {
+    handleSearchChange('')
+    searchInputRef.current?.focus()
+  }
   const resetLeadFilters = () => {
+    preSearchListRef.current = null
     setSearch('')
     setLeadFilters({ from: '', to: '', project: '' })
     setDatePreset('all')
@@ -361,17 +388,100 @@ function AssistantDashboard({ user, onLogout }) {
             </button>
           ))}
         </div>
-        <label className="mt-5 block text-sm font-semibold text-stone-700">Search this lead list
-          <input className="mt-2 min-h-12 w-full rounded-xl border border-stone-200 bg-white px-4 font-normal outline-none focus:border-amber-500" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, phone or email" />
-        </label>
+        <search aria-label="Search assigned leads" className="mt-5 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <label className="text-sm font-bold text-stone-950" htmlFor="assistant-lead-search">Search lead by name or phone number</label>
+            <span className="text-xs text-stone-500" id="assistant-lead-search-hint">Search client name, phone (03xx or +92), email or project</span>
+          </div>
+          <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <div className="relative min-w-0 flex-1">
+              <svg aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <input
+                aria-describedby="assistant-lead-search-hint"
+                autoCapitalize="none"
+                autoComplete="off"
+                autoCorrect="off"
+                className="assistant-search-input min-h-12 w-full rounded-xl border border-stone-200 bg-white pl-10 pr-24 text-base font-normal text-stone-950 outline-none transition focus:border-amber-500 sm:text-sm"
+                enterKeyHint="search"
+                id="assistant-lead-search"
+                name="query"
+                onChange={(event) => handleSearchChange(event.target.value)}
+                placeholder="Type client name or phone number (e.g. Ali Khan, 03001234567)..."
+                ref={searchInputRef}
+                spellCheck={false}
+                type="search"
+                value={search}
+              />
+              {search && (
+                <button
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-stone-100 px-3 py-1.5 text-xs font-bold text-stone-700 transition hover:bg-stone-200"
+                  onClick={clearSearch}
+                  type="button"
+                >
+                  Clear ×
+                </button>
+              )}
+            </div>
+            <button
+              aria-controls="assistant-filters"
+              aria-expanded={filtersOpen}
+              className={`inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-bold transition ${filtersOpen || hasActiveDateOrProject ? 'border-amber-400 bg-amber-50 text-amber-900' : 'border-stone-200 bg-white text-stone-700 hover:border-amber-400'}`}
+              onClick={() => setFiltersOpen((open) => !open)}
+              type="button"
+            >
+              <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
+                <path d="M4 6h16M7 12h10M10 18h4" />
+              </svg>
+              <span>{filtersOpen ? 'Hide filters' : 'Filters'}</span>
+              {activeFilterCount > 0 && <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-stone-950">{activeFilterCount}</span>}
+            </button>
+          </div>
+          {trimmedSearch && !loading && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3 text-xs" role="status">
+              <p className="text-stone-600">
+                <b className="text-stone-950">{pagination.total}</b> matching lead{pagination.total === 1 ? '' : 's'} for <b className="text-stone-950">&ldquo;{trimmedSearch}&rdquo;</b> in <b>{arrivalSummary ? 'Daily summary' : listLabels[activeList]}</b>
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                {pagination.total === 1 && pageLeads[0] && (
+                  <button
+                    className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-stone-950 hover:bg-amber-300"
+                    onClick={() => { setLeadDialogMode('details'); setSelectedLead(pageLeads[0]) }}
+                    type="button"
+                  >
+                    View {pageLeads[0].name} →
+                  </button>
+                )}
+                {hasActiveDateOrProject && allSearchMatchCount > pagination.total && (
+                  <button
+                    className="font-bold text-amber-700 underline"
+                    onClick={() => { setLeadFilters({ from: '', to: '', project: '' }); setDatePreset('all'); setArrivalSummary(null) }}
+                    type="button"
+                  >
+                    Show all {allSearchMatchCount} matches (clear date/project filter)
+                  </button>
+                )}
+                {!arrivalSummary && activeList !== 'all' && leadLists.all.length > pagination.total && (
+                  <button
+                    className="font-bold text-amber-700 underline"
+                    onClick={() => { preSearchListRef.current = null; setArrivalSummary(null); setActiveList('all'); setDateField('createdAt') }}
+                    type="button"
+                  >
+                    View all {leadLists.all.length} in All Leads
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </search>
         {(error || pageError) && <p className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error || pageError}</p>}
-        {loading && <p className="mt-4 text-sm text-stone-500" role="status">Loading assigned leads...</p>}
+        {loading && <p className="mt-4 text-sm text-stone-500">Loading assigned leads...</p>}
         {(
           <>
-          <button className="mt-5 flex w-full items-center justify-between rounded-xl border border-stone-200 bg-white px-4 text-sm font-bold text-stone-700 lg:hidden" aria-expanded={filtersOpen} aria-controls="assistant-filters" onClick={() => setFiltersOpen((open) => !open)} type="button">
-            <span>{filtersOpen ? 'Hide filters' : 'Filter leads'}{(effectiveFilters.from || effectiveFilters.to || effectiveFilters.project) ? ' - Active' : ''}</span><span>{filtersOpen ? '-' : '+'}</span>
-          </button>
-          <div id="assistant-filters" className={`assistant-filter-panel ${filtersOpen ? '' : 'hidden lg:block'}`}>
+          <div id="assistant-filters" className={`assistant-filter-panel ${filtersOpen ? 'block' : 'hidden'}`}>
           <LeadExportFilters dateField={arrivalSummary ? 'createdAt' : dateField} onDateField={(value) => { setDateField(value); setArrivalSummary(null) }} filters={effectiveFilters} preset={datePreset} projects={projects} timezone={timezone} count={pagination.total} listLabel={arrivalSummary ? 'Daily summary' : listLabels[activeList]} invalidRange={invalidRange}
             onPreset={(preset) => {
               setLeadFilters((current) => ({ ...current, ...leadDatePreset(preset, timezone) }))
@@ -388,7 +498,7 @@ function AssistantDashboard({ user, onLogout }) {
           </div>
           <div className="assistant-lead-tabs mt-4 flex gap-2 overflow-x-auto rounded-2xl border border-stone-200 bg-white p-2 shadow-sm lg:grid lg:grid-cols-6" aria-label="Lead views">
             {Object.entries(listLabels).map(([key, label]) => (
-              <button className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-bold transition ${!arrivalSummary && activeList === key ? 'bg-stone-950 text-white' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-950'}`} aria-pressed={!arrivalSummary && activeList === key} key={key} onClick={() => { setArrivalSummary(null); setActiveList(key); setDateField(key === 'followUps' ? 'followUpAt' : key === 'pipeline' ? 'updatedAt' : 'createdAt') }} type="button">
+              <button className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-bold transition ${!arrivalSummary && activeList === key ? 'bg-stone-950 text-white' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-950'}`} aria-pressed={!arrivalSummary && activeList === key} key={key} onClick={() => { preSearchListRef.current = null; setArrivalSummary(null); setActiveList(key); setDateField(key === 'followUps' ? 'followUpAt' : key === 'pipeline' ? 'updatedAt' : 'createdAt') }} type="button">
                 <span>{label}</span>
                 <span className={`rounded-full px-2 py-0.5 text-[10px] ${activeList === key ? 'bg-amber-400 text-stone-950' : 'bg-stone-100 text-stone-600'}`}>{leadLists[key].length}</span>
               </button>
@@ -400,12 +510,12 @@ function AssistantDashboard({ user, onLogout }) {
             <label className="flex min-h-11 items-center gap-3 text-sm text-stone-600"><input className="h-5 w-5 accent-amber-500 lg:hidden" aria-label="Select all mobile leads on this page" type="checkbox" checked={pageLeads.length > 0 && selectedLeads.length === pageLeads.length} disabled={!pageLeads.length} onChange={(event) => setSelection({ key: selectionKey, ids: event.target.checked ? pageLeads.map((lead) => lead.id) : [] })} />{selectedLeads.length ? `${selectedLeads.length} selected` : `${pagination.total} leads - Select to update`}</label>
             <div className={`${selectedLeads.length ? "flex" : "hidden lg:flex"} flex-wrap gap-3`}><button className="text-sm font-bold text-stone-600 disabled:opacity-40" disabled={!selectedLeads.length} onClick={() => setSelection({ key: '', ids: [] })} type="button">Clear selection</button><button className="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950 disabled:opacity-40" disabled={!selectedLeads.length} onClick={() => setBulkLeads(selectedLeads)} type="button">Change status ({selectedLeads.length})</button></div>
           </div>
-          <div className="mt-4" aria-busy={loading}><MobileLeadCards leads={pageLeads} selectedIds={selectedIds} onSelect={toggleLead} onOpen={(lead, mode) => { setLeadDialogMode(mode); setSelectedLead(lead) }} onCall={remindAfterCall} timezone={timezone} invalidRange={invalidRange} loading={loading} onTask={changeTask} taskOptions={taskOptions} /></div>
+          <div className="mt-4" aria-busy={loading}><MobileLeadCards leads={pageLeads} selectedIds={selectedIds} onSelect={toggleLead} onOpen={(lead, mode) => { setLeadDialogMode(mode); setSelectedLead(lead) }} onCall={remindAfterCall} timezone={timezone} invalidRange={invalidRange} loading={loading} onTask={changeTask} taskOptions={taskOptions} searchQuery={trimmedSearch} onClearSearch={clearSearch} /></div>
           <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
             <div className="hidden overflow-x-auto lg:block">
               <table className="w-full min-w-[920px] text-left text-sm">
                 <thead className="bg-stone-50 text-[10px] uppercase tracking-wider text-stone-400">
-                  <tr><th className="px-4 py-3"><input aria-label="Select all leads on this page" type="checkbox" checked={pageLeads.length > 0 && selectedLeads.length === pageLeads.length} ref={(element) => { if (element) element.indeterminate = selectedLeads.length > 0 && selectedLeads.length < pageLeads.length }} disabled={!pageLeads.length} onChange={(event) => setSelection({ key: selectionKey, ids: event.target.checked ? pageLeads.map((lead) => lead.id) : [] })} /></th><th className="px-5 py-3">Lead name</th><th className="px-4 py-3">Phone number</th><th className="px-4 py-3">Project</th><th className="px-4 py-3">Contact</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Task</th><th className="px-5 py-3 text-right">Action</th></tr>
+                  <tr><th className="px-4 py-3" scope="col"><input aria-label="Select all leads on this page" type="checkbox" checked={pageLeads.length > 0 && selectedLeads.length === pageLeads.length} ref={(element) => { if (element) element.indeterminate = selectedLeads.length > 0 && selectedLeads.length < pageLeads.length }} disabled={!pageLeads.length} onChange={(event) => setSelection({ key: selectionKey, ids: event.target.checked ? pageLeads.map((lead) => lead.id) : [] })} /></th><th className="px-5 py-3" scope="col">Lead name</th><th className="px-4 py-3" scope="col">Phone number</th><th className="px-4 py-3" scope="col">Project</th><th className="px-4 py-3" scope="col">Contact</th><th className="px-4 py-3" scope="col">Status</th><th className="px-4 py-3" scope="col">Task</th><th className="px-5 py-3 text-right" scope="col">Action</th></tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
                   {pageLeads.map((lead) => {
@@ -414,7 +524,11 @@ function AssistantDashboard({ user, onLogout }) {
                     return (
                       <tr className="transition hover:bg-amber-50/40" key={lead.id}>
                         <td className="px-4 py-4"><input aria-label={`Select ${lead.name}`} type="checkbox" checked={selectedIds.includes(lead.id)} onChange={(event) => toggleLead(lead.id, event.target.checked)} /></td>
-                        <td className="px-5 py-4 font-bold text-stone-950">{lead.name}<span className="mt-1 block whitespace-nowrap text-[10px] font-normal text-stone-500">Received: {formatLeadExportDate(lead.createdAt, timezone) || 'Unknown'}</span></td>
+                        <td className="px-5 py-4">
+                          <button className="text-left font-bold text-stone-950 hover:text-amber-700 hover:underline" onClick={() => { setLeadDialogMode('details'); setSelectedLead(lead) }} type="button">{lead.name}</button>
+                          {lead.email && <span className="mt-0.5 block text-xs font-normal text-stone-500">{lead.email}</span>}
+                          <span className="mt-1 block whitespace-nowrap text-[10px] font-normal text-stone-500">Received: {formatLeadExportDate(lead.createdAt, timezone) || 'Unknown'}</span>
+                        </td>
                         <td className="px-4 py-4">{phone ? (
                           <div className="flex items-center gap-2 whitespace-nowrap">
                             <span className="font-semibold text-stone-700">{phone}</span>
@@ -448,7 +562,23 @@ function AssistantDashboard({ user, onLogout }) {
                       </tr>
                     )
                   })}
-                  {pageLeads.length === 0 && <tr><td className="px-5 py-12 text-center text-sm text-stone-400" colSpan="8">{invalidRange ? 'Choose a valid date range to view leads.' : 'No leads match this list and filters. Try another date range, project, or the All Leads tab.'}</td></tr>}
+                  {pageLeads.length === 0 && (
+                    <tr>
+                      <td className="px-5 py-12 text-center text-sm text-stone-500" colSpan="8">
+                        {invalidRange ? (
+                          'Choose a valid date range to view leads.'
+                        ) : trimmedSearch ? (
+                          <div className="space-y-3">
+                            <p className="font-bold text-stone-900">No assigned leads match &ldquo;{trimmedSearch}&rdquo;</p>
+                            <p className="text-xs text-stone-500">Check the client name or phone number, or clear the search to see all assigned leads.</p>
+                            <button className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-stone-950 hover:bg-amber-300" onClick={clearSearch} type="button">Clear search</button>
+                          </div>
+                        ) : (
+                          'No leads match this list and filters. Try another date range, project, or the All Leads tab.'
+                        )}
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>

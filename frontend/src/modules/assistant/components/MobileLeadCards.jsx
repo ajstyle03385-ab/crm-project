@@ -1,10 +1,11 @@
 import { canCloseSale, isScheduledLead, resolveLeadPhone, retryStatuses } from '../../leads/workflow'
 import { formatLeadExportDate } from '../../leads/leadExport'
 
-export default function MobileLeadCards({ leads, selectedIds, onSelect, onOpen, onCall, timezone, invalidRange, loading, onTask, taskOptions }) {
+export default function MobileLeadCards({ leads, selectedIds, onSelect, onOpen, onCall, timezone, invalidRange, loading, onTask, taskOptions, searchQuery = '', onClearSearch }) {
   if (!leads.length) return <div className="rounded-2xl border border-dashed border-stone-300 bg-white px-5 py-10 text-center lg:hidden">
-    <p className="font-bold text-stone-950">{loading ? 'Loading your leads...' : invalidRange ? 'Check your dates' : 'No leads in this view'}</p>
-    <p className="mt-2 text-sm leading-6 text-stone-500">{loading ? 'Getting the latest assignments.' : invalidRange ? 'The start date must be before the end date.' : 'No leads in this view. Try All Leads or adjust your filters.'}</p>
+    <p className="font-bold text-stone-950">{loading ? 'Loading your leads...' : invalidRange ? 'Check your dates' : searchQuery ? 'No matching leads found' : 'No leads in this view'}</p>
+    <p className="mt-2 text-sm leading-6 text-stone-500">{loading ? 'Getting the latest assignments.' : invalidRange ? 'The start date must be before the end date.' : searchQuery ? `No assigned leads match "${searchQuery}". Check the name or phone number.` : 'No leads in this view. Try All Leads or adjust your filters.'}</p>
+    {!loading && !invalidRange && searchQuery && onClearSearch && <button className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950" onClick={onClearSearch} type="button">Clear search</button>}
   </div>
 
   return <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:hidden">
@@ -29,14 +30,16 @@ export default function MobileLeadCards({ leads, selectedIds, onSelect, onOpen, 
           <span className="rounded-lg bg-stone-100 px-2.5 py-1.5 text-stone-600">{attempted ? 'Attempted' : contacted ? 'Contacted' : 'Not contacted'}</span>
         </div>
         <p className="mt-3 break-words text-sm font-semibold text-stone-700">{phone || 'No phone number'}</p>
+        {lead.email && <p className="mt-0.5 break-all text-xs text-stone-500">{lead.email}</p>}
         <p className="mt-1 text-xs leading-5 text-stone-500">Received {formatLeadExportDate(lead.createdAt, timezone) || 'recently'}</p>
         {scheduled && <p className={`mt-3 rounded-xl px-3 py-2 text-xs font-semibold leading-5 ${overdue ? 'bg-rose-50 text-rose-700' : 'bg-blue-50 text-blue-700'}`}>{overdue ? 'Overdue' : 'Follow-up'} · {formatLeadExportDate(lead.followUpAt, timezone)}</p>}
         {!['Sale Closed', 'Closed', 'Lost'].includes(lead.status) && <label className="mt-3 block text-xs font-semibold text-stone-500">Next task<select className="mt-1 min-h-11 w-full rounded-xl border border-stone-200 bg-white px-3 text-stone-700" value={lead.task || 'Contact Lead'} onChange={(event) => onTask(lead, event.target.value)}>{taskOptions.map((task) => <option key={task}>{task}</option>)}</select></label>}
         {lead.status === 'Sale Closed' && <p className="mt-3 text-xs font-semibold text-emerald-700">Commission: {lead.saleCommission || '0%'}</p>}
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          {phone ? <a className="flex min-h-11 items-center justify-center rounded-xl border border-stone-200 text-sm font-bold text-stone-800" href={`tel:${phone}`} onClick={() => onCall(lead)} aria-label={`Call ${lead.name}`}>Call client</a> : <button className="min-h-11 rounded-xl border border-stone-200 text-sm font-bold text-stone-700" onClick={() => onOpen(lead, 'details')} type="button">View details</button>}
-          <button className="min-h-11 rounded-xl bg-amber-400 px-2 text-sm font-bold text-stone-950" onClick={() => onOpen(lead, ['Sale Closed', 'Closed'].includes(lead.status) ? 'details' : 'update')} type="button">{['Sale Closed', 'Closed'].includes(lead.status) ? 'View details' : lead.status === 'Lost' ? 'Reopen lead' : 'Update lead'}</button>
+        <div className={`mt-4 grid gap-2 ${phone ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          {phone && <a className="flex min-h-11 items-center justify-center rounded-xl border border-stone-200 px-2 text-sm font-bold text-stone-800 hover:border-amber-400" href={`tel:${phone}`} onClick={() => onCall(lead)} aria-label={`Call ${lead.name}`}>Call client</a>}
+          <button className="min-h-11 rounded-xl border border-stone-200 px-2 text-sm font-bold text-stone-700 hover:border-amber-400" onClick={() => onOpen(lead, 'details')} type="button">View lead</button>
         </div>
+        {!['Sale Closed', 'Closed'].includes(lead.status) && <button className="mt-2 min-h-11 w-full rounded-xl bg-amber-400 px-2 text-sm font-bold text-stone-950" onClick={() => onOpen(lead, 'update')} type="button">{lead.status === 'Lost' ? 'Reopen lead' : 'Update lead'}</button>}
         {canCloseSale(lead) && <button className="mt-2 min-h-11 w-full rounded-xl bg-emerald-50 text-sm font-bold text-emerald-800" onClick={() => onOpen(lead, 'sale')} type="button">Close sale</button>}
       </article>
     })}

@@ -14,6 +14,21 @@ test('lead filters reject invalid IDs, dates and timezones', () => {
   for (const query of [{ from: '2026-02-31' }, { from: '2026-09-28', to: '2026-09-27' }, { to: '2026-09-28', timezone: 'invalid' }]) assert.throws(() => buildLeadFilter(query), { status: 400 })
 })
 
+test('buildLeadFilter supports both name and flexible phone search across assistant and admin views', async () => {
+  const { listAssignedLeadPage } = require('../src/modules/assistant/assistant-query.controller')
+  const filter = buildLeadFilter({ view: 'all', query: '03001234567' })
+  const searchClause = filter.$and.find((clause) => Array.isArray(clause.$or))
+  assert.ok(searchClause, 'search $or clause should be created')
+  assert.ok(searchClause.$or.some((item) => item.phone instanceof RegExp && item.phone.test('+92 (300) 123-4567')))
+  assert.ok(searchClause.$or.some((item) => item.phone instanceof RegExp && item.phone.test('0300-1234567')))
+
+  const intlFilter = buildLeadFilter({ view: 'new', query: '+92 321 9876543' })
+  const intlClause = intlFilter.$and.find((clause) => Array.isArray(clause.$or))
+  assert.ok(intlClause.$or.some((item) => item.phone instanceof RegExp && item.phone.test('0321-9876543')))
+
+  assert.equal(typeof listAssignedLeadPage, 'function')
+})
+
 test('paged leads preserve filters, history details, complete exports and performance totals', {
   skip: process.env.RUN_PERFORMANCE_MONGO_TEST !== '1', timeout: 60000,
 }, async () => {

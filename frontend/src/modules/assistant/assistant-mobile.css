@@ -4,6 +4,11 @@
   outline: 3px solid var(--crm-focus, #6252cc);
   outline-offset: 3px;
 }
+.assistant-search-input::-webkit-search-cancel-button,
+.assistant-search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
 .assistant-mobile-nav { display: none; }
 @media (max-width: 1023px) {
   .assistant-dashboard { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }

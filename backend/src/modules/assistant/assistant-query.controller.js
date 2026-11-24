@@ -7,7 +7,7 @@ async function listAssignedLeadIndex(request, response, next) {
     // Lightweight metadata keeps existing daily-arrival tracking and counters
     // accurate across every page without sending histories or form answers.
     const leads = await Lead.find({ assignedTo: request.assistant.id, archivedAt: null })
-      .select('name phone projectId projectName status followUpAt followUpNote createdAt updatedAt')
+      .select('name phone email projectId projectName status followUpAt followUpNote createdAt updatedAt')
       .sort({ createdAt: -1, _id: -1 }).lean()
     await hydrateMissingPhones(leads)
     return response.json({ success: true, leads: leads.map(serializeCompactLead) })
@@ -22,7 +22,7 @@ async function listAssignedLeadPage(request, response, next) {
       if (!Array.isArray(body.summaryIds) || body.summaryIds.length > 20000 || body.summaryIds.some((id) => typeof id !== 'string' || !isValidObjectId(id))) return response.status(400).json({ success: false, message: 'Invalid daily summary selection' })
       scope._id = { $in: body.summaryIds }
     }
-    const query = { view: body.view, from: body.from, to: body.to, project: body.project, timezone: body.timezone, dateField: body.dateField, page: body.page, pageSize: 10 }
+    const query = { query: body.query, view: body.view, from: body.from, to: body.to, project: body.project, timezone: body.timezone, dateField: body.dateField, page: body.page, pageSize: 10 }
     return response.json({ success: true, ...await readLeadPage(query, scope) })
   } catch (error) { return next(error) }
 }

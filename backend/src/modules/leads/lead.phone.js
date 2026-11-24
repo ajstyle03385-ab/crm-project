@@ -700,6 +700,7 @@ module.exports = {
   flattenIncomingPayload,
   getLastPhoneRepairReport,
   isValidLeadPhone,
+  normalizeEasternDigits,
   normalizeFieldName,
   repairMissingLeadPhones,
   resolveLeadPhone,

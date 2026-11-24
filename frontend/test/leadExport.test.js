@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildLeadCsv, exportLeadLists, filterExportLeads, formatLeadExportDate, leadDatePreset } from '../src/modules/leads/leadExport.js'
+import { buildLeadCsv, exportLeadLists, filterExportLeads, formatLeadExportDate, leadDatePreset, matchesLeadSearch } from '../src/modules/leads/leadExport.js'
 
 test('date range includes the full CRM calendar day and combines with project', () => {
   const leads = [
@@ -56,4 +56,24 @@ test('CSV preserves Unicode, quotes and multiline notes and neutralizes formulas
   assert.ok(csv.includes('"Line one\nLine two"'))
   assert.ok(csv.includes('"0"'))
   assert.ok(!csv.includes('undefined'))
+})
+
+test('matchesLeadSearch finds leads by client name and flexible phone formats (03xx, +92, partial digits)', () => {
+  const metaLead = { id: 'm1', name: 'Muhammad Ali Khan', phone: '+92 (300) 123-4567', projectName: 'SBD Villas', createdAt: '2026-09-21T10:00:00Z' }
+  const localLead = { id: 'l1', name: 'Sara Ahmed', phone: '0321-9876543', email: 'sara@example.com', projectName: 'Grand Heights', createdAt: '2026-09-21T10:00:00Z' }
+
+  assert.equal(matchesLeadSearch(metaLead, 'ali khan'), true)
+  assert.equal(matchesLeadSearch(metaLead, '03001234567'), true)
+  assert.equal(matchesLeadSearch(metaLead, '0300 123 4567'), true)
+  assert.equal(matchesLeadSearch(metaLead, '+923001234567'), true)
+  assert.equal(matchesLeadSearch(metaLead, '1234567'), true)
+  assert.equal(matchesLeadSearch(metaLead, '03219876543'), false)
+
+  assert.equal(matchesLeadSearch(localLead, '+92 321 9876543'), true)
+  assert.equal(matchesLeadSearch(localLead, '03219876543'), true)
+  assert.equal(matchesLeadSearch(localLead, '۰۳۲۱۹۸۷۶۵۴۳'), true)
+  assert.equal(matchesLeadSearch(localLead, 'Sara'), true)
+
+  const filtered = filterExportLeads([metaLead, localLead], { query: '03001234567' }, 'Asia/Karachi')
+  assert.deepEqual(filtered.map((lead) => lead.id), ['m1'])
 })

@@ -55,6 +55,7 @@ test('assistant bulk status: ownership, ten-lead limit, validation, history and 
     assert.equal((await query('/leads/page', { view: 'all', summaryIds: [foreign.id, leads[0].id] })).pagination.total, 1)
     assert.equal((await query('/leads/page', { view: 'new' })).pagination.total, 0)
     assert.equal((await query('/leads/page', { view: 'pipeline' })).pagination.total, 12)
+    assert.equal((await query('/leads/page', { view: 'all', query: 'Lead 11' })).pagination.total, 1)
     const index = await query('/leads/index')
     assert.equal(index.leads.length, 12)
     assert.ok(index.leads.every((lead) => !('interactionHistory' in lead) && !('customFields' in lead) && lead.detailsLoaded === false))

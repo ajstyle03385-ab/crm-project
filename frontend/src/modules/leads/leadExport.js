@@ -26,10 +26,51 @@ export function leadDatePreset(preset, timezone, now = new Date()) {
   return { from: '', to: '' }
 }
 
-export function filterExportLeads(leads, { from = '', to = '', project = '' }, timezone, dateField = 'createdAt') {
+function normalizeSearchDigits(value) {
+  return String(value || '')
+    .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) - 0x06F0))
+}
+
+const escapeSearchRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+export function matchesLeadSearch(lead, rawQuery) {
+  const raw = String(rawQuery || '').trim().slice(0, 200)
+  const search = normalizeSearchDigits(raw)
+  if (!search) return true
+  if (!lead || typeof lead !== 'object') return false
+  const phone = resolveLeadPhone(lead)
+  const textRegex = new RegExp(escapeSearchRegex(search).replace(/\s+/g, '\\s+'), 'i')
+  if ([lead.name, phone, lead.email, lead.projectName].some((value) => textRegex.test(String(value || '')))) {
+    return true
+  }
+  if (raw !== search && new RegExp(escapeSearchRegex(raw).replace(/\s+/g, '\\s+'), 'i').test(String(lead.name || ''))) {
+    return true
+  }
+  const digits = search.replace(/\D/g, '')
+  if (digits && digits.length <= 25 && /^[+\d\s().-]+$/.test(search) && phone) {
+    const normalizedPhone = normalizeSearchDigits(phone)
+    const patterns = [new RegExp(digits.split('').join('[^0-9]*'))]
+    if (/^0\d{3,}$/.test(digits)) {
+      const national = digits.slice(1)
+      patterns.push(new RegExp(`(?:0|\\+?92|0092)[^0-9]*${national.split('').join('[^0-9]*')}`))
+      if (national.length >= 7) {
+        patterns.push(new RegExp(national.split('').join('[^0-9]*')))
+      }
+    } else if (/^(?:0092|92)\d{3,}$/.test(digits)) {
+      const national = digits.replace(/^(?:0092|92)/, '')
+      patterns.push(new RegExp(`(?:0|\\+?92|0092)[^0-9]*${national.split('').join('[^0-9]*')}`))
+    }
+    return patterns.some((pattern) => pattern.test(normalizedPhone))
+  }
+  return false
+}
+
+export function filterExportLeads(leads, { from = '', to = '', project = '', query = '' } = {}, timezone, dateField = 'createdAt') {
   if (from && to && from > to) return []
   return leads.filter((lead) => {
     if (project && lead.projectId !== project) return false
+    if (query && !matchesLeadSearch(lead, query)) return false
     if (!from && !to) return true
     const day = lead[dateField] ? crmDateKey(lead[dateField], timezone) : ''
     return Boolean(day) && (!from || day >= from) && (!to || day <= to)

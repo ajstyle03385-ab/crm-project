@@ -1,6 +1,6 @@
 const { isValidObjectId } = require('mongoose')
 const Lead = require('../../models/Lead.model')
-const { extractBudgetFromBody, extractPropertyTypeFromBody, isValidLeadPhone, resolveLeadPhone } = require('./lead.phone')
+const { extractBudgetFromBody, extractPropertyTypeFromBody, isValidLeadPhone, normalizeEasternDigits, resolveLeadPhone } = require('./lead.phone')
 
 const activityFilter = { $or: [
   { status: { $nin: ['New', '', null] } }, { lastContactAt: { $ne: null } },
@@ -64,12 +64,29 @@ function buildLeadFilter(query = {}) {
     clauses.push({ createdAt: { $gte: new Date(+date - 86400000), $lt: new Date(+date + 172800000) } })
     clauses.push({ $expr: { $eq: [{ $dateToString: { date: '$createdAt', format: '%Y-%m-%d', timezone } }, day] } })
   }
-  const search = String(query.query || '').trim().slice(0, 200)
+  const rawSearch = String(query.query || '').trim().slice(0, 200)
+  const search = normalizeEasternDigits(rawSearch)
   if (search) {
     const fields = query.view === 'activity' ? ['name', 'phone'] : ['name', 'phone', 'email', 'projectName']
-    const matches = fields.map((field) => ({ [field]: new RegExp(escapeRegex(search), 'i') }))
+    const textPattern = escapeRegex(search).replace(/\s+/g, '\\s+')
+    const matches = fields.map((field) => ({ [field]: new RegExp(textPattern, 'i') }))
+    if (rawSearch !== search) {
+      matches.push({ name: new RegExp(escapeRegex(rawSearch).replace(/\s+/g, '\\s+'), 'i') })
+    }
     const digits = search.replace(/\D/g, '')
-    if (query.view === 'activity' && digits && /^[+\d\s().-]+$/.test(search)) matches.push({ phone: new RegExp(digits.split('').join('[^0-9]*')) })
+    if (digits && digits.length <= 25 && /^[+\d\s().-]+$/.test(search)) {
+      matches.push({ phone: new RegExp(digits.split('').join('[^0-9]*')) })
+      if (/^0\d{3,}$/.test(digits)) {
+        const national = digits.slice(1)
+        matches.push({ phone: new RegExp(`(?:0|\\+?92|0092)[^0-9]*${national.split('').join('[^0-9]*')}`) })
+        if (national.length >= 7) {
+          matches.push({ phone: new RegExp(national.split('').join('[^0-9]*')) })
+        }
+      } else if (/^(?:0092|92)\d{3,}$/.test(digits)) {
+        const national = digits.replace(/^(?:0092|92)/, '')
+        matches.push({ phone: new RegExp(`(?:0|\\+?92|0092)[^0-9]*${national.split('').join('[^0-9]*')}`) })
+      }
+    }
     clauses.push({ $or: matches })
   }
   return { $and: clauses }
