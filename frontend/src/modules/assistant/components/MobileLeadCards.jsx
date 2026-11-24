@@ -1,11 +1,36 @@
 import { canCloseSale, isScheduledLead, resolveLeadPhone, retryStatuses } from '../../leads/workflow'
 import { formatLeadExportDate } from '../../leads/leadExport'
 
-export default function MobileLeadCards({ leads, selectedIds, onSelect, onOpen, onCall, timezone, invalidRange, loading, onTask, taskOptions, searchQuery = '', onClearSearch }) {
+export default function MobileLeadCards({ leads, selectedIds, onSelect, onOpen, onCall, timezone, invalidRange, loading, onTask, taskOptions, searchQuery = '', onClearSearch, quickFilter = '', onShowAllFollowUps }) {
   if (!leads.length) return <div className="rounded-2xl border border-dashed border-stone-300 bg-white px-5 py-10 text-center lg:hidden">
-    <p className="font-bold text-stone-950">{loading ? 'Loading your leads...' : invalidRange ? 'Check your dates' : searchQuery ? 'No matching leads found' : 'No leads in this view'}</p>
-    <p className="mt-2 text-sm leading-6 text-stone-500">{loading ? 'Getting the latest assignments.' : invalidRange ? 'The start date must be before the end date.' : searchQuery ? `No assigned leads match "${searchQuery}". Check the name or phone number.` : 'No leads in this view. Try All Leads or adjust your filters.'}</p>
+    <p className="font-bold text-stone-950">
+      {loading
+        ? 'Loading your leads...'
+        : invalidRange
+          ? 'Check your dates'
+          : searchQuery
+            ? 'No matching leads found'
+            : quickFilter === 'overdue'
+              ? 'No overdue follow-ups'
+              : quickFilter === 'dueToday'
+                ? 'No follow-ups due today'
+                : 'No leads in this view'}
+    </p>
+    <p className="mt-2 text-sm leading-6 text-stone-500">
+      {loading
+        ? 'Getting the latest assignments.'
+        : invalidRange
+          ? 'The start date must be before the end date.'
+          : searchQuery
+            ? `No assigned leads match "${searchQuery}". Check the name or phone number.`
+            : quickFilter === 'overdue'
+              ? 'All caught up! None of your scheduled follow-ups are overdue right now.'
+              : quickFilter === 'dueToday'
+                ? 'You have no follow-up calls scheduled for today.'
+                : 'No leads in this view. Try All Leads or adjust your filters.'}
+    </p>
     {!loading && !invalidRange && searchQuery && onClearSearch && <button className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950" onClick={onClearSearch} type="button">Clear search</button>}
+    {!loading && !invalidRange && !searchQuery && quickFilter && onShowAllFollowUps && <button className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950" onClick={onShowAllFollowUps} type="button">Show all follow-ups</button>}
   </div>
 
   return <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:hidden">

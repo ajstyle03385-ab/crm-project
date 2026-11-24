@@ -14,7 +14,7 @@ import useLeadPage from '../../../hooks/useLeadPage'
 import NewLeadModal from '../../leads/components/NewLeadModal'
 import useDailyLeadSummary from '../../../hooks/useDailyLeadSummary'
 import useLeadArrivals from '../../../hooks/useLeadArrivals'
-import { matchesLeadSummary } from '../../dashboard/dailyLeadSummary'
+import { crmDateKey, matchesLeadSummary } from '../../dashboard/dailyLeadSummary'
 import DeviceNotificationPrompt from '../../../Components/DeviceNotificationPrompt'
 import useLeadRealtimeNotification from '../../../hooks/useLeadRealtimeNotification'
 import LeadExportFilters from '../../leads/components/LeadExportFilters'
@@ -22,6 +22,27 @@ import { exportLeadLists, exportTimezone, filterExportLeads, formatLeadExportDat
 
 const taskOptions = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
 const listLabels = { all: 'All Leads', new: 'New Leads', followUps: 'Follow-ups', pipeline: 'Pipeline', sales: 'Sales Closed', lost: 'Lost / Closed' }
+
+function scrollIntoViewAsync(element, options, scroller = window) {
+  const result = element.scrollIntoView(options)
+  if (result instanceof Promise) return result
+  return new Promise((resolve) => {
+    let timeoutId
+    const finish = () => {
+      window.clearTimeout(timeoutId)
+      scroller.removeEventListener('scrollend', finish)
+      scroller.removeEventListener('scroll', onScroll)
+      resolve()
+    }
+    const onScroll = () => {
+      window.clearTimeout(timeoutId)
+      timeoutId = window.setTimeout(finish, 100)
+    }
+    scroller.addEventListener('scrollend', finish, { once: true })
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    timeoutId = window.setTimeout(finish, 100)
+  })
+}
 
 function AssistantDashboard({ user, onLogout }) {
   const { branding } = useBranding()
@@ -39,6 +60,8 @@ function AssistantDashboard({ user, onLogout }) {
   const [callReminderLeadId, setCallReminderLeadId] = useState('')
   const [error, setError] = useState('')
   const [activeList, setActiveList] = useState('new')
+  const [followUpQuickFilter, setFollowUpQuickFilter] = useState('')
+  const [resultsHighlight, setResultsHighlight] = useState(false)
   const [leadFilters, setLeadFilters] = useState({ from: '', to: '', project: '' })
   const [datePreset, setDatePreset] = useState('all')
   const [dateField, setDateField] = useState('createdAt')
@@ -53,6 +76,10 @@ function AssistantDashboard({ user, onLogout }) {
   const notifiedFollowUps = useRef(new Set())
   const searchInputRef = useRef(null)
   const preSearchListRef = useRef(null)
+  const resultsSectionRef = useRef(null)
+  const resultsHeadingRef = useRef(null)
+  const scrollRequestIdRef = useRef(0)
+  const highlightTimerRef = useRef(null)
 
   const dialogOpen = Boolean(addLeadOpen || selectedLead || bulkLeads)
   useEffect(() => {
@@ -179,9 +206,36 @@ function AssistantDashboard({ user, onLogout }) {
     if (permission !== 'granted') setError('Browser notification permission was not allowed')
   }
 
+  useEffect(() => () => {
+    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current)
+  }, [])
+
+  const triggerResultsHighlight = () => {
+    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current)
+    setResultsHighlight(false)
+    window.requestAnimationFrame(() => {
+      setResultsHighlight(true)
+      highlightTimerRef.current = window.setTimeout(() => setResultsHighlight(false), 1100)
+    })
+  }
+
+  const scrollToResults = async ({ focusHeading = true } = {}) => {
+    const element = resultsSectionRef.current
+    if (!element) return
+    const requestId = ++scrollRequestIdRef.current
+    const prefersReducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    await scrollIntoViewAsync(element, { behavior: prefersReducedMotion ? 'instant' : 'smooth', block: 'start' })
+    if (requestId !== scrollRequestIdRef.current) return
+    triggerResultsHighlight()
+    if (focusHeading) {
+      resultsHeadingRef.current?.focus({ preventScroll: true })
+    }
+  }
+
   const updated = (lead) => {
     setLeadRevision((value) => value + 1)
     setArrivalSummary(null)
+    setFollowUpQuickFilter('')
     setCallReminderLeadId((current) => current === lead.id ? '' : current)
     setPendingCall((current) => current?.leadId === lead.id ? null : current)
     setLeads((current) => current.map((item) => item.id === lead.id ? lead : item))
@@ -205,13 +259,15 @@ function AssistantDashboard({ user, onLogout }) {
     }
   }
 
+  const timezone = exportTimezone(branding.timezone)
+  const todayKey = crmDateKey(new Date(), timezone)
   const newLeads = useMemo(() => leads.filter((lead) => lead.status === 'New'), [leads])
   const followUps = useMemo(() => leads.filter(isScheduledLead), [leads])
-  const followUpsDueToday = followUps
-    .filter((lead) => new Date(lead.followUpAt).toDateString() === new Date().toDateString())
-    .sort((first, second) => new Date(first.followUpAt) - new Date(second.followUpAt))
-  const overdue = crmSettings.notifyOverdue ? followUps.filter((lead) => new Date(lead.followUpAt) < new Date() && !['Sale Closed', 'Lost'].includes(lead.status)) : []
-  const timezone = exportTimezone(branding.timezone)
+  const followUpsDueToday = useMemo(() => followUps
+    .filter((lead) => crmDateKey(lead.followUpAt, timezone) === todayKey)
+    .sort((first, second) => new Date(first.followUpAt) - new Date(second.followUpAt)), [followUps, timezone, todayKey])
+  const allOverdueLeads = useMemo(() => followUps.filter((lead) => new Date(lead.followUpAt) < new Date() && !['Sale Closed', 'Lost'].includes(lead.status)), [followUps])
+  const overdue = crmSettings.notifyOverdue ? allOverdueLeads : []
   const effectiveFilters = datePreset === 'custom' ? leadFilters : { ...leadFilters, ...leadDatePreset(datePreset, timezone) }
   const invalidRange = Boolean(effectiveFilters.from && effectiveFilters.to && effectiveFilters.from > effectiveFilters.to)
   const filterDateField = arrivalSummary ? 'createdAt' : dateField
@@ -222,9 +278,18 @@ function AssistantDashboard({ user, onLogout }) {
   const allSearchMatchCount = useMemo(() => (trimmedSearch ? leads.filter((lead) => matchesLeadSearch(lead, trimmedSearch)).length : leads.length), [leads, trimmedSearch])
   const filteredLeads = useMemo(() => filterExportLeads(leads, { from: filterFrom, to: filterTo, project: filterProject, query: trimmedSearch }, timezone, filterDateField), [leads, filterFrom, filterTo, filterProject, trimmedSearch, timezone, filterDateField])
   const leadLists = useMemo(() => exportLeadLists(filteredLeads), [filteredLeads])
+  const filteredOverdue = useMemo(() => leadLists.followUps.filter((lead) => new Date(lead.followUpAt) < new Date() && !['Sale Closed', 'Lost'].includes(lead.status)), [leadLists.followUps])
+  const filteredDueToday = useMemo(() => leadLists.followUps.filter((lead) => crmDateKey(lead.followUpAt, timezone) === todayKey), [leadLists.followUps, timezone, todayKey])
   const visibleLeads = useMemo(() => arrivalSummary ? filteredLeads.filter((lead) => matchesLeadSummary(lead, arrivalSummary.range)) : leadLists[activeList], [arrivalSummary, filteredLeads, leadLists, activeList])
-  const pageKey = JSON.stringify([activeList, effectiveFilters, arrivalSummary, dateField, search])
-  const pageResult = useLeadPage({ ...effectiveFilters, query: search, timezone, dateField: filterDateField, view: arrivalSummary ? 'all' : activeList, pageSize: 10, ...(arrivalSummary ? { summaryIds: visibleLeads.map((lead) => lead.id) } : {}) }, leadRevision, getAssignedLeadPage)
+  const scopedSummaryIds = arrivalSummary
+    ? visibleLeads.map((lead) => lead.id)
+    : followUpQuickFilter === 'overdue'
+      ? filteredOverdue.map((lead) => lead.id)
+      : followUpQuickFilter === 'dueToday'
+        ? filteredDueToday.map((lead) => lead.id)
+        : undefined
+  const pageKey = JSON.stringify([activeList, followUpQuickFilter, effectiveFilters, arrivalSummary, dateField, search])
+  const pageResult = useLeadPage({ ...effectiveFilters, query: search, timezone, dateField: filterDateField, view: arrivalSummary ? 'all' : activeList, pageSize: 10, ...(scopedSummaryIds !== undefined ? { summaryIds: scopedSummaryIds } : {}) }, leadRevision, getAssignedLeadPage)
   const { pagination, loading, error: pageError, setPage } = pageResult
   const { pageLeads, selectionKey, selectedIds, selectedLeads } = leadSelectionPage(pageResult.leads, pageKey, null, selection, pagination)
   useEffect(() => { setSelection({ key: selectionKey, ids: [] }) }, [selectionKey])
@@ -244,14 +309,18 @@ function AssistantDashboard({ user, onLogout }) {
     const wasSearching = Boolean(search.trim())
     const isSearching = Boolean(nextValue.trim())
     if (!wasSearching && isSearching) {
-      preSearchListRef.current = activeList
+      preSearchListRef.current = { list: activeList, quickFilter: followUpQuickFilter }
       setArrivalSummary(null)
+      setFollowUpQuickFilter('')
       setActiveList('all')
       setDateField('createdAt')
     } else if (wasSearching && !isSearching && preSearchListRef.current) {
-      const restoredList = preSearchListRef.current
+      const restored = preSearchListRef.current
       preSearchListRef.current = null
+      const restoredList = typeof restored === 'string' ? restored : restored.list
+      const restoredQuick = typeof restored === 'string' ? '' : (restored.quickFilter || '')
       setActiveList(restoredList)
+      setFollowUpQuickFilter(restoredQuick)
       setDateField(restoredList === 'followUps' ? 'followUpAt' : restoredList === 'pipeline' ? 'updatedAt' : 'createdAt')
     }
     setSearch(nextValue)
@@ -263,23 +332,101 @@ function AssistantDashboard({ user, onLogout }) {
   const resetLeadFilters = () => {
     preSearchListRef.current = null
     setSearch('')
+    setFollowUpQuickFilter('')
     setLeadFilters({ from: '', to: '', project: '' })
     setDatePreset('all')
     setArrivalSummary(null)
+  }
+  const selectLeadQueue = (queueKey, { scroll = true, resetFilters = false } = {}) => {
+    preSearchListRef.current = null
+    if (resetFilters) {
+      setSearch('')
+      setLeadFilters({ from: '', to: '', project: '' })
+      setDatePreset('all')
+    }
+    setArrivalSummary(null)
+    if (queueKey === 'overdue') {
+      setActiveList('followUps')
+      setFollowUpQuickFilter('overdue')
+      setDateField('followUpAt')
+    } else if (queueKey === 'dueToday') {
+      setActiveList('followUps')
+      setFollowUpQuickFilter('dueToday')
+      setDateField('followUpAt')
+    } else {
+      setActiveList(queueKey)
+      setFollowUpQuickFilter('')
+      setDateField(queueKey === 'followUps' ? 'followUpAt' : queueKey === 'pipeline' ? 'updatedAt' : 'createdAt')
+    }
+    if (scroll) {
+      void scrollToResults()
+    } else {
+      triggerResultsHighlight()
+    }
   }
   const viewDailyLeads = () => {
     resetLeadFilters()
     setArrivalSummary(dailySummary)
     dismissDailyLeadAlert()
     setNotificationsOpen(false)
+    void scrollToResults()
   }
   const callReminderLead = leads.find((lead) => lead.id === callReminderLeadId && !['Sale Closed', 'Lost', 'Closed'].includes(lead.status))
   const summaryCards = [
-    { label: 'New leads', value: newLeads.length, color: 'bg-amber-50 text-amber-800', list: 'new' },
-    { label: 'Total assigned', value: leads.length, color: 'bg-stone-100 text-stone-700', list: 'all' },
-    { label: 'Due today', value: followUpsDueToday.length, color: 'bg-blue-50 text-blue-800', list: 'followUps' },
-    { label: 'Overdue', value: overdue.length, color: 'bg-rose-50 text-rose-700', list: 'followUps', lead: overdue[0] },
+    {
+      key: 'new',
+      label: 'New leads',
+      value: newLeads.length,
+      color: 'bg-amber-50 text-amber-800',
+      activeBorder: 'border-amber-500 ring-2 ring-amber-500/20',
+      activePill: 'bg-amber-100 text-amber-900',
+      active: !arrivalSummary && !followUpQuickFilter && activeList === 'new',
+    },
+    {
+      key: 'all',
+      label: 'Total assigned',
+      value: leads.length,
+      color: 'bg-stone-100 text-stone-700',
+      activeBorder: 'border-amber-500 ring-2 ring-amber-500/20',
+      activePill: 'bg-amber-100 text-amber-900',
+      active: !arrivalSummary && !followUpQuickFilter && activeList === 'all',
+    },
+    {
+      key: 'dueToday',
+      label: 'Due today',
+      value: followUpsDueToday.length,
+      color: 'bg-blue-50 text-blue-800',
+      activeBorder: 'border-blue-500 ring-2 ring-blue-500/20',
+      activePill: 'bg-blue-100 text-blue-800',
+      active: !arrivalSummary && followUpQuickFilter === 'dueToday',
+    },
+    {
+      key: 'overdue',
+      label: 'Overdue',
+      value: overdue.length,
+      color: 'bg-rose-50 text-rose-700',
+      activeBorder: 'border-rose-500 ring-2 ring-rose-500/20',
+      activePill: 'bg-rose-100 text-rose-800',
+      active: !arrivalSummary && followUpQuickFilter === 'overdue',
+    },
   ]
+  const activeViewMeta = arrivalSummary
+    ? { title: 'Daily Assigned Summary', subtitle: 'Newly assigned leads from your daily summary.', badgeClass: 'bg-blue-100 text-blue-800', dotClass: 'bg-blue-600' }
+    : followUpQuickFilter === 'overdue'
+      ? { title: 'Overdue Follow-ups', subtitle: 'Past-due client calls — prioritize contacting these leads.', badgeClass: 'bg-rose-100 text-rose-800', dotClass: 'bg-rose-600' }
+      : followUpQuickFilter === 'dueToday'
+        ? { title: "Today's Follow-ups", subtitle: 'Scheduled client calls and follow-ups due today.', badgeClass: 'bg-blue-100 text-blue-800', dotClass: 'bg-blue-600' }
+        : activeList === 'new'
+          ? { title: 'New Leads', subtitle: 'Fresh assigned inquiries waiting for your first call.', badgeClass: 'bg-amber-100 text-amber-900', dotClass: 'bg-amber-500' }
+          : activeList === 'followUps'
+            ? { title: 'Scheduled Follow-ups', subtitle: 'All overdue, due today, and upcoming follow-up calls.', badgeClass: 'bg-blue-100 text-blue-800', dotClass: 'bg-blue-600' }
+            : activeList === 'pipeline'
+              ? { title: 'Active Pipeline', subtitle: 'Contacted leads currently in progress without a scheduled date.', badgeClass: 'bg-stone-100 text-stone-700', dotClass: 'bg-stone-600' }
+              : activeList === 'sales'
+                ? { title: 'Sales Closed', subtitle: 'Converted deals closed in your workspace.', badgeClass: 'bg-emerald-100 text-emerald-800', dotClass: 'bg-emerald-600' }
+                : activeList === 'lost'
+                  ? { title: 'Lost / Closed Leads', subtitle: 'Closed inquiries — reopen anytime if the client reconnects.', badgeClass: 'bg-rose-100 text-rose-800', dotClass: 'bg-rose-600' }
+                  : { title: 'All Assigned Leads', subtitle: 'Complete list of leads assigned to you across every stage.', badgeClass: 'bg-amber-100 text-amber-900', dotClass: 'bg-amber-500' }
 
   return (
     <main className="crm-theme assistant-dashboard min-h-screen bg-[#f7f6f2]">
@@ -335,11 +482,11 @@ function AssistantDashboard({ user, onLogout }) {
           <section className="mb-5 rounded-2xl border border-rose-300 bg-rose-50 p-4 shadow-lg shadow-rose-500/10" aria-live="assertive">
             <div className="flex items-center justify-between gap-3">
               <div><p className="text-sm font-bold text-rose-950">Overdue follow-up alert</p><p className="mt-1 text-xs text-rose-700">{overdue.length} assigned lead{overdue.length === 1 ? ' is' : 's are'} waiting for follow-up.</p></div>
-              <button className="shrink-0 rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white" onClick={() => setActiveList('followUps')} type="button">View all</button>
+              <button className="shrink-0 rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-rose-800" onClick={() => selectLeadQueue('overdue', { scroll: true, resetFilters: true })} type="button">View overdue ({overdue.length}) ↓</button>
             </div>
             <div className="mt-3 hidden gap-2 sm:grid-cols-2 lg:grid">
               {overdue.slice(0, 5).map((lead) => (
-                <button className="rounded-xl border border-rose-200 bg-white p-3 text-left transition hover:border-rose-500" key={lead.id} onClick={() => { setActiveList('followUps'); setSelectedLead(lead) }} type="button">
+                <button className="rounded-xl border border-rose-200 bg-white p-3 text-left transition hover:border-rose-500" key={lead.id} onClick={() => { selectLeadQueue('overdue', { scroll: false }); setSelectedLead(lead) }} type="button">
                   <span className="block text-sm font-bold text-stone-950">{lead.name}</span>
                   <span className="mt-1 block text-xs font-semibold text-rose-700">Overdue since {new Date(lead.followUpAt).toLocaleString()} · {lead.projectName}</span>
                   {lead.followUpNote && <span className="mt-1 block text-xs text-stone-500">Note: {lead.followUpNote}</span>}
@@ -352,11 +499,11 @@ function AssistantDashboard({ user, onLogout }) {
           <section className="mb-5 rounded-2xl border border-blue-300 bg-blue-50 p-4 shadow-lg shadow-blue-500/10" aria-live="polite">
             <div className="flex items-center justify-between gap-3">
               <div><p className="text-sm font-bold text-blue-950">Today&apos;s follow-up reminder</p><p className="mt-1 text-xs text-blue-700">You need to contact {followUpsDueToday.length} lead{followUpsDueToday.length === 1 ? '' : 's'} today.</p></div>
-              <button className="shrink-0 rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white" onClick={() => setActiveList('followUps')} type="button">View all</button>
+              <button className="shrink-0 rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-800" onClick={() => selectLeadQueue('dueToday', { scroll: true, resetFilters: true })} type="button">View today ({followUpsDueToday.length}) ↓</button>
             </div>
             <div className="mt-3 hidden gap-2 sm:grid-cols-2 lg:grid">
               {followUpsDueToday.slice(0, 5).map((lead) => (
-                <button className="rounded-xl border border-blue-200 bg-white p-3 text-left transition hover:border-blue-500" key={lead.id} onClick={() => { setActiveList('followUps'); setSelectedLead(lead) }} type="button">
+                <button className="rounded-xl border border-blue-200 bg-white p-3 text-left transition hover:border-blue-500" key={lead.id} onClick={() => { selectLeadQueue('dueToday', { scroll: false }); setSelectedLead(lead) }} type="button">
                   <span className="block text-sm font-bold text-stone-950">Follow up with {lead.name}</span>
                   <span className="mt-1 block text-xs font-semibold text-blue-700">{new Date(lead.followUpAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {lead.projectName} · {lead.phone}</span>
                   {lead.followUpNote && <span className="mt-1 block text-xs text-stone-500">Note: {lead.followUpNote}</span>}
@@ -368,22 +515,24 @@ function AssistantDashboard({ user, onLogout }) {
         <div>
           <h1 className="text-2xl font-bold text-stone-950">My Assigned Leads</h1>
           <p className="mt-1 text-sm text-stone-500">Contact, update and schedule follow-ups for your assigned clients.</p>
-
         </div>
         <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {summaryCards.map((card) => (
             <button
-              className="rounded-2xl border border-stone-200 bg-white p-4 text-left shadow-sm transition hover:border-amber-400 disabled:cursor-default disabled:hover:border-stone-200"
-              disabled={!card.list}
-              key={card.label}
-              onClick={() => {
-                resetLeadFilters()
-                if (card.list) setActiveList(card.list)
-                if (card.lead) setSelectedLead(card.lead)
-              }}
+              aria-pressed={card.active}
+              className={`assistant-summary-card rounded-2xl border bg-white p-4 text-left shadow-sm hover:border-amber-400 ${card.active ? card.activeBorder : 'border-stone-200'}`}
+              key={card.key}
+              onClick={() => selectLeadQueue(card.key, { scroll: true, resetFilters: true })}
               type="button"
             >
-              <span className={`rounded-lg px-2.5 py-1 text-[10px] font-bold uppercase ${card.color}`}>{card.label}</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className={`rounded-lg px-2.5 py-1 text-[10px] font-bold uppercase ${card.color}`}>{card.label}</span>
+                {card.active ? (
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${card.activePill}`}>● Viewing</span>
+                ) : (
+                  <span className="text-[11px] font-semibold text-stone-400">View ↓</span>
+                )}
+              </div>
               <p className="mt-2 text-2xl font-black text-stone-950 sm:text-3xl">{card.value}</p>
             </button>
           ))}
@@ -497,20 +646,80 @@ function AssistantDashboard({ user, onLogout }) {
           />
           </div>
           <div className="assistant-lead-tabs mt-4 flex gap-2 overflow-x-auto rounded-2xl border border-stone-200 bg-white p-2 shadow-sm lg:grid lg:grid-cols-6" aria-label="Lead views">
-            {Object.entries(listLabels).map(([key, label]) => (
-              <button className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-bold transition ${!arrivalSummary && activeList === key ? 'bg-stone-950 text-white' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-950'}`} aria-pressed={!arrivalSummary && activeList === key} key={key} onClick={() => { preSearchListRef.current = null; setArrivalSummary(null); setActiveList(key); setDateField(key === 'followUps' ? 'followUpAt' : key === 'pipeline' ? 'updatedAt' : 'createdAt') }} type="button">
-                <span>{label}</span>
-                <span className={`rounded-full px-2 py-0.5 text-[10px] ${activeList === key ? 'bg-amber-400 text-stone-950' : 'bg-stone-100 text-stone-600'}`}>{leadLists[key].length}</span>
-              </button>
-            ))}
+            {Object.entries(listLabels).map(([key, label]) => {
+              const tabActive = !arrivalSummary && activeList === key
+              return (
+                <button className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-bold transition ${tabActive ? 'bg-stone-950 text-white' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-950'}`} aria-pressed={tabActive} key={key} onClick={() => selectLeadQueue(key, { scroll: false })} type="button">
+                  <span>{label}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] ${tabActive ? 'bg-amber-400 text-stone-950' : 'bg-stone-100 text-stone-600'}`}>{leadLists[key].length}</span>
+                </button>
+              )
+            })}
           </div>
-          {arrivalSummary && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4"><p className="text-sm font-semibold text-blue-900">Daily summary: {pagination.total} assigned lead{visibleLeads.length === 1 ? '' : 's'}</p><button className="text-xs font-bold text-blue-800 underline" onClick={() => setArrivalSummary(null)} type="button">Show all lists</button></div>}
           {bulkMessage && <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{bulkMessage}</p>}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-4">
-            <label className="flex min-h-11 items-center gap-3 text-sm text-stone-600"><input className="h-5 w-5 accent-amber-500 lg:hidden" aria-label="Select all mobile leads on this page" type="checkbox" checked={pageLeads.length > 0 && selectedLeads.length === pageLeads.length} disabled={!pageLeads.length} onChange={(event) => setSelection({ key: selectionKey, ids: event.target.checked ? pageLeads.map((lead) => lead.id) : [] })} />{selectedLeads.length ? `${selectedLeads.length} selected` : `${pagination.total} leads - Select to update`}</label>
-            <div className={`${selectedLeads.length ? "flex" : "hidden lg:flex"} flex-wrap gap-3`}><button className="text-sm font-bold text-stone-600 disabled:opacity-40" disabled={!selectedLeads.length} onClick={() => setSelection({ key: '', ids: [] })} type="button">Clear selection</button><button className="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950 disabled:opacity-40" disabled={!selectedLeads.length} onClick={() => setBulkLeads(selectedLeads)} type="button">Change status ({selectedLeads.length})</button></div>
+          <div
+            className={`assistant-results-anchor mt-4 rounded-2xl border bg-white p-4 shadow-sm transition ${resultsHighlight ? 'assistant-results-highlight' : 'border-stone-200'}`}
+            ref={resultsSectionRef}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${activeViewMeta.dotClass}`} />
+                  <h2 className="assistant-results-heading text-base font-bold text-stone-950 sm:text-lg" ref={resultsHeadingRef} tabIndex={-1}>
+                    {activeViewMeta.title}
+                  </h2>
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${activeViewMeta.badgeClass}`} role="status">
+                    {loading ? 'Updating...' : `${pagination.total} lead${pagination.total === 1 ? '' : 's'}`}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-stone-500">{activeViewMeta.subtitle}</p>
+              </div>
+              {arrivalSummary && (
+                <button className="rounded-xl border border-stone-200 px-3 py-2 text-xs font-bold text-stone-700 hover:border-amber-400" onClick={() => setArrivalSummary(null)} type="button">
+                  Show all lists
+                </button>
+              )}
+              {!arrivalSummary && activeList === 'followUps' && (
+                <div aria-label="Filter follow-ups by urgency" className="flex flex-wrap gap-1.5" role="group">
+                  <button
+                    aria-pressed={!followUpQuickFilter}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${!followUpQuickFilter ? 'bg-stone-950 text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'}`}
+                    onClick={() => selectLeadQueue('followUps', { scroll: false })}
+                    type="button"
+                  >
+                    All ({leadLists.followUps.length})
+                  </button>
+                  <button
+                    aria-pressed={followUpQuickFilter === 'overdue'}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${followUpQuickFilter === 'overdue' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700 hover:bg-rose-100'}`}
+                    onClick={() => selectLeadQueue('overdue', { scroll: false })}
+                    type="button"
+                  >
+                    Overdue ({filteredOverdue.length})
+                  </button>
+                  <button
+                    aria-pressed={followUpQuickFilter === 'dueToday'}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${followUpQuickFilter === 'dueToday' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-800 hover:bg-blue-100'}`}
+                    onClick={() => selectLeadQueue('dueToday', { scroll: false })}
+                    type="button"
+                  >
+                    Due Today ({filteredDueToday.length})
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-3">
+              <label className="flex min-h-11 items-center gap-3 text-sm text-stone-600">
+                <input className="h-5 w-5 accent-amber-500 lg:hidden" aria-label="Select all mobile leads on this page" type="checkbox" checked={pageLeads.length > 0 && selectedLeads.length === pageLeads.length} disabled={!pageLeads.length} onChange={(event) => setSelection({ key: selectionKey, ids: event.target.checked ? pageLeads.map((lead) => lead.id) : [] })} />
+                {selectedLeads.length ? `${selectedLeads.length} selected` : `${pagination.total} lead${pagination.total === 1 ? '' : 's'} — Select to bulk update`}
+              </label>
+              <div className={`${selectedLeads.length ? 'flex' : 'hidden lg:flex'} flex-wrap gap-3`}>
+                <button className="text-sm font-bold text-stone-600 disabled:opacity-40" disabled={!selectedLeads.length} onClick={() => setSelection({ key: '', ids: [] })} type="button">Clear selection</button>
+                <button className="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950 disabled:opacity-40" disabled={!selectedLeads.length} onClick={() => setBulkLeads(selectedLeads)} type="button">Change status ({selectedLeads.length})</button>
+              </div>
+            </div>
           </div>
-          <div className="mt-4" aria-busy={loading}><MobileLeadCards leads={pageLeads} selectedIds={selectedIds} onSelect={toggleLead} onOpen={(lead, mode) => { setLeadDialogMode(mode); setSelectedLead(lead) }} onCall={remindAfterCall} timezone={timezone} invalidRange={invalidRange} loading={loading} onTask={changeTask} taskOptions={taskOptions} searchQuery={trimmedSearch} onClearSearch={clearSearch} /></div>
+          <div className="mt-4" aria-busy={loading}><MobileLeadCards leads={pageLeads} selectedIds={selectedIds} onSelect={toggleLead} onOpen={(lead, mode) => { setLeadDialogMode(mode); setSelectedLead(lead) }} onCall={remindAfterCall} timezone={timezone} invalidRange={invalidRange} loading={loading} onTask={changeTask} taskOptions={taskOptions} searchQuery={trimmedSearch} onClearSearch={clearSearch} quickFilter={followUpQuickFilter} onShowAllFollowUps={() => selectLeadQueue('followUps', { scroll: false })} /></div>
           <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
             <div className="hidden overflow-x-auto lg:block">
               <table className="w-full min-w-[920px] text-left text-sm">
@@ -573,6 +782,18 @@ function AssistantDashboard({ user, onLogout }) {
                             <p className="text-xs text-stone-500">Check the client name or phone number, or clear the search to see all assigned leads.</p>
                             <button className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-stone-950 hover:bg-amber-300" onClick={clearSearch} type="button">Clear search</button>
                           </div>
+                        ) : followUpQuickFilter === 'overdue' ? (
+                          <div className="space-y-3">
+                            <p className="font-bold text-stone-900">No overdue follow-ups</p>
+                            <p className="text-xs text-stone-500">All caught up! None of your scheduled follow-ups are overdue right now.</p>
+                            <button className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-stone-950 hover:bg-amber-300" onClick={() => selectLeadQueue('followUps', { scroll: false })} type="button">Show all follow-ups</button>
+                          </div>
+                        ) : followUpQuickFilter === 'dueToday' ? (
+                          <div className="space-y-3">
+                            <p className="font-bold text-stone-900">No follow-ups due today</p>
+                            <p className="text-xs text-stone-500">You have no scheduled follow-up calls for today.</p>
+                            <button className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-stone-950 hover:bg-amber-300" onClick={() => selectLeadQueue('followUps', { scroll: false })} type="button">Show all follow-ups</button>
+                          </div>
                         ) : (
                           'No leads match this list and filters. Try another date range, project, or the All Leads tab.'
                         )}
@@ -588,7 +809,7 @@ function AssistantDashboard({ user, onLogout }) {
         )}
       </div>
       <nav className="assistant-mobile-nav border-t border-stone-200 bg-white" aria-label="Assistant quick navigation">
-        {[['new', 'New leads'], ['followUps', 'Follow-ups'], ['all', 'All leads']].map(([key, label]) => <button aria-pressed={!arrivalSummary && activeList === key} className={`text-xs font-bold ${!arrivalSummary && activeList === key ? 'bg-amber-100 text-amber-900' : 'text-stone-600'}`} key={key} type="button" onClick={() => { resetLeadFilters(); setActiveList(key); setDateField(key === 'followUps' ? 'followUpAt' : 'createdAt') }}><span className="block text-base">{key === 'new' ? newLeads.length : key === 'followUps' ? followUps.length : leads.length}</span><span>{label}</span></button>)}
+        {[['new', 'New leads'], ['followUps', 'Follow-ups'], ['all', 'All leads']].map(([key, label]) => <button aria-pressed={!arrivalSummary && activeList === key} className={`text-xs font-bold ${!arrivalSummary && activeList === key ? 'bg-amber-100 text-amber-900' : 'text-stone-600'}`} key={key} type="button" onClick={() => selectLeadQueue(key, { scroll: true, resetFilters: true })}><span className="block text-base">{key === 'new' ? newLeads.length : key === 'followUps' ? followUps.length : leads.length}</span><span>{label}</span></button>)}
         <button className="bg-amber-400 text-sm font-bold text-stone-950" type="button" onClick={() => setAddLeadOpen(true)}>+ Add lead</button>
       </nav>
       {bulkLeads && <BulkLeadStatusModal leads={bulkLeads} defaultCommission={crmSettings.defaultCommissionPercent} onClose={() => setBulkLeads(null)} onUpdated={handleBulkUpdated} />}
