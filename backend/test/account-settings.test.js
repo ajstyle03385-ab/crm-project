@@ -85,3 +85,16 @@ test('account endpoint rejects unauthenticated requests before changing credenti
   }
 })
 
+
+test('email-only change saves the new notification email', async (t) => {
+  const { response, update } = await scenario(t, { username: 'admin', email: ' Developer@NawazGroupOfCompanies.com ', currentPassword: 'current-password' })
+  assert.equal(response.statusCode, 200)
+  assert.equal(update.$set.email, 'developer@nawazgroupofcompanies.com')
+  assert.equal(update.$set.passwordHash, undefined)
+  assert.equal(response.data.user.email, 'developer@nawazgroupofcompanies.com')
+})
+test('invalid email is rejected', async (t) => {
+  const { response, update } = await scenario(t, { username: 'admin', email: 'not-an-email', currentPassword: 'current-password' })
+  assert.equal(response.statusCode, 400)
+  assert.equal(update, undefined)
+})

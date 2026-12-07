@@ -110,8 +110,9 @@ async function notifyNewLead({ lead, assistantId, settings }) {
         .catch(error => console.error('Failed to send new lead email to assistant:', error.message))
     }
     if (activeSettings?.notifyAdminNewLead !== false) {
-      let adminEmail = String(process.env.ADMIN_EMAIL || activeSettings?.companyEmail || '').trim()
-      if (!adminEmail) adminEmail = (await User.findOne({ role: 'super_admin' }))?.email
+      // The administrator's own account email (editable in Settings) wins, so one address receives every alert.
+      const accountEmail = (await User.findOne({ role: 'super_admin', isActive: { $ne: false } }))?.email
+      const adminEmail = String(accountEmail || process.env.ADMIN_EMAIL || activeSettings?.companyEmail || '').trim()
       if (adminEmail) await emailService.sendEmail({ to: adminEmail, ...leadMessage(lead, 'Administrator', 'New Lead', assistant ? `Assigned to ${assistant.name} (@${assistant.username}).` : 'This lead is unassigned. Please review availability in your team.', '/leads', activeSettings?.companyName) })
         .catch(error => console.error('Failed to send new lead email to admin:', error.message))
     }

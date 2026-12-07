@@ -164,13 +164,17 @@ async function updateAccount(request, response, next) {
     const currentPassword = typeof request.body.currentPassword === 'string' ? request.body.currentPassword : ''
     const newPassword = request.body.newPassword ?? ''
     if (!/^[a-z0-9_.-]{3,40}$/.test(username)) return response.status(400).json({ success: false, message: 'Username must contain 3–40 letters, numbers, dots, dashes or underscores' })
+    const email = typeof request.body.email === 'string' ? request.body.email.trim().toLowerCase() : null
     if (!currentPassword) return response.status(400).json({ success: false, message: 'Current password is required' })
+    if (email !== null && (!/^\S+@\S+\.\S+$/.test(email) || email.length > 254)) return response.status(400).json({ success: false, message: 'Enter a valid email address' })
     if (typeof newPassword !== 'string' || (newPassword && (newPassword.length < 8 || Buffer.byteLength(newPassword, 'utf8') > 72))) return response.status(400).json({ success: false, message: 'New password must contain at least 8 characters and at most 72 bytes' })
     const admin = await User.findOne({ _id: request.admin.id, isActive: true, role: { $in: ['super_admin', 'admin'] } }).select('+passwordHash')
     if (!admin || !(await bcrypt.compare(currentPassword, admin.passwordHash))) return response.status(401).json({ success: false, message: 'Current password is incorrect' })
-    if (username === admin.username && !newPassword) return response.status(400).json({ success: false, message: 'Enter a different username or a new password' })
+    const emailChanged = email !== null && email !== (admin.email || '')
+    if (username === admin.username && !newPassword && !emailChanged) return response.status(400).json({ success: false, message: 'Enter a different username, email or a new password' })
     if (await User.exists({ username, _id: { $ne: admin._id } })) return response.status(409).json({ success: false, message: 'This username is already in use' })
     const updates = { username, passwordResetTokenHash: '', passwordResetExpiresAt: null }
+    if (emailChanged) updates.email = email
     if (newPassword) updates.passwordHash = await bcrypt.hash(newPassword, 12)
     // Prevent a concurrent password reset or account update from being overwritten.
     const updated = await User.findOneAndUpdate(

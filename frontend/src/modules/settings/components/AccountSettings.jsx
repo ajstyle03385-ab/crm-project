@@ -3,6 +3,7 @@ import { updateAdminAccount } from '../../../services/authApi'
 
 export default function AccountSettings({ user, onUserUpdated }) {
   const [username, setUsername] = useState(user?.username || '')
+  const [email, setEmail] = useState(user?.email || '')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -20,8 +21,9 @@ export default function AccountSettings({ user, onUserUpdated }) {
     }
     setSaving(true)
     try {
-      const result = await updateAdminAccount({ username, currentPassword, newPassword })
+      const result = await updateAdminAccount({ username, email, currentPassword, newPassword })
       setUsername(result.user.username)
+      setEmail(result.user.email || '')
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
@@ -38,9 +40,10 @@ export default function AccountSettings({ user, onUserUpdated }) {
   return (
     <form className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6" onSubmit={submit}>
       <h3 className="text-lg font-bold text-stone-950">Account &amp; Login</h3>
-      <p className="mt-1 text-sm text-stone-500">Change your login username or password. Confirm with your current password. Other sessions will be signed out; this session stays signed in.</p>
+      <p className="mt-1 text-sm text-stone-500">Change your login username, notification email or password. Confirm with your current password. Other sessions will be signed out; this session stays signed in.</p>
       <fieldset disabled={saving} className="mt-5 grid gap-4 sm:grid-cols-2">
         <label className="text-sm font-semibold text-stone-700">Username<input autoComplete="username" className={inputClass} maxLength={40} minLength={3} onChange={(event) => setUsername(event.target.value)} pattern="[a-zA-Z0-9_.\-]{3,40}" required value={username} /><span className="mt-1 block text-xs font-normal text-stone-500">3–40 letters, numbers, dots, dashes or underscores.</span></label>
+        <label className="text-sm font-semibold text-stone-700">Email<input autoComplete="email" className={inputClass} maxLength={254} onChange={(event) => setEmail(event.target.value)} required type="email" value={email} /><span className="mt-1 block text-xs font-normal text-stone-500">New lead alerts, login alerts and password reset links go here.</span></label>
         <label className="text-sm font-semibold text-stone-700">Current password<input autoComplete="current-password" className={inputClass} onChange={(event) => setCurrentPassword(event.target.value)} required type="password" value={currentPassword} /></label>
         <label className="text-sm font-semibold text-stone-700">New password<input autoComplete="new-password" className={inputClass} minLength={8} onChange={(event) => setNewPassword(event.target.value)} type="password" value={newPassword} /><span className="mt-1 block text-xs font-normal text-stone-500">At least 8 characters. Leave blank to keep your password.</span></label>
         <label className="text-sm font-semibold text-stone-700">Confirm new password<input autoComplete="new-password" className={inputClass} onChange={(event) => setConfirmPassword(event.target.value)} required={Boolean(newPassword)} type="password" value={confirmPassword} /></label>
