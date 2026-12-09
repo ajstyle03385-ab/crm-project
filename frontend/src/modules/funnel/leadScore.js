@@ -1,3 +1,5 @@
+import { formatPkr } from './adTracking.js'
+
 // Turns the qualifying answers into a simple priority for the sales team.
 // Hot: ready to buy within ~3 months with a budget above the lowest band.
 // Cold: only exploring. Everything else: Warm.
@@ -28,14 +30,21 @@ export function normalizePhone(raw) {
   return null
 }
 
-export function whatsappSummary({ funnelName, answers, contact }) {
-  return [
-    `Hi, I want the price list for ${funnelName}.`,
-    answers.interest && `Looking for: ${answers.interest}`,
-    answers.purpose && `Purpose: ${answers.purpose}`,
-    answers.budget && `Budget: ${answers.budget}`,
-    answers.timeline && `Buying: ${answers.timeline}`,
-    contact?.name && `Name: ${contact.name}`,
-    contact?.phone && `Phone: ${contact.phone}`,
-  ].filter(Boolean).join('\n')
+// "2 – 3 Crore" → [20000000, 30000000]; "Up to 2 Crore" → [0, 20000000]; "4 Crore +" → [40000000, null]
+export function parseBudgetBand(label) {
+  const numbers = (String(label).match(/\d+(?:\.\d+)?/g) || []).map(Number)
+  const unit = /lac|lakh/i.test(label) ? 100000 : 10000000
+  if (!numbers.length) return [0, null]
+  if (/up to/i.test(label)) return [0, numbers[0] * unit]
+  if (/\+/.test(label) || numbers.length === 1) return [numbers[0] * unit, null]
+  return [numbers[0] * unit, numbers[1] * unit]
+}
+
+// The booking (down payment) the visitor would pay for their budget band, e.g. "60 Lac – 90 Lac".
+export function bookingRange(label, percent = 30) {
+  const [low, high] = parseBudgetBand(label)
+  const short = (amount) => formatPkr(amount * percent / 100).replace(/^PKR /, '')
+  if (!high) return `${short(low)}+`
+  if (!low) return `up to ${short(high)}`
+  return `${short(low)} – ${short(high)}`
 }

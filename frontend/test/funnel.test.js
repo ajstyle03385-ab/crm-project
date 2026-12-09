@@ -41,7 +41,7 @@ test('qualifying answers turn into Hot / Warm / Cold priority', async () => {
 })
 
 test('phone numbers are cleaned so the team can call them; bad numbers are rejected', async () => {
-  const { normalizePhone, whatsappSummary } = await import('../src/modules/funnel/leadScore.js')
+  const { normalizePhone } = await import('../src/modules/funnel/leadScore.js')
   assert.equal(normalizePhone('0300 1234567'), '03001234567')
   assert.equal(normalizePhone('+92 300 1234567'), '03001234567')
   assert.equal(normalizePhone('0092-300-1234567'), '03001234567')
@@ -52,5 +52,14 @@ test('phone numbers are cleaned so the team can call them; bad numbers are rejec
   assert.equal(normalizePhone('0300 12345'), null)
   assert.equal(normalizePhone('12345'), null)
   assert.equal(normalizePhone('03001234567890'), null)
-  assert.match(whatsappSummary({ funnelName: 'SBD', answers: { interest: 'Apartment', budget: '2 – 3 Crore' }, contact: { name: 'Ali' } }), /Looking for: Apartment\nBudget: 2 – 3 Crore\nName: Ali/)
+})
+
+test('booking amount follows the chosen budget band', async () => {
+  const { bookingRange, parseBudgetBand } = await import('../src/modules/funnel/leadScore.js')
+  assert.deepEqual(parseBudgetBand('2 – 3 Crore'), [20000000, 30000000])
+  assert.deepEqual(parseBudgetBand('Up to 2 Crore'), [0, 20000000])
+  assert.deepEqual(parseBudgetBand('11 Crore +'), [110000000, null])
+  assert.equal(bookingRange('2 – 3 Crore'), '60 Lac – 90 Lac')
+  assert.equal(bookingRange('Up to 6 Crore'), 'up to 1.8 Crore')
+  assert.equal(bookingRange('4 Crore +'), '1.2 Crore+')
 })
