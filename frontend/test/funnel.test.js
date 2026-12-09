@@ -23,5 +23,6 @@ test('price calculator follows 30% down / 70% possession and +10% corner', () =>
 test('funnel is matched to the SBD Commercial Avenue project by name or slug only', () => {
   assert.ok(findProjectFunnel({ name: 'SBD Commercial Avenue', slug: 'x' }))
   assert.ok(findProjectFunnel({ name: 'Avenue', slug: 'sbd-commercial-avenue' }))
+  assert.ok(findProjectFunnel({ name: 'SBD Commerical Avenue', slug: 'sbd-commerical-avenue' }))
   assert.equal(findProjectFunnel({ name: 'SBD Villas', slug: 'sbd-villas' }), null)
 })

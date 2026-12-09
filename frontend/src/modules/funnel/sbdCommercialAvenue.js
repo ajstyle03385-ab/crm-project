@@ -4,7 +4,8 @@ const base = '/funnel/sbd-commercial-avenue'
 
 const sbdCommercialAvenue = {
   key: 'sbd-commercial-avenue',
-  matches: (project) => /sbd\s*commercial\s*avenue/i.test(`${project?.name || ''} ${project?.slug || ''}`.replace(/-/g, ' ')),
+  // Tolerates spelling variants such as the CRM's "SBD Commerical Avenue".
+  matches: (project) => /sbd\s*comm\w*\s*avenue/i.test(`${project?.name || ''} ${project?.slug || ''}`.replace(/-/g, ' ')),
   name: 'SBD Commercial Avenue',
   tagline: 'Shops & Luxury Apartments',
   location: 'Main Boulevard, Iqbal Gate, DHA Multan',
@@ -32,6 +33,36 @@ const sbdCommercialAvenue = {
   possessionPercent: 70,
   cornerPremiumPercent: 10,
   interests: ['Commercial Shop', 'Apartment', 'Furnished Apartment', 'Investment (rental income)'],
+  // Step-by-step qualifying form. Budget bands follow the published rates (shop ~800+ sq ft at 80,000; apartments ~1,050–1,800 sq ft at 20,000–25,000).
+  questions: {
+    interest: {
+      title: 'What are you looking for?',
+      options: [
+        { value: 'Commercial Shop', hint: 'Double-height shop with mezzanine', image: `${base}/front.webp` },
+        { value: 'Apartment', hint: 'Approx. 1,050 – 1,800 sq ft', image: `${base}/lounge-2.webp` },
+        { value: 'Furnished Apartment', hint: 'Move-in ready, fully furnished', image: `${base}/bedroom-1.webp` },
+      ],
+    },
+    purpose: {
+      title: 'What is the purpose?',
+      byInterest: {
+        'Commercial Shop': ['Run my own business', 'Investment (value growth)', 'Rental income'],
+        default: ['To live in', 'Investment (value growth)', 'Rental income'],
+      },
+    },
+    budget: {
+      title: 'What is your total budget?',
+      subtitle: 'You pay only 30% to book — the remaining 70% at possession.',
+      byInterest: {
+        'Commercial Shop': ['Up to 6 Crore', '6 – 8 Crore', '8 – 11 Crore', '11 Crore +'],
+        default: ['Up to 2 Crore', '2 – 3 Crore', '3 – 4 Crore', '4 Crore +'],
+      },
+    },
+    timeline: {
+      title: 'When are you planning to buy?',
+      options: ['This month', 'Within 1 – 3 months', 'Within 3 – 6 months', 'Just exploring'],
+    },
+  },
   stats: [
     { value: '18', label: 'Double-height shops' },
     { value: '90', label: 'Apartments on 5 floors' },
