@@ -40,6 +40,21 @@ export function trackPixel(event, data) {
   if (typeof window !== 'undefined' && typeof window.fbq === 'function') window.fbq('track', event, data)
 }
 
+export function trackCustomPixel(event, data) {
+  if (typeof window !== 'undefined' && typeof window.fbq === 'function') window.fbq('trackCustom', event, data)
+}
+
+// Relative worth of each lead grade, so Meta can learn which ads bring buyers rather than just form fills.
+export const leadQualityValue = { Hot: 100, Warm: 30, Cold: 5 }
+
+// Meta gets the standard Lead event (with a value by grade) plus a separate HotLead / WarmLead / ColdLead
+// event. In Ads Manager a Custom Conversion on "HotLead" lets a campaign optimise for serious buyers only.
+export function trackQualifiedLead({ funnelName, unitType, quality }) {
+  const data = { content_name: funnelName, content_category: unitType, lead_quality: quality, value: leadQualityValue[quality] ?? 0, currency: 'PKR' }
+  trackPixel('Lead', data)
+  trackCustomPixel(`${quality}Lead`, data)
+}
+
 // PKR amounts in the Lac / Crore style buyers in Pakistan expect.
 export function formatPkr(amount) {
   if (!Number.isFinite(amount) || amount <= 0) return 'PKR 0'

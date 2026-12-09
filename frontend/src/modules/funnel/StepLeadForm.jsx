@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPublicLead } from '../../services/crmApi'
 import TurnstileWidget from '../leads/components/TurnstileWidget'
-import { formatPkr, trackPixel } from './adTracking'
+import { formatPkr, trackCustomPixel, trackQualifiedLead } from './adTracking'
 import { bookingRange, isCustomAnswer, normalizePhone, optionValue, optionsFor, qualityLabel, scoreLead } from './leadScore'
 
 const steps = ['interest', 'purpose', 'budget', 'timeline', 'contact']
@@ -117,6 +117,8 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
       if (field === 'interest' && value !== current.interest) Object.assign(next, { purpose: '', budget: '' })
       return next
     })
+    // Tells Meta how far people get, so ads that bring quiz-starters but no leads can be spotted.
+    trackCustomPixel('QuizAnswer', { content_name: funnel.name, question: field, step: steps.indexOf(field) + 1 })
     window.clearTimeout(advanceTimer.current)
     advanceTimer.current = window.setTimeout(() => setStep((current) => Math.min(current + 1, steps.length - 1)), 260)
   }
@@ -129,7 +131,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
     setError('')
     try {
       await createPublicLead(projectSlug, payload, token)
-      trackPixel('Lead', { content_name: funnel.name, content_category: payload.propertyType, lead_quality: payload['Lead quality'] })
+      trackQualifiedLead({ funnelName: funnel.name, unitType: payload.propertyType, quality: payload['Lead quality'] })
       forget(pendingKey(projectSlug))
       forget(progressKey(projectSlug))
       setPending(null)

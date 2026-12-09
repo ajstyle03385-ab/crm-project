@@ -73,3 +73,14 @@ test('written-in answers are recognised and never score as Hot', async () => {
   assert.equal(scoreLead({ budgetIndex: 3, timelineIndex: -1 }), 'Warm')
   assert.equal(scoreLead({ budgetIndex: -1, timelineIndex: 0 }), 'Warm')
 })
+
+test('Meta receives the lead grade as Lead value and a HotLead/WarmLead/ColdLead event', async () => {
+  const { trackQualifiedLead } = await import('../src/modules/funnel/adTracking.js')
+  const calls = []
+  globalThis.window = { fbq: (...args) => calls.push(args) }
+  trackQualifiedLead({ funnelName: 'SBD', unitType: 'Apartment', quality: 'Hot' })
+  delete globalThis.window
+  assert.deepEqual(calls.map((call) => call.slice(0, 2)), [['track', 'Lead'], ['trackCustom', 'HotLead']])
+  assert.equal(calls[0][2].value, 100)
+  assert.equal(calls[0][2].lead_quality, 'Hot')
+})
