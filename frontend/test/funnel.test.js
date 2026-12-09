@@ -63,3 +63,13 @@ test('booking amount follows the chosen budget band', async () => {
   assert.equal(bookingRange('Up to 6 Crore'), 'up to 1.8 Crore')
   assert.equal(bookingRange('4 Crore +'), '1.2 Crore+')
 })
+
+test('written-in answers are recognised and never score as Hot', async () => {
+  const { isCustomAnswer, scoreLead } = await import('../src/modules/funnel/leadScore.js')
+  const budget = { byInterest: { default: ['Up to 2 Crore', '2 – 3 Crore'] } }
+  assert.equal(isCustomAnswer(budget, 'Apartment', '2 – 3 Crore'), false)
+  assert.equal(isCustomAnswer(budget, 'Apartment', '1.5 Crore on instalments'), true)
+  assert.equal(isCustomAnswer(budget, 'Apartment', ''), false)
+  assert.equal(scoreLead({ budgetIndex: 3, timelineIndex: -1 }), 'Warm')
+  assert.equal(scoreLead({ budgetIndex: -1, timelineIndex: 0 }), 'Warm')
+})

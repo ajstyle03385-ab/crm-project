@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPublicLead } from '../../services/crmApi'
 import TurnstileWidget from '../leads/components/TurnstileWidget'
 import { formatPkr, trackPixel } from './adTracking'
-import { bookingRange, normalizePhone, optionsFor, qualityLabel, scoreLead } from './leadScore'
+import { bookingRange, isCustomAnswer, normalizePhone, optionValue, optionsFor, qualityLabel, scoreLead } from './leadScore'
 
 const steps = ['interest', 'purpose', 'budget', 'timeline', 'contact']
 const progressKey = (slug) => `crm-funnel-progress:${slug}`
@@ -31,6 +31,30 @@ function OptionButton({ selected, onClick, children, image, hint }) {
   )
 }
 
+const otherPlaceholder = {
+  interest: 'e.g. Office space, 2 shops together…',
+  purpose: 'e.g. Showroom for my brand…',
+  budget: 'e.g. 1.5 Crore, or monthly instalments',
+  timeline: 'e.g. After selling my house',
+}
+
+// "Other" lets the visitor type their own answer instead of picking from the list.
+function OtherAnswer({ field, value, selected, onSubmit }) {
+  const [open, setOpen] = useState(selected)
+  const [text, setText] = useState(selected ? value : '')
+  if (!open) return <button className="flex w-full items-center gap-2 rounded-2xl border-2 border-dashed border-stone-300 p-3.5 text-left text-sm font-semibold text-stone-600 transition hover:border-[#c9a24a] hover:text-[#14261b]" onClick={() => setOpen(true)} type="button"><span aria-hidden="true" className="text-lg leading-none">✎</span> Other — write your own</button>
+  const done = (event) => { event.preventDefault(); if (text.trim().length >= 2) onSubmit(text.trim().slice(0, 120)) }
+  return (
+    <form className="rounded-2xl border-2 border-[#c9a24a] bg-[#c9a24a]/5 p-3" onSubmit={done}>
+      <label className="text-sm font-bold text-[#14261b]" htmlFor={`other-${field}`}>Write your own answer</label>
+      <div className="mt-2 flex gap-2">
+        <input autoFocus className="min-w-0 flex-1 rounded-xl border border-stone-300 bg-white px-3.5 py-3 text-base text-stone-950 outline-none focus:border-[#c9a24a] focus:ring-4 focus:ring-[#c9a24a]/15" id={`other-${field}`} maxLength={120} onChange={(event) => setText(event.target.value)} placeholder={otherPlaceholder[field] || 'Type here…'} value={text} />
+        <button className="shrink-0 rounded-xl bg-[#1f3d2b] px-4 font-bold text-white disabled:opacity-40" disabled={text.trim().length < 2} type="submit">Next</button>
+      </div>
+    </form>
+  )
+}
+
 function Insight({ children }) {
   return <p className="mb-4 flex gap-2.5 rounded-2xl bg-[#1f3d2b] p-3.5 text-sm leading-5 text-stone-100"><span aria-hidden="true" className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#c9a24a] text-[11px] font-black text-[#14261b]">✓</span><span>{children}</span></p>
 }
@@ -42,7 +66,7 @@ function PlanSummary({ funnel, answers }) {
     ['Rate', unit.rate ? `PKR ${unit.rate.toLocaleString('en-PK')} / sq ft` : ''],
     unit.typicalSize ? ['Starting from', `approx. ${formatPkr(unit.rate * unit.typicalSize)}`] : null,
     ['Your budget', answers.budget],
-    [`Booking (${funnel.downPaymentPercent}%)`, answers.budget ? `approx. ${bookingRange(answers.budget, funnel.downPaymentPercent)}` : ''],
+    [`Booking (${funnel.downPaymentPercent}%)`, answers.budget && /crore|lac|lakh/i.test(answers.budget) && /\d/.test(answers.budget) && !/month|instal/i.test(answers.budget) ? `approx. ${bookingRange(answers.budget, funnel.downPaymentPercent)}` : ''],
     [`Remaining ${funnel.possessionPercent}%`, 'At possession'],
   ].filter((row) => row && row[1])
   return (
@@ -60,7 +84,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
   const [saved] = useState(() => readStored(progressKey(projectSlug)))
   const [step, setStep] = useState(saved?.step || 0)
   const [answers, setAnswers] = useState(saved?.answers || { interest: '', purpose: '', budget: '', timeline: '' })
-  const [contact, setContact] = useState(saved?.contact || { name: '', phone: '' })
+  const [contact, setContact] = useState({ name: '', phone: '', note: '', ...(saved?.contact || {}) })
   // A lead that could not be sent stays on this device until it reaches the CRM.
   const [pending, setPending] = useState(() => readStored(pendingKey(projectSlug), 30)?.payload || null)
   const [autoSend, setAutoSend] = useState(true)
@@ -151,10 +175,11 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
       phone,
       propertyType: answers.interest,
       budget: answers.budget,
-      message: `${qualityLabel[quality]} lead · ${answers.interest} · ${answers.purpose} · Budget ${answers.budget} · Buying: ${answers.timeline}`,
+      message: `${qualityLabel[quality]} lead · ${answers.interest} · ${answers.purpose} · Budget ${answers.budget} · Buying: ${answers.timeline}${contact.note.trim() ? ` · Note: ${contact.note.trim()}` : ''}`,
       'Lead quality': quality,
       Purpose: answers.purpose,
       'Buying timeline': answers.timeline,
+      ...(contact.note.trim() ? { 'Visitor note': contact.note.trim().slice(0, 500) } : {}),
       pageurl: window.location.href.slice(0, 300),
       ...adParams,
     })
@@ -166,7 +191,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
   const unit = funnel.units[answers.interest]
   const insight = key === 'purpose' ? unit?.highlight
     : key === 'budget' ? funnel.purposeInsights[answers.purpose]
-      : key === 'timeline' && answers.budget ? `With a ${answers.budget} budget, your booking amount is approx. ${bookingRange(answers.budget, funnel.downPaymentPercent)} (${funnel.downPaymentPercent}%).`
+      : key === 'timeline' && answers.budget && !isCustomAnswer(questions.budget, answers.interest, answers.budget) ? `With a ${answers.budget} budget, your booking amount is approx. ${bookingRange(answers.budget, funnel.downPaymentPercent)} (${funnel.downPaymentPercent}%).`
         : ''
   const busy = sending || (Boolean(pending) && autoSend)
 
@@ -187,9 +212,10 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
           {question.subtitle && <p className="mt-1.5 text-sm text-stone-500">{question.subtitle}</p>}
           <div className="mt-4 grid gap-2.5">
             {optionsFor(question, answers.interest).map((option) => {
-              const value = typeof option === 'string' ? option : option.value
+              const value = optionValue(option)
               return <OptionButton hint={option.hint} image={option.image} key={value} onClick={() => choose(key, value)} selected={answers[key] === value}>{value}</OptionButton>
             })}
+            <OtherAnswer field={key} key={`${key}-other`} onSubmit={(text) => choose(key, text)} selected={isCustomAnswer(question, answers.interest, answers[key])} value={answers[key]} />
           </div>
         </> : (
           <form onSubmit={submit}>
@@ -199,6 +225,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
             <div className="mt-4 grid gap-3">
               <label className="text-sm font-semibold text-stone-700">Your name<input autoComplete="name" className={input} disabled={Boolean(pending)} maxLength={80} onChange={(event) => setContact((current) => ({ ...current, name: event.target.value }))} placeholder="Full name" ref={nameInput} required value={contact.name} /></label>
               <label className="text-sm font-semibold text-stone-700">Mobile number<input autoComplete="tel" className={input} disabled={Boolean(pending)} inputMode="tel" maxLength={20} onChange={(event) => setContact((current) => ({ ...current, phone: event.target.value }))} placeholder="03XX XXXXXXX" required type="tel" value={contact.phone} /></label>
+              <label className="text-sm font-semibold text-stone-700">Anything else you want to tell us? <span className="font-normal text-stone-400">(optional)</span><textarea className={`${input} resize-none`} disabled={Boolean(pending)} maxLength={500} onChange={(event) => setContact((current) => ({ ...current, note: event.target.value }))} placeholder="e.g. I want a corner shop, or a 2-bed apartment on a higher floor" rows={2} value={contact.note} /></label>
               {!security.enabled && <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">Requests are briefly unavailable. Please try again in a few minutes.</p>}
               {error && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700" role="alert">{error}</p>}
               <button className="rounded-xl bg-gradient-to-r from-[#c9a24a] to-[#e2c27a] px-5 py-4 text-base font-bold text-[#14261b] shadow-lg shadow-[#c9a24a]/30 transition hover:brightness-105 disabled:opacity-70" disabled={!security.enabled || busy} type="submit">{busy ? 'Sending…' : pending ? 'Try again' : 'Get My Price Plan'}</button>
