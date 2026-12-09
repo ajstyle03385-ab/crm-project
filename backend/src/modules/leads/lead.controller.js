@@ -82,11 +82,12 @@ async function createLead(request, response, next) {
 
     const integrationToken = String(request.params.integrationToken || '').trim()
     const isConnectedWebhook = Boolean(integrationToken || request.externalIntegration || ((projectSlug || projectId) && request.is?.('application/x-www-form-urlencoded')))
-    const contactMissing = (isMetaLead || isConnectedWebhook) ? (!email && !phone) : (!email || !phone)
+    // Public landing-page forms (ads) need only a phone; email is optional there.
+    const contactMissing = (isMetaLead || isConnectedWebhook) ? (!email && !phone) : request.publicFormProjectSlug ? !phone : (!email || !phone)
     if (!name || (!isMetaLead && contactMissing) || (!request.integrationProject && !integrationToken && !projectSlug && !projectId)) {
       return response.status(400).json({
         success: false,
-        message: isMetaLead ? 'Meta lead must contain a name and at least one contact method (email or phone)' : 'Name, email, phone and project are required',
+        message: isMetaLead ? 'Meta lead must contain a name and at least one contact method (email or phone)' : request.publicFormProjectSlug ? 'Please enter your name and phone number' : 'Name, email, phone and project are required',
       })
     }
     if (email && !/^\S+@\S+\.\S+$/.test(email)) {
@@ -205,8 +206,19 @@ async function createLead(request, response, next) {
   }
 }
 
+// Labels public-form leads by the ad that brought the visitor (UTM / click IDs sent by the landing page).
+function publicFormSource(body = {}) {
+  const utmSource = String(body.utm_source || '').trim().toLowerCase().slice(0, 40)
+  if (body.fbclid || /^(fb|facebook|ig|instagram|meta|an|msg)\b/.test(utmSource)) return 'Facebook Ads Funnel'
+  if (body.gclid || /google|youtube/.test(utmSource)) return 'Google Ads Funnel'
+  if (/tiktok/.test(utmSource) || body.ttclid) return 'TikTok Ads Funnel'
+  if (utmSource) return `Landing Page (${utmSource.replace(/[^a-z0-9 ._-]/g, '')})`
+  return 'Public CRM Form'
+}
+
 function createPublicFormLead(request, response, next) {
   request.publicFormProjectSlug = String(request.params.projectSlug || '').trim()
+  request.leadSource = publicFormSource(request.body)
   return createLead(request, response, next)
 }
 
@@ -593,4 +605,4 @@ async function permanentlyDeleteLead(request, response, next) {
   }
 }
 
-module.exports = { archiveLead, assignLead, createLead, createPublicFormLead, listArchivedLeads, listLeads, permanentlyDeleteLead, restoreLead, updateLeadStatus, updateLeadFollowUp, updateLeadActivity, updateLeadTask }
+module.exports = { archiveLead, assignLead, createLead, createPublicFormLead, publicFormSource, listArchivedLeads, listLeads, permanentlyDeleteLead, restoreLead, updateLeadStatus, updateLeadFollowUp, updateLeadActivity, updateLeadTask }

@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { createPublicLead, getProject, getPublicSettings } from '../../../services/crmApi'
 import { useBranding } from '../../../context/BrandingContext'
 import TurnstileWidget from '../components/TurnstileWidget'
+import ProjectFunnel from '../../funnel/ProjectFunnel'
+import { findProjectFunnel } from '../../funnel/sbdCommercialAvenue'
 
 const emptyLead = {
   name: '',
@@ -72,6 +74,10 @@ function PublicCRMForm() {
       </div>
     )
   }
+
+  // Projects with a designed ad landing page get the full funnel; others keep the simple form.
+  const funnel = findProjectFunnel(project)
+  if (funnel) return <ProjectFunnel funnel={funnel} project={project} security={{ siteKey: turnstileSiteKey, enabled: publicFormEnabled }} />
 
   return (
     <main className="min-h-screen bg-[#11110f] p-4 sm:p-7">
