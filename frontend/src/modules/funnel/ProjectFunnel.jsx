@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPublicLead } from '../../services/crmApi'
-import TurnstileWidget from '../leads/components/TurnstileWidget'
-import { captureAdParams, formatPkr, loadMetaPixel, priceBreakdown, trackPixel } from './adTracking'
+import { useEffect, useMemo, useState } from 'react'
+import { captureAdParams, formatPkr, loadMetaPixel, priceBreakdown } from './adTracking'
+import StepLeadForm from './StepLeadForm'
 
 const gold = 'text-[#c9a24a]'
 const container = 'mx-auto w-full max-w-6xl px-5 sm:px-8'
@@ -10,8 +9,7 @@ const heading = 'mt-3 font-serif text-3xl leading-tight text-[#14261b] sm:text-4
 
 function scrollToForm() {
   const form = document.getElementById('funnel-form')
-  form?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  window.setTimeout(() => form?.querySelector('input')?.focus({ preventScroll: true }), 450)
+  form?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 function WhatsAppIcon({ className = 'h-5 w-5' }) {
@@ -24,72 +22,6 @@ function PhoneIcon({ className = 'h-5 w-5' }) {
 
 function Check() {
   return <span aria-hidden="true" className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#c9a24a]/15 text-xs font-black text-[#a8832f]">✓</span>
-}
-
-function LeadForm({ funnel, projectSlug, adParams, security, initialInterest, onSubmitted }) {
-  const [form, setForm] = useState({ name: '', phone: '', email: '', interest: initialInterest || '' })
-  const [token, setToken] = useState('')
-  const [attempt, setAttempt] = useState(0)
-  const [sending, setSending] = useState(false)
-  const [error, setError] = useState('')
-  useEffect(() => { if (initialInterest) setForm((current) => ({ ...current, interest: initialInterest })) }, [initialInterest])
-  const update = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }))
-  const needsToken = Boolean(security.siteKey)
-
-  const submit = async (event) => {
-    event.preventDefault()
-    setError('')
-    const phoneDigits = form.phone.replace(/\D/g, '')
-    if (phoneDigits.length < 10) { setError('Please enter a valid mobile number, e.g. 0300 1234567'); return }
-    setSending(true)
-    try {
-      await createPublicLead(projectSlug, {
-        name: form.name.trim(),
-        phone: form.phone.trim(),
-        email: form.email.trim(),
-        propertyType: form.interest,
-        message: `Landing page inquiry: ${funnel.name}${form.interest ? ` — interested in ${form.interest}` : ''}`,
-        pageurl: window.location.href.slice(0, 300),
-        ...adParams,
-      }, token)
-      trackPixel('Lead', { content_name: funnel.name, content_category: form.interest || 'General' })
-      onSubmitted(form)
-    } catch (requestError) {
-      setError(requestError.message)
-      setToken('')
-      setAttempt((current) => current + 1)
-    } finally {
-      setSending(false)
-    }
-  }
-
-  const input = 'mt-1.5 w-full rounded-xl border border-stone-300 bg-white px-4 py-3.5 text-base text-stone-950 outline-none transition placeholder:text-stone-400 focus:border-[#c9a24a] focus:ring-4 focus:ring-[#c9a24a]/15'
-  return (
-    <form className="grid gap-3.5" noValidate={false} onSubmit={submit}>
-      <label className="text-sm font-semibold text-stone-700">Full name
-        <input autoComplete="name" className={input} maxLength={80} onChange={update('name')} placeholder="Your name" required value={form.name} />
-      </label>
-      <label className="text-sm font-semibold text-stone-700">Mobile / WhatsApp number
-        <input autoComplete="tel" className={input} inputMode="tel" maxLength={20} onChange={update('phone')} placeholder="03XX XXXXXXX" required type="tel" value={form.phone} />
-      </label>
-      <label className="text-sm font-semibold text-stone-700">I am interested in
-        <select className={input} onChange={update('interest')} required value={form.interest}>
-          <option value="">Select an option</option>
-          {funnel.interests.map((option) => <option key={option}>{option}</option>)}
-        </select>
-      </label>
-      <label className="text-sm font-semibold text-stone-700">Email <span className="font-normal text-stone-400">(optional)</span>
-        <input autoComplete="email" className={input} maxLength={120} onChange={update('email')} placeholder="you@example.com" type="email" value={form.email} />
-      </label>
-      <TurnstileWidget key={attempt} onError={setError} onVerify={setToken} siteKey={security.siteKey} />
-      {!security.enabled && <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">Online booking is briefly unavailable. Please call or WhatsApp us at {funnel.phone}.</p>}
-      {error && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700" role="alert">{error}</p>}
-      <button className="mt-1 rounded-xl bg-gradient-to-r from-[#c9a24a] to-[#e2c27a] px-5 py-4 text-base font-bold text-[#14261b] shadow-lg shadow-[#c9a24a]/30 transition hover:brightness-105 disabled:opacity-60" disabled={!security.enabled || sending || (needsToken && !token)} type="submit">
-        {sending ? 'Sending…' : 'Get Price List & Floor Plans'}
-      </button>
-      <p className="text-center text-xs text-stone-500">Our consultant will call or WhatsApp you shortly. No spam.</p>
-    </form>
-  )
 }
 
 function ThankYou({ funnel, lead }) {
@@ -173,11 +105,10 @@ function Lightbox({ images, index, onClose, onMove }) {
 export default function ProjectFunnel({ funnel, project, security }) {
   const adParams = useMemo(() => captureAdParams(), [])
   const [submitted, setSubmitted] = useState(null)
-  const [interest, setInterest] = useState('')
+  const [preset, setPreset] = useState(null)
   const [planKey, setPlanKey] = useState(funnel.floorPlans[0].key)
   const [lightbox, setLightbox] = useState(null)
   const [openFaq, setOpenFaq] = useState(0)
-  const formCard = useRef(null)
 
   useEffect(() => {
     const previousTitle = document.title
@@ -186,7 +117,8 @@ export default function ProjectFunnel({ funnel, project, security }) {
     return () => { document.title = previousTitle }
   }, [funnel])
 
-  const chooseInterest = (value) => { setInterest(value); scrollToForm() }
+  // Buttons like "Get apartment prices" jump into the form with the unit type already chosen.
+  const chooseInterest = (value) => { setPreset({ interest: value, at: Date.now() }); scrollToForm() }
   const plan = funnel.floorPlans.find((item) => item.key === planKey)
   const whatsappText = encodeURIComponent(`Hi, I want details of ${funnel.name} (price list and floor plans).`)
   const whatsappHref = `https://wa.me/${funnel.whatsapp}?text=${whatsappText}`
@@ -228,13 +160,8 @@ export default function ProjectFunnel({ funnel, project, security }) {
               <a className="inline-flex items-center gap-2 rounded-xl border border-white/30 px-5 py-3.5 font-bold text-white hover:bg-white/10" href="#prices">See rates & payment plan</a>
             </div>
           </div>
-          <div className="scroll-mt-24 rounded-3xl bg-white p-6 shadow-2xl shadow-black/40 sm:p-8" id="funnel-form" ref={formCard}>
-            {submitted ? <ThankYou funnel={funnel} lead={submitted} /> : <>
-              <p className={eyebrow}>Limited units available</p>
-              <h2 className="mt-2 font-serif text-2xl leading-snug text-[#14261b] sm:text-3xl">Get the price list & floor plans</h2>
-              <p className="mb-5 mt-2 text-sm text-stone-500">Leave your number — we will send full details on WhatsApp.</p>
-              <LeadForm adParams={adParams} funnel={funnel} initialInterest={interest} onSubmitted={setSubmitted} projectSlug={project.slug} security={security} />
-            </>}
+          <div className="scroll-mt-20 rounded-3xl bg-white p-5 shadow-2xl shadow-black/40 sm:p-7" id="funnel-form">
+            {submitted ? <ThankYou funnel={funnel} lead={submitted} /> : <StepLeadForm adParams={adParams} funnel={funnel} onSubmitted={setSubmitted} preset={preset} projectSlug={project.slug} security={security} />}
           </div>
         </div>
       </section>

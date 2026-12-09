@@ -32,7 +32,6 @@ const sbdCommercialAvenue = {
   downPaymentPercent: 30,
   possessionPercent: 70,
   cornerPremiumPercent: 10,
-  interests: ['Commercial Shop', 'Apartment', 'Furnished Apartment', 'Investment (rental income)'],
   // Step-by-step qualifying form. Budget bands follow the published rates (shop ~800+ sq ft at 80,000; apartments ~1,050–1,800 sq ft at 20,000–25,000).
   questions: {
     interest: {

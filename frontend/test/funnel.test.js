@@ -26,3 +26,16 @@ test('funnel is matched to the SBD Commercial Avenue project by name or slug onl
   assert.ok(findProjectFunnel({ name: 'SBD Commerical Avenue', slug: 'sbd-commerical-avenue' }))
   assert.equal(findProjectFunnel({ name: 'SBD Villas', slug: 'sbd-villas' }), null)
 })
+
+test('qualifying answers turn into Hot / Warm / Cold priority', async () => {
+  const { scoreLead, optionsFor } = await import('../src/modules/funnel/leadScore.js')
+  assert.equal(scoreLead({ budgetIndex: 2, timelineIndex: 0 }), 'Hot')
+  assert.equal(scoreLead({ budgetIndex: 1, timelineIndex: 1 }), 'Hot')
+  assert.equal(scoreLead({ budgetIndex: 0, timelineIndex: 0 }), 'Warm')
+  assert.equal(scoreLead({ budgetIndex: 3, timelineIndex: 2 }), 'Warm')
+  assert.equal(scoreLead({ budgetIndex: 3, timelineIndex: 3 }), 'Cold')
+  const { default: funnel } = await import('../src/modules/funnel/sbdCommercialAvenue.js')
+  assert.equal(optionsFor(funnel.questions.budget, 'Commercial Shop')[0], 'Up to 6 Crore')
+  assert.equal(optionsFor(funnel.questions.budget, 'Apartment')[0], 'Up to 2 Crore')
+  assert.equal(optionsFor(funnel.questions.purpose, 'Furnished Apartment')[0], 'To live in')
+})
