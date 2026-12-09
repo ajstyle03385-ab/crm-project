@@ -11,7 +11,8 @@ import { exportTimezone } from '../leadExport'
 import { isFinishedLead, isScheduledLead, canCloseSale } from '../workflow'
 
 const statuses = ['No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost / Closed']
-const emptyFilters = { status: '', assistant: '', query: '', from: '', to: '' }
+const emptyFilters = { status: '', assistant: '', minUpdates: '', sort: '', query: '', from: '', to: '' }
+const updateOptions = [2, 3, 5, 10]
 const formatDate = (value) => value && Number.isFinite(new Date(value).getTime()) ? new Date(value).toLocaleString() : 'Not recorded'
 
 function LeadActivityPage({ onLeadUpdated }) {
@@ -66,6 +67,18 @@ function LeadActivityPage({ onLeadUpdated }) {
             {assistants.map((assistant) => <option key={assistant.id} value={assistant.id}>{assistant.name}{assistant.isActive ? '' : ' (disabled)'}</option>)}
           </select>
         </label>
+        <label className="text-xs font-bold text-stone-600">Number of updates
+          <select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-normal outline-none focus:border-amber-500" onChange={(event) => updateFilter('minUpdates', event.target.value)} value={filters.minUpdates}>
+            <option value="">Any number</option>
+            {updateOptions.map((count) => <option key={count} value={count}>{count}+ updates</option>)}
+          </select>
+        </label>
+        <label className="text-xs font-bold text-stone-600">Sort by
+          <select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-normal outline-none focus:border-amber-500" onChange={(event) => updateFilter('sort', event.target.value)} value={filters.sort}>
+            <option value="">Latest update first</option>
+            <option value="mostUpdates">Most updates first</option>
+          </select>
+        </label>
         <label className="text-xs font-bold text-stone-600 sm:col-span-2 xl:col-span-2">Search name or phone
           <input className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-normal outline-none focus:border-amber-500" onChange={(event) => updateFilter('query', event.target.value)} placeholder="Customer name or phone number..." type="search" value={filters.query} />
         </label>
@@ -92,9 +105,10 @@ function LeadActivityPage({ onLeadUpdated }) {
             <article className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm" key={lead.id}>
               <header className="flex flex-col gap-4 border-b border-stone-100 bg-stone-50 p-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><input aria-label={`Select ${lead.name}`} type="checkbox" checked={bulkSelection.selectedIds.includes(lead.id)} onChange={(event) => bulkSelection.toggle(lead.id, event.target.checked)} /><h3 className="break-words text-lg font-bold text-stone-950">{lead.name}</h3><span className={`rounded-full px-3 py-1 text-xs font-bold ${tone}`}>{lead.status}</span></div>
+                  <div className="flex flex-wrap items-center gap-2"><input aria-label={`Select ${lead.name}`} type="checkbox" checked={bulkSelection.selectedIds.includes(lead.id)} onChange={(event) => bulkSelection.toggle(lead.id, event.target.checked)} /><h3 className="break-words text-lg font-bold text-stone-950">{lead.name}</h3><span className={`rounded-full px-3 py-1 text-xs font-bold ${tone}`}>{lead.status}</span>{lead.updateCount > 0 && <span className={`rounded-full px-3 py-1 text-xs font-bold ${lead.updateCount >= 3 ? 'bg-stone-900 text-white' : 'bg-stone-200 text-stone-700'}`} title="Saved calls, emails and notes on this lead">{lead.updateCount} {lead.updateCount === 1 ? 'update' : 'updates'}</span>}</div>
                   <p className="mt-1 break-words text-xs font-semibold text-stone-600">{lead.projectName} · {lead.phone || lead.email || 'No contact details'}</p>
                   <p className="mt-2 text-xs text-stone-500">Assigned assistant: <b className="text-stone-700">{lead.assignedTo ? assistantNames[lead.assignedTo] || 'Assistant unavailable' : 'Unassigned'}</b></p>
+                  {lead.updatedByNames?.length > 0 && <p className="mt-1 text-xs text-stone-500">Worked on by: <b className="text-stone-700">{lead.updatedByNames.join(', ')}</b></p>}
                   <p className="mt-1 text-xs text-stone-500">Updated: {formatDate(lead.updatedAt || lead.lastContactAt || lead.createdAt)}</p>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">

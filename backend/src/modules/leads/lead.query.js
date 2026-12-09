@@ -40,6 +40,12 @@ function buildLeadFilter(query = {}) {
   clauses.push(...calendarRange(query, dateField))
   if (query.status) clauses.push({ status: query.status === 'Lost / Closed' ? { $in: ['Lost', 'Closed'] } : String(query.status) })
   if (query.source) clauses.push({ source: String(query.source) })
+  if (query.minUpdates) {
+    const minimum = Math.trunc(Number(query.minUpdates))
+    if (!(minimum >= 1 && minimum <= 100)) throw invalid('Invalid updates filter')
+    // Lead has at least `minimum` saved updates (calls, emails, notes).
+    clauses.push({ [`interactionHistory.${minimum - 1}`]: { $exists: true } })
+  }
   for (const [key, field] of [['project', 'projectId'], ['assistant', 'assignedTo']]) {
     if (!query[key]) continue
     if (key === 'assistant' && query[key] === 'unassigned') clauses.push({ assignedTo: null })
@@ -143,10 +149,47 @@ async function readLeadPage(query = {}, scope = {}) {
   const total = await Lead.countDocuments(filter)
   const pages = Math.max(1, Math.ceil(total / pageSize))
   const page = Math.min(requestedPage, pages)
-  const sort = query.view === 'followUps' ? { followUpAt: 1, _id: 1 } : query.view === 'activity' ? { updatedAt: -1, _id: -1 } : { createdAt: -1, _id: -1 }
-  const leads = await Lead.find(filter, compactProjection).sort(sort).skip((page - 1) * pageSize).limit(pageSize).lean()
-  await hydrateMissingPhones(leads)
+  const skip = (page - 1) * pageSize
+  let leads
+  if (query.sort === 'mostUpdates') {
+    // Aggregation does not auto-cast string IDs, so cast the filter the same way find() would.
+    const match = Lead.find().cast(Lead, filter)
+    leads = await Lead.aggregate([
+      { $match: match },
+      { $addFields: { updateCount: { $size: { $ifNull: ['$interactionHistory', []] } } } },
+      { $sort: { updateCount: -1, updatedAt: -1, _id: -1 } },
+      { $skip: skip },
+      { $limit: pageSize },
+      { $project: { customFields: 0, updateCount: 0 } },
+      { $addFields: { interactionHistory: { $slice: [{ $ifNull: ['$interactionHistory', []] }, -1] }, taskHistory: { $slice: [{ $ifNull: ['$taskHistory', []] }, -1] } } },
+    ])
+  } else {
+    const sort = query.view === 'followUps' ? { followUpAt: 1, _id: 1 } : query.view === 'activity' ? { updatedAt: -1, _id: -1 } : { createdAt: -1, _id: -1 }
+    leads = await Lead.find(filter, compactProjection).sort(sort).skip(skip).limit(pageSize).lean()
+  }
+  await Promise.all([hydrateMissingPhones(leads), attachUpdateStats(leads)])
   return { leads: leads.map(serializeCompactLead), pagination: { page, pageSize, total, pages } }
+}
+
+// Adds updateCount and the names of everyone who updated each lead (the page list only carries the latest update).
+async function attachUpdateStats(leads) {
+  const ids = leads.map((lead) => lead._id).filter(Boolean)
+  if (!ids.length) return leads
+  try {
+    const stats = await Lead.aggregate([
+      { $match: { _id: { $in: ids } } },
+      { $project: { updateCount: { $size: { $ifNull: ['$interactionHistory', []] } }, updatedByNames: { $setUnion: [{ $ifNull: ['$interactionHistory.updatedByName', []] }, []] } } },
+    ])
+    const byId = new Map(stats.map((item) => [String(item._id), item]))
+    for (const lead of leads) {
+      const item = byId.get(String(lead._id))
+      lead.updateCount = item?.updateCount || 0
+      lead.updatedByNames = (item?.updatedByNames || []).filter(Boolean)
+    }
+  } catch {
+    // Non-fatal: the list still loads without counts.
+  }
+  return leads
 }
 
 async function listLeadPage(request, response, next) {
