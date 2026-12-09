@@ -55,7 +55,7 @@ function PlanSummary({ funnel, answers }) {
   )
 }
 
-export default function StepLeadForm({ funnel, projectSlug, adParams, security, onProgress, onSubmitted }) {
+export default function StepLeadForm({ funnel, projectSlug, adParams, security, preset, onProgress, onSubmitted }) {
   const questions = funnel.questions
   const [saved] = useState(() => readStored(progressKey(projectSlug)))
   const [step, setStep] = useState(saved?.step || 0)
@@ -75,6 +75,13 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
 
   useEffect(() => { onProgress?.(answers) }, [answers, onProgress])
   useEffect(() => () => window.clearTimeout(advanceTimer.current), [])
+  // A "Get prices" button in the project details pre-selects the unit type and skips question 1.
+  useEffect(() => {
+    if (!preset?.interest || pending) return
+    window.clearTimeout(advanceTimer.current)
+    setAnswers((current) => current.interest === preset.interest ? current : { ...current, interest: preset.interest, purpose: '', budget: '' })
+    setStep(1)
+  }, [preset]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (steps[step] === 'contact' && !pending) window.setTimeout(() => nameInput.current?.focus({ preventScroll: true }), 300) }, [step]) // eslint-disable-line react-hooks/exhaustive-deps
   // Keep the visitor's progress so leaving and coming back continues where they stopped.
   useEffect(() => { store(progressKey(projectSlug), { step, answers, contact }) }, [projectSlug, step, answers, contact])

@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { captureAdParams, loadMetaPixel } from './adTracking'
+import ProjectDetails from './ProjectDetails'
 import StepLeadForm from './StepLeadForm'
 
-// Ad quiz funnel: no website sections, no exits — the visitor answers one question at a time,
-// the picture and the message change with every answer, and it ends in a lead in the CRM.
+// Ad quiz funnel: the visitor answers one question at a time, the picture and the message change
+// with every answer, and it ends in a lead in the CRM. Project details sit below; every button there
+// leads back into the quiz (no WhatsApp / call exits).
 
 function ThankYou({ funnel, lead }) {
   const unit = funnel.units[lead.interest]
@@ -25,6 +27,22 @@ export default function ProjectFunnel({ funnel, project, security }) {
   const adParams = useMemo(() => captureAdParams(), [])
   const [submitted, setSubmitted] = useState(null)
   const [answers, setAnswers] = useState({})
+  const [preset, setPreset] = useState(null)
+  const [quizVisible, setQuizVisible] = useState(true)
+  const quizRef = useRef(null)
+
+  // Show the bottom "Get my price plan" bar only once the quiz has scrolled out of view.
+  useEffect(() => {
+    if (!quizRef.current || typeof IntersectionObserver === 'undefined') return undefined
+    const observer = new IntersectionObserver(([entry]) => setQuizVisible(entry.isIntersecting), { threshold: 0.05 })
+    observer.observe(quizRef.current)
+    return () => observer.disconnect()
+  }, [])
+
+  const startQuiz = (interest) => {
+    if (interest) setPreset({ interest, at: Date.now() })
+    quizRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   useEffect(() => {
     const previousTitle = document.title
@@ -39,7 +57,8 @@ export default function ProjectFunnel({ funnel, project, security }) {
   const images = [funnel.defaultImage, ...Object.values(funnel.units).map((item) => item.image)]
 
   return (
-    <div className="min-h-[100dvh] bg-[#14261b] text-stone-800 lg:grid lg:grid-cols-[1fr_minmax(440px,520px)]">
+    <div className="bg-[#14261b]">
+    <section className="min-h-[100dvh] text-stone-800 lg:grid lg:grid-cols-[1fr_minmax(440px,520px)]" ref={quizRef}>
       {/* Visual side: the picture follows the visitor's answers. */}
       <div className="relative h-44 overflow-hidden sm:h-60 lg:sticky lg:top-0 lg:h-[100dvh]">
         {images.map((src) => (
@@ -71,9 +90,19 @@ export default function ProjectFunnel({ funnel, project, security }) {
               <p className="mt-1 text-sm text-stone-500">Only {funnel.downPaymentPercent}% to book · {funnel.possessionPercent}% at possession</p>
             </div>
           )}
-          {submitted ? <ThankYou funnel={funnel} lead={submitted} /> : <StepLeadForm adParams={adParams} funnel={funnel} onProgress={setAnswers} onSubmitted={setSubmitted} projectSlug={project.slug} security={security} />}
+          {submitted ? <ThankYou funnel={funnel} lead={submitted} /> : <StepLeadForm adParams={adParams} funnel={funnel} onProgress={setAnswers} onSubmitted={setSubmitted} preset={preset} projectSlug={project.slug} security={security} />}
+          <a className="mt-8 flex items-center justify-center gap-2 text-sm font-semibold text-stone-500 hover:text-[#14261b]" href="#prices">See prices, floor plans & gallery <span aria-hidden="true">↓</span></a>
         </div>
       </main>
+    </section>
+
+    <ProjectDetails funnel={funnel} onStart={startQuiz} />
+
+    {!submitted && !quizVisible && (
+      <div className="funnel-step-in fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#14261b]/95 p-3 backdrop-blur lg:hidden">
+        <button className="w-full rounded-xl bg-gradient-to-r from-[#c9a24a] to-[#e2c27a] px-5 py-3.5 text-base font-bold text-[#14261b]" onClick={() => startQuiz()} type="button">Get My Price Plan</button>
+      </div>
+    )}
     </div>
   )
 }
