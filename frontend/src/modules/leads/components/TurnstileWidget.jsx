@@ -26,7 +26,8 @@ function loadTurnstile() {
   return loadingPromise
 }
 
-function TurnstileWidget({ onError, onVerify, siteKey }) {
+// invisible: runs silently and only shows a challenge if Cloudflare needs the visitor to interact.
+function TurnstileWidget({ onError, onVerify, siteKey, invisible = false }) {
   const containerRef = useRef(null)
   const callbacksRef = useRef({ onError, onVerify })
   callbacksRef.current = { onError, onVerify }
@@ -43,6 +44,7 @@ function TurnstileWidget({ onError, onVerify, siteKey }) {
           action: 'crm_lead',
           theme: 'light',
           size: 'flexible',
+          ...(invisible ? { appearance: 'interaction-only' } : {}),
           callback: (token) => callbacksRef.current.onVerify(token),
           'expired-callback': () => callbacksRef.current.onVerify(''),
           'error-callback': () => callbacksRef.current.onError('Security verification could not load. Please refresh and try again.'),
@@ -53,7 +55,7 @@ function TurnstileWidget({ onError, onVerify, siteKey }) {
       active = false
       if (widgetId !== undefined && window.turnstile) window.turnstile.remove(widgetId)
     }
-  }, [siteKey])
+  }, [siteKey, invisible])
 
   if (!siteKey) return null
   return <div className="sm:col-span-2" ref={containerRef} />

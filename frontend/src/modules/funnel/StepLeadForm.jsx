@@ -27,6 +27,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
   const [token, setToken] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [sending, setSending] = useState(false)
+  const [waitingForCheck, setWaitingForCheck] = useState(false)
   const [error, setError] = useState('')
   const advanceTimer = useRef(null)
   const nameInput = useRef(null)
@@ -53,11 +54,24 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
   }
   const back = () => { window.clearTimeout(advanceTimer.current); setError(''); setStep((current) => Math.max(0, current - 1)) }
 
-  const submit = async (event) => {
+  const needsToken = Boolean(security.siteKey)
+  const submit = (event) => {
     event.preventDefault()
     setError('')
     if (contact.name.trim().length < 2) { setError('Please enter your name.'); return }
     if (contact.phone.replace(/\D/g, '').length < 10) { setError('Please enter a valid mobile number, e.g. 0300 1234567'); return }
+    // The invisible spam check usually finishes while the visitor types; if not, send as soon as it does.
+    if (needsToken && !token) { setWaitingForCheck(true); return }
+    send(token)
+  }
+  useEffect(() => {
+    if (!waitingForCheck) return undefined
+    if (token) { setWaitingForCheck(false); send(token); return undefined }
+    const timer = window.setTimeout(() => { setWaitingForCheck(false); setError('Connection is slow. Please tap the button again.') }, 15000)
+    return () => window.clearTimeout(timer)
+  }, [waitingForCheck, token]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const send = async (verifiedToken) => {
     const budgetOptions = optionsFor(questions.budget, answers.interest)
     const quality = scoreLead({ budgetIndex: budgetOptions.indexOf(answers.budget), timelineIndex: questions.timeline.options.indexOf(answers.timeline), timelineCount: questions.timeline.options.length })
     setSending(true)
@@ -74,7 +88,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
         'Buying timeline': answers.timeline,
         pageurl: window.location.href.slice(0, 300),
         ...adParams,
-      }, token)
+      }, verifiedToken)
       trackPixel('Lead', { content_name: funnel.name, content_category: answers.interest, lead_quality: quality })
       onSubmitted({ ...contact, ...answers, quality })
     } catch (requestError) {
@@ -118,16 +132,17 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
               <label className="text-sm font-semibold text-stone-700">Full name<input autoComplete="name" className={input} maxLength={80} onChange={(event) => setContact((current) => ({ ...current, name: event.target.value }))} placeholder="Your name" ref={nameInput} required value={contact.name} /></label>
               <label className="text-sm font-semibold text-stone-700">Mobile / WhatsApp number<input autoComplete="tel" className={input} inputMode="tel" maxLength={20} onChange={(event) => setContact((current) => ({ ...current, phone: event.target.value }))} placeholder="03XX XXXXXXX" required type="tel" value={contact.phone} /></label>
               <label className="text-sm font-semibold text-stone-700">Email <span className="font-normal text-stone-400">(optional)</span><input autoComplete="email" className={input} maxLength={120} onChange={(event) => setContact((current) => ({ ...current, email: event.target.value }))} placeholder="you@example.com" type="email" value={contact.email} /></label>
-              <TurnstileWidget key={attempt} onError={setError} onVerify={setToken} siteKey={security.siteKey} />
               {!security.enabled && <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">Online requests are briefly unavailable. Please call or WhatsApp us at {funnel.phone}.</p>}
               {error && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700" role="alert">{error}</p>}
-              <button className="rounded-xl bg-gradient-to-r from-[#c9a24a] to-[#e2c27a] px-5 py-4 text-base font-bold text-[#14261b] shadow-lg shadow-[#c9a24a]/30 transition hover:brightness-105 disabled:opacity-60" disabled={!security.enabled || sending || (Boolean(security.siteKey) && !token)} type="submit">{sending ? 'Sending…' : 'Get My Price List'}</button>
+              <button className="rounded-xl bg-gradient-to-r from-[#c9a24a] to-[#e2c27a] px-5 py-4 text-base font-bold text-[#14261b] shadow-lg shadow-[#c9a24a]/30 transition hover:brightness-105 disabled:opacity-60" disabled={!security.enabled || sending || waitingForCheck} type="submit">{sending || waitingForCheck ? 'Sending…' : 'Get My Price List'}</button>
               <p className="text-center text-xs text-stone-500">🔒 Your details are safe. No spam, only project information.</p>
             </div>
           </form>
         )}
       </div>
 
+      {/* Invisible spam protection: runs in the background from the first step and refreshes itself. */}
+      <TurnstileWidget invisible key={attempt} onError={setError} onVerify={setToken} siteKey={security.siteKey} />
       {key !== 'contact' && step > 0 && <p className="mt-3 truncate text-center text-xs text-stone-400">{[answers.interest, answers.purpose, answers.budget].filter(Boolean).join(' · ')}</p>}
     </div>
   )

@@ -63,6 +63,10 @@ function PublicCRMForm() {
     }
   }
 
+  // Ad landing pages render instantly from the link; project details and security settings load in the background.
+  const slugFunnel = findProjectFunnel({ slug: projectSlug })
+  if (slugFunnel && (loading || project)) return <ProjectFunnel funnel={slugFunnel} project={project || { slug: projectSlug, name: slugFunnel.name }} security={{ siteKey: turnstileSiteKey, enabled: publicFormEnabled }} />
+
   if (loading) {
     return <div className="grid min-h-screen place-items-center bg-[#11110f] text-sm font-bold text-amber-400">Loading project form...</div>
   }
