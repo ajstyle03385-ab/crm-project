@@ -39,3 +39,18 @@ test('qualifying answers turn into Hot / Warm / Cold priority', async () => {
   assert.equal(optionsFor(funnel.questions.budget, 'Apartment')[0], 'Up to 2 Crore')
   assert.equal(optionsFor(funnel.questions.purpose, 'Furnished Apartment')[0], 'To live in')
 })
+
+test('phone numbers are cleaned so the team can call them; bad numbers are rejected', async () => {
+  const { normalizePhone, whatsappSummary } = await import('../src/modules/funnel/leadScore.js')
+  assert.equal(normalizePhone('0300 1234567'), '03001234567')
+  assert.equal(normalizePhone('+92 300 1234567'), '03001234567')
+  assert.equal(normalizePhone('0092-300-1234567'), '03001234567')
+  assert.equal(normalizePhone('3001234567'), '03001234567')
+  assert.equal(normalizePhone('+44 7700 900123'), '+447700900123')
+  assert.equal(normalizePhone('00971 50 123 4567'), '+971501234567')
+  assert.equal(normalizePhone('061 4512345'), '0614512345')
+  assert.equal(normalizePhone('0300 12345'), null)
+  assert.equal(normalizePhone('12345'), null)
+  assert.equal(normalizePhone('03001234567890'), null)
+  assert.match(whatsappSummary({ funnelName: 'SBD', answers: { interest: 'Apartment', budget: '2 – 3 Crore' }, contact: { name: 'Ali' } }), /Looking for: Apartment\nBudget: 2 – 3 Crore\nName: Ali/)
+})

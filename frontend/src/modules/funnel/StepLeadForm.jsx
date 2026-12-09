@@ -2,9 +2,19 @@ import { useEffect, useRef, useState } from 'react'
 import { createPublicLead } from '../../services/crmApi'
 import TurnstileWidget from '../leads/components/TurnstileWidget'
 import { trackPixel } from './adTracking'
-import { optionsFor, qualityLabel, scoreLead } from './leadScore'
+import { normalizePhone, optionsFor, qualityLabel, scoreLead, whatsappSummary } from './leadScore'
 
 const steps = ['interest', 'purpose', 'budget', 'timeline', 'contact']
+const progressKey = (slug) => `crm-funnel-progress:${slug}`
+
+// Restores an unfinished form so a visitor who left and came back continues where they stopped.
+function readProgress(slug) {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(progressKey(slug)) || 'null')
+    if (!saved || Date.now() - saved.savedAt > 7 * 86400000) return null
+    return saved
+  } catch { return null }
+}
 
 function OptionButton({ selected, onClick, children, image, hint }) {
   return (
@@ -21,9 +31,11 @@ function OptionButton({ selected, onClick, children, image, hint }) {
 
 export default function StepLeadForm({ funnel, projectSlug, adParams, security, preset, onSubmitted }) {
   const questions = funnel.questions
-  const [step, setStep] = useState(0)
-  const [answers, setAnswers] = useState({ interest: '', purpose: '', budget: '', timeline: '' })
-  const [contact, setContact] = useState({ name: '', phone: '', email: '' })
+  const [saved] = useState(() => readProgress(projectSlug))
+  const [step, setStep] = useState(saved?.step || 0)
+  const [answers, setAnswers] = useState(saved?.answers || { interest: '', purpose: '', budget: '', timeline: '' })
+  const [contact, setContact] = useState({ email: '', ...(saved?.contact || { name: '', phone: '' }) })
+  const [failed, setFailed] = useState(false)
   const [token, setToken] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [sending, setSending] = useState(false)
@@ -39,6 +51,9 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
     setStep(1)
   }, [preset])
   useEffect(() => () => window.clearTimeout(advanceTimer.current), [])
+  useEffect(() => {
+    try { window.localStorage.setItem(progressKey(projectSlug), JSON.stringify({ step, answers, contact: { name: contact.name, phone: contact.phone }, savedAt: Date.now() })) } catch { /* storage unavailable */ }
+  }, [projectSlug, step, answers, contact.name, contact.phone])
   useEffect(() => { if (steps[step] === 'contact') window.setTimeout(() => nameInput.current?.focus({ preventScroll: true }), 250) }, [step])
 
   const key = steps[step]
@@ -59,7 +74,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
     event.preventDefault()
     setError('')
     if (contact.name.trim().length < 2) { setError('Please enter your name.'); return }
-    if (contact.phone.replace(/\D/g, '').length < 10) { setError('Please enter a valid mobile number, e.g. 0300 1234567'); return }
+    if (!normalizePhone(contact.phone)) { setError('Please check your mobile number, e.g. 0300 1234567 (overseas: +44 7700 900123).'); return }
     // The invisible spam check usually finishes while the visitor types; if not, send as soon as it does.
     if (needsToken && !token) { setWaitingForCheck(true); return }
     send(token)
@@ -78,7 +93,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
     try {
       await createPublicLead(projectSlug, {
         name: contact.name.trim(),
-        phone: contact.phone.trim(),
+        phone: normalizePhone(contact.phone),
         email: contact.email.trim(),
         propertyType: answers.interest,
         budget: answers.budget,
@@ -90,9 +105,11 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
         ...adParams,
       }, verifiedToken)
       trackPixel('Lead', { content_name: funnel.name, content_category: answers.interest, lead_quality: quality })
+      try { window.localStorage.removeItem(progressKey(projectSlug)) } catch { /* storage unavailable */ }
       onSubmitted({ ...contact, ...answers, quality })
     } catch (requestError) {
       setError(requestError.message)
+      setFailed(true)
       setToken('')
       setAttempt((current) => current + 1)
     } finally {
@@ -134,6 +151,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
               <label className="text-sm font-semibold text-stone-700">Email <span className="font-normal text-stone-400">(optional)</span><input autoComplete="email" className={input} maxLength={120} onChange={(event) => setContact((current) => ({ ...current, email: event.target.value }))} placeholder="you@example.com" type="email" value={contact.email} /></label>
               {!security.enabled && <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">Online requests are briefly unavailable. Please call or WhatsApp us at {funnel.phone}.</p>}
               {error && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700" role="alert">{error}</p>}
+              {failed && <a className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-5 py-3.5 font-bold text-white" href={`https://wa.me/${funnel.whatsapp}?text=${encodeURIComponent(whatsappSummary({ funnelName: funnel.name, answers, contact }))}`} rel="noreferrer" target="_blank">Send my request on WhatsApp instead</a>}
               <button className="rounded-xl bg-gradient-to-r from-[#c9a24a] to-[#e2c27a] px-5 py-4 text-base font-bold text-[#14261b] shadow-lg shadow-[#c9a24a]/30 transition hover:brightness-105 disabled:opacity-60" disabled={!security.enabled || sending || waitingForCheck} type="submit">{sending || waitingForCheck ? 'Sending…' : 'Get My Price List'}</button>
               <p className="text-center text-xs text-stone-500">🔒 Your details are safe. No spam, only project information.</p>
             </div>
