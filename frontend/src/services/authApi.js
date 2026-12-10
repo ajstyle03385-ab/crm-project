@@ -16,7 +16,9 @@ async function apiRequest(path, options = {}) {
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
     if (response.status === 401) handleUnauthorized(path)
-    throw new Error(data.message || 'Something went wrong')
+    const error = new Error(data.message || 'Something went wrong')
+    error.status = response.status
+    throw error
   }
   return data
 }

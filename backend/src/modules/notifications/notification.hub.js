@@ -3,9 +3,9 @@ const { sendPushToRole, sendPushToUser } = require('./webPush.service')
 
 const sseClients = new Map()
 
-function addSseClient({ role, userId, response }) {
+function addSseClient({ role, userId, tokenVersion, response }) {
   const clientId = crypto.randomUUID()
-  const client = { id: clientId, role, userId: String(userId || ''), response }
+  const client = { id: clientId, role, userId: String(userId || ''), tokenVersion, response }
   sseClients.set(clientId, client)
 
   response.writeHead(200, {
@@ -161,8 +161,27 @@ async function broadcastLeadEvent({ eventType, lead, assignedTo }) {
   }
 }
 
+// Tells every open tab of this user whose login is older than `tokenVersion` (or every tab, when the
+// account was deleted) that its session ended, so it signs out at once instead of on its next request.
+function revokeUserSessions(userId, tokenVersion) {
+  const id = String(userId || '')
+  if (!id) return 0
+  let revoked = 0
+  for (const client of sseClients.values()) {
+    if (client.userId !== id || (tokenVersion !== undefined && client.tokenVersion === tokenVersion)) continue
+    try {
+      client.response.write(`event: session-revoked\ndata: ${JSON.stringify({ reason: 'credentials-changed' })}\n\n`)
+      client.response.end()
+    } catch { /* connection already gone */ }
+    sseClients.delete(client.id)
+    revoked += 1
+  }
+  return revoked
+}
+
 module.exports = {
   addSseClient,
+  revokeUserSessions,
   broadcastLeadEvent,
   broadcastSse,
 }

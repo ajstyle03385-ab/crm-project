@@ -109,8 +109,8 @@ function AppRoutes() {
     void assistantLogout().catch(() => {})
     navigate('/assistant/login', { replace: true })
   }, [navigate])
-  useIdleSession('admin', admin, expireAdmin)
-  useIdleSession('assistant', assistant, expireAssistant)
+  useIdleSession('admin', admin, expireAdmin, getCurrentAdmin)
+  useIdleSession('assistant', assistant, expireAssistant, getCurrentAssistant)
 
   if (isCheckingSession) {
     return (

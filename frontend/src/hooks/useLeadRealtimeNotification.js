@@ -57,6 +57,12 @@ export default function useLeadRealtimeNotification({ role, userId, onNotificati
           if (!isCancelled) setIsConnected(true)
         })
 
+        // The server ends this stream when the password changed or the account was disabled:
+        // ask the app to re-check the login now (it signs out if the login is no longer valid).
+        eventSource.addEventListener('session-revoked', () => {
+          window.dispatchEvent(new CustomEvent('crm:session-check', { detail: role }))
+        })
+
         eventSource.addEventListener('notification', (event) => {
           try {
             const data = JSON.parse(event.data)

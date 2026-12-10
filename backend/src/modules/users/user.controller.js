@@ -4,6 +4,7 @@ const Lead = require('../../models/Lead.model')
 const SecurityEvent = require('../../models/SecurityEvent.model')
 const Project = require('../../models/Project.model')
 const { isValidObjectId } = require('mongoose')
+const { revokeUserSessions } = require('../notifications/notification.hub')
 
 async function listAssistants(request, response, next) {
   try {
@@ -121,6 +122,8 @@ async function updateAssistant(request, response, next) {
     if (request.body.password || request.body.isActive === false) update.$inc = { tokenVersion: 1 }
     const user = await User.findOneAndUpdate({ _id: request.params.id, role: 'agent' }, update, { returnDocument: 'after', runValidators: true })
     if (!user) return response.status(404).json({ success: false, message: 'Assistant not found' })
+    // New password or disabled account: sign the assistant out of every open screen right away.
+    if (update.$inc) revokeUserSessions(user.id, user.tokenVersion)
     return response.json({ success: true, message: 'Assistant updated', user })
   } catch (error) {
     if (error.code === 11000) return response.status(409).json({ success: false, message: 'This username is already in use' })
@@ -137,6 +140,7 @@ async function deleteAssistant(request, response, next) {
       Project.updateMany({ leadAssigneeIds: user._id }, { $pull: { leadAssigneeIds: user._id } }),
       User.deleteOne({ _id: user._id }),
     ])
+    revokeUserSessions(user.id)
     return response.json({ success: true, message: 'Assistant deleted; assigned leads are now unassigned' })
   } catch (error) {
     return next(error)

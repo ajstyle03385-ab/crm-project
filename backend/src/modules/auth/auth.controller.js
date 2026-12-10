@@ -6,6 +6,7 @@ const Setting = require('../../models/Setting.model')
 const SecurityEvent = require('../../models/SecurityEvent.model')
 const { getAdminByIdentifier, getAdminByUsername, saveAdmin } = require('./admin.store')
 const { sendAdminLoginAlert, sendPasswordResetEmail } = require('./email.service')
+const { revokeUserSessions } = require('../notifications/notification.hub')
 
 const cookieName = 'crm_admin_token'
 
@@ -147,6 +148,7 @@ async function changePassword(request, response, next) {
     admin.tokenVersion += 1
     admin.updatedAt = new Date().toISOString()
     await saveAdmin(admin)
+    revokeUserSessions(admin.id, admin.tokenVersion)
     response.clearCookie(cookieName, { path: '/' })
 
     return response.json({
@@ -183,6 +185,7 @@ async function updateAccount(request, response, next) {
       { returnDocument: 'after', runValidators: true },
     )
     if (!updated) return response.status(409).json({ success: false, message: 'Your account changed. Sign in again and retry.' })
+    revokeUserSessions(updated.id, updated.tokenVersion)
     response.cookie(cookieName, createToken(updated), cookieOptions())
     return response.json({
       success: true,
@@ -239,6 +242,7 @@ async function resetPassword(request, response, next) {
     admin.passwordResetExpiresAt = null
     admin.tokenVersion += 1
     await admin.save()
+    revokeUserSessions(admin.id, admin.tokenVersion)
     response.clearCookie(cookieName, { path: '/' })
     return response.json({ success: true, message: 'Password reset successfully. Sign in with your new password.' })
   } catch (error) { return next(error) }

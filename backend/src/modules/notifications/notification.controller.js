@@ -14,14 +14,15 @@ function parseAuthToken(token) {
   }
 }
 
-async function resolveCallerRoleAndUser(request) {
+// Only a valid login cookie identifies the caller; never trusts role/userId sent by the client.
+async function resolveAuthenticatedCaller(request) {
   const adminToken = request.cookies?.crm_admin_token
   if (adminToken) {
     const payload = parseAuthToken(adminToken)
     if (payload?.sub) {
       const admin = await getAdminById(payload.sub).catch(() => null)
       if (admin && admin.tokenVersion === payload.tokenVersion) {
-        return { role: admin.role || 'admin', userId: admin.id }
+        return { role: admin.role || 'admin', userId: admin.id, tokenVersion: admin.tokenVersion }
       }
     }
   }
@@ -32,15 +33,11 @@ async function resolveCallerRoleAndUser(request) {
     if (payload?.sub) {
       const assistant = await User.findOne({ _id: payload.sub, role: 'agent', isActive: true }).catch(() => null)
       if (assistant && assistant.tokenVersion === payload.tokenVersion) {
-        return { role: 'assistant', userId: assistant.id }
+        return { role: 'assistant', userId: assistant.id, tokenVersion: assistant.tokenVersion }
       }
     }
   }
-
-  // Fallback to body/query params if provided during setup/login
-  const role = request.body?.role || request.query?.role || ''
-  const userId = request.body?.userId || request.query?.userId || ''
-  return { role, userId }
+  return null
 }
 
 async function getPublicKeyHandler(_request, response) {
@@ -59,9 +56,10 @@ async function subscribeDeviceHandler(request, response) {
       return response.status(400).json({ success: false, message: 'Valid deviceId, endpoint, and keys are required' })
     }
 
-    const { role: resolvedRole, userId: resolvedUserId } = await resolveCallerRoleAndUser(request)
-    const role = resolvedRole || request.body?.role || 'admin'
-    const userId = resolvedUserId || request.body?.userId || ''
+    // Devices receive lead names and numbers by push: only a signed-in user can register one, as themself.
+    const caller = await resolveAuthenticatedCaller(request)
+    if (!caller) return response.status(401).json({ success: false, message: 'Please sign in before enabling notifications on this device' })
+    const { role, userId } = caller
 
     const userAgent = request.headers['user-agent'] || ''
 
@@ -128,12 +126,13 @@ async function testPushHandler(request, response) {
 }
 
 async function streamNotificationsHandler(request, response) {
-  const { role, userId } = await resolveCallerRoleAndUser(request)
-  if (!role) {
+  // The live stream carries lead names and phone numbers: it requires a valid login.
+  const caller = await resolveAuthenticatedCaller(request)
+  if (!caller) {
     return response.status(401).json({ success: false, message: 'Authentication required for notification stream' })
   }
 
-  addSseClient({ role, userId, response })
+  addSseClient({ ...caller, response })
 }
 
 module.exports = {
