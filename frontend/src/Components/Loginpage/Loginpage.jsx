@@ -164,7 +164,7 @@ function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
       <div className="crm-login-glow pointer-events-none absolute -left-32 top-1/4 h-96 w-96 rounded-full blur-3xl" />
       <div className="crm-login-glow pointer-events-none absolute -right-36 bottom-0 h-[28rem] w-[28rem] rounded-full blur-3xl" />
 
-      <div className="relative mx-auto grid min-h-[calc(100vh-2rem)] max-w-6xl overflow-hidden rounded-[2rem] border border-stone-200 bg-white shadow-2xl sm:min-h-[calc(100vh-3.5rem)] lg:grid-cols-[1.08fr_0.92fr]">
+      <div className="crm-login-shell relative mx-auto grid min-h-[calc(100vh-2rem)] max-w-6xl overflow-hidden rounded-[2rem] border border-stone-200 bg-white shadow-2xl sm:min-h-[calc(100vh-3.5rem)] lg:grid-cols-[1.08fr_0.92fr]">
         
         {/* Left Side: Branding & Info Banner */}
         <section className="crm-login-brand relative hidden overflow-hidden p-12 lg:flex lg:flex-col lg:justify-between">
@@ -209,7 +209,7 @@ function Loginpage({ onAdminLogin, onAssistantLogin, initialRole = 'admin' }) {
         </section>
 
         {/* Right Side: Role Selector & Login Forms */}
-        <section className="flex items-center justify-center bg-white px-6 py-10 sm:px-12 lg:px-14">
+        <section className="crm-login-form flex items-center justify-center bg-white px-6 py-10 sm:px-12 lg:px-14">
           <div className="w-full max-w-md">
             <div className="mb-6 flex justify-end"><ThemeToggle /></div>
             

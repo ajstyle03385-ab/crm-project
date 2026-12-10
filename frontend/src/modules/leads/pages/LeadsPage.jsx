@@ -10,6 +10,8 @@ import AdminLeadBulkActions from '../components/AdminLeadBulkActions'
 import { useBranding } from '../../../context/BrandingContext'
 import { crmDateKey } from '../../dashboard/dailyLeadSummary'
 import { downloadLeadCsv, exportTimezone } from '../leadExport'
+import { leadInitials, statusTone } from '../leadDisplay'
+import { resolveLeadPhone } from '../workflow'
 
 function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
   const { branding } = useBranding()
@@ -22,6 +24,9 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
   const [filters, setFilters] = useState({ query: '', status: '', source: '', assistant: '' })
   const [searchParams, setSearchParams] = useSearchParams()
   const projectFilter = searchParams.get('project') || ''
+  const urlQuery = searchParams.get('q')
+  // The top-bar search opens this page with ?q=…
+  useEffect(() => { if (urlQuery !== null) setFilters((current) => ({ ...current, query: urlQuery })) }, [urlQuery])
   const dateFilter = searchParams.get('date') || ''
   const receivedFrom = searchParams.get('receivedFrom') || ''
   const receivedTo = searchParams.get('receivedTo') || ''
@@ -121,7 +126,23 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
       {loading ? <p className="p-6 text-sm text-stone-500">Loading leads...</p> : pagination.total === 0 ? (
         <div className="grid min-h-80 place-items-center p-8 text-center"><div><p className="text-lg font-bold text-stone-950">{dateFilter ? 'No leads received on this date' : projectFilter ? 'No leads for this project' : 'No leads received yet'}</p><p className="mt-2 text-sm text-stone-500">{dateFilter ? 'Choose another date or show all dates to see total results.' : projectFilter ? 'This project has not received any leads yet.' : 'Open a project CRM form and submit your first test lead.'}</p></div></div>
       ) : (
-        <div className="overflow-x-auto">
+        <>
+        <ul className="crm-lead-cards sm:hidden">
+          {filteredLeads.map((lead) => (
+            <li key={lead.id}>
+              <input aria-label={`Select ${lead.name}`} checked={bulkSelection.selectedIds.includes(lead.id)} onChange={(event) => bulkSelection.toggle(lead.id, event.target.checked)} type="checkbox" />
+              <button className="crm-lead-card" onClick={() => setSelectedLead(lead)} type="button">
+                <span aria-hidden="true" className={`crm-avatar crm-avatar--${statusTone(lead.status)}`}>{leadInitials(lead.name)}</span>
+                <span className="crm-lead-card-body">
+                  <span className="crm-lead-card-top"><b>{lead.name}</b><span className={`crm-status crm-status--${statusTone(lead.status)}`}>{lead.status}</span></span>
+                  <span className="crm-lead-card-meta">{lead.projectName}{lead.budget ? ` · ${lead.budget}` : ''}</span>
+                  <span className="crm-lead-card-meta">{resolveLeadPhone(lead) || 'No phone'} · {new Date(lead.createdAt).toLocaleDateString()}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[1150px] text-left text-sm">
             <thead className="bg-stone-50 text-[10px] uppercase tracking-wider text-stone-400"><tr><th className="px-4 py-3"><span className="sr-only">Select lead</span></th><th className="px-6 py-3">Client</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Project</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Budget</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Task</th><th className="px-4 py-3">Received</th><th className="px-4 py-3 text-right">Action</th></tr></thead>
             <tbody className="divide-y divide-stone-100">
@@ -131,6 +152,7 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
       <LeadPagination pagination={pagination} onPageChange={setPage} loading={loading} />
       <LeadDetailsModal lead={selectedLead} onArchived={handleLeadArchived} onClose={() => setSelectedLead(null)} onUpdated={handleLeadUpdated} />

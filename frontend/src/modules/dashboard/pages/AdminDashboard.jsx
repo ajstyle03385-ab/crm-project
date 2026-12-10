@@ -20,19 +20,21 @@ import SecurityPage from '../../security/pages/SecurityPage'
 import useDailyLeadSummary from '../../../hooks/useDailyLeadSummary'
 import useLeadArrivals from '../../../hooks/useLeadArrivals'
 import DeviceNotificationPrompt from '../../../Components/DeviceNotificationPrompt'
+import { leadInitials, statusTone } from '../../leads/leadDisplay'
 import useLeadRealtimeNotification from '../../../hooks/useLeadRealtimeNotification'
 
 const navigation = [
-  { label: 'Dashboard', icon: 'grid', path: '/' },
-  { label: 'Leads', icon: 'users', path: '/leads' },
-  { label: 'Archived', icon: 'briefcase', path: '/archived-leads' },
-  { label: 'Projects', icon: 'building', path: '/projects' },
-  { label: 'Follow-ups', icon: 'calendar', path: '/follow-ups' },
-  { label: 'Lead Activity', icon: 'briefcase', path: '/pipeline' },
-  { label: 'Team', icon: 'team', path: '/team' },
-  { label: 'Reports', icon: 'chart', path: '/reports' },
-  { label: 'Security', icon: 'shield', path: '/security' },
+  { label: 'Dashboard', icon: 'grid', path: '/', group: 'Overview' },
+  { label: 'Reports', icon: 'chart', path: '/reports', group: 'Overview' },
+  { label: 'Leads', icon: 'users', path: '/leads', group: 'Leads' },
+  { label: 'Follow-ups', icon: 'calendar', path: '/follow-ups', group: 'Leads' },
+  { label: 'Lead Activity', icon: 'activity', path: '/pipeline', group: 'Leads' },
+  { label: 'Archived', icon: 'archive', path: '/archived-leads', group: 'Leads' },
+  { label: 'Projects', icon: 'building', path: '/projects', group: 'Manage' },
+  { label: 'Team', icon: 'team', path: '/team', group: 'Manage' },
+  { label: 'Security', icon: 'shield', path: '/security', group: 'Manage' },
 ]
+const navigationGroups = ['Overview', 'Leads', 'Manage']
 const settingsNavigation = { label: 'Settings', icon: 'settings', path: '/settings' }
 
 const iconPaths = {
@@ -44,6 +46,12 @@ const iconPaths = {
   briefcase: <><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2" /></>,
   team: <><circle cx="9" cy="8" r="3" /><circle cx="17" cy="9" r="2" /><path d="M3 21v-2a6 6 0 0 1 12 0v2M15 16a4 4 0 0 1 6 3.5V21" /></>,
   chart: <><path d="M4 19V9M10 19V5M16 19v-7M22 19H2" /></>,
+  activity: <><path d="M22 12h-4l-3 8L9 4l-3 8H2" /></>,
+  archive: <><rect x="3" y="4" width="18" height="5" rx="1.5" /><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4" /></>,
+  search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>,
+  logout: <><path d="M15 17l5-5-5-5M20 12H9M12 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7" /></>,
+  plus: <><path d="M12 5v14M5 12h14" /></>,
+  alert: <><circle cx="12" cy="12" r="9" /><path d="M12 7v6M12 16.5v.5" /></>,
   shield: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /><path d="m9 12 2 2 4-4" /></>,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1 1.55V21h-4v-.08a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3v-4h.08a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3h4v.08a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.55 1H21v4h-.08a1.7 1.7 0 0 0-1.52 1Z" /></>,
 }
@@ -91,6 +99,7 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
   const { alert: dailyLeadAlert, dismissAlert: dismissDailyLeadAlert, recordVisit: recordDailyLeadVisit } = useDailyLeadSummary(user?.id, 'admin')
   const [notifications, setNotifications] = useState([])
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [topSearch, setTopSearch] = useState('')
   const knownClosedLeadIds = useRef(new Set())
   const recordLeadArrivals = useLeadArrivals(user?.id, 'admin')
   const knownFollowUpDueCount = useRef(0)
@@ -107,6 +116,19 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
   const closedLeads = dashboardLeads.filter((lead) => lead.status === 'Sale Closed')
   const overallCloseRate = dashboardLeads.length ? Math.round((closedLeads.length / dashboardLeads.length) * 100) : 0
   const selectedReceivedDate = new URLSearchParams(location.search).get('date') || ''
+  const now = new Date()
+  const greeting = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening'
+  const todayKey = now.toLocaleDateString('en-CA')
+  const todayLabel = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const newLeadsToday = dashboardLeads.filter((lead) => new Date(lead.createdAt).toDateString() === now.toDateString()).length
+  const adminName = user?.name || 'Admin'
+  const adminInitials = adminName.split(' ').filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase() || 'A'
+  const submitTopSearch = (event) => {
+    event.preventDefault()
+    const query = topSearch.trim()
+    navigate(query ? `/leads?q=${encodeURIComponent(query)}` : '/leads')
+    setTopSearch('')
+  }
 
   const monthsCount = salesTimeframe === 'year' ? 12 : 6
   const monthlyLeadData = Array.from({ length: monthsCount }, (_, index) => {
@@ -407,9 +429,11 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-4 py-6">
-          <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-stone-600">Workspace</p>
-          <div className="space-y-1.5">
-            {navigation.map((item) => (
+          {navigationGroups.map((group, groupIndex) => (
+          <div key={group}>
+          <p className={`mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-stone-600 ${groupIndex ? 'mt-6' : ''}`}>{group}</p>
+          <div className="space-y-1">
+            {navigation.filter((item) => item.group === group).map((item) => (
               <NavLink
                 key={item.label}
                 to={item.path}
@@ -427,8 +451,10 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
               </NavLink>
             ))}
           </div>
+          </div>
+          ))}
 
-          <p className="mb-3 mt-8 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-stone-600">System</p>
+          <p className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-stone-600">System</p>
           <NavLink className={({ isActive }) => `flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium transition ${isActive ? 'bg-amber-400 text-stone-950' : 'text-stone-400 hover:bg-white/5 hover:text-white'}`} onClick={() => setSidebarOpen(false)} to="/settings">
             <Icon name="settings" className="h-[18px] w-[18px]" />
             Settings
@@ -437,13 +463,13 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
 
         <div className="m-4 rounded-2xl border border-white/10 bg-white/5 p-4">
           <div className="flex items-center gap-3">
-            <div className="grid h-10 w-10 place-items-center rounded-full bg-amber-400 text-sm font-bold text-stone-950">MA</div>
+            <div className="crm-profile-avatar grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-sm font-bold">{adminInitials}</div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-white">Main Admin</p>
-              <p className="truncate text-xs text-stone-500">{branding.companyEmail || 'Main administrator'}</p>
+              <p className="truncate text-sm font-semibold text-white">{adminName}</p>
+              <p className="truncate text-xs text-stone-500">Administrator</p>
             </div>
-            <button onClick={onLogout} className="rounded-lg px-2 py-1 text-[10px] font-bold text-stone-500 transition hover:bg-white/10 hover:text-white">
-              Logout
+            <button aria-label="Logout" title="Logout" onClick={onLogout} className="grid h-9 w-9 place-items-center rounded-xl text-stone-500 transition hover:bg-white/10 hover:text-white" type="button">
+              <Icon name="logout" className="h-[18px] w-[18px]" />
             </button>
           </div>
         </div>
@@ -469,13 +495,18 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
             </button>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-stone-950 sm:text-2xl">
-                {isDashboardHome ? 'Good morning, Admin' : activeModule?.label || 'Admin CRM'}
+                {isDashboardHome ? 'Dashboard' : activeModule?.label || 'Admin CRM'}
               </h1>
               <p className="hidden text-xs text-stone-500 sm:block">
-                {isDashboardHome ? 'Here’s what’s happening with your properties today.' : `Manage your ${activeModule?.label.toLowerCase() || 'workspace'} from here.`}
+                {isDashboardHome ? `${branding.companyName} · live overview` : `Manage your ${activeModule?.label.toLowerCase() || 'workspace'} from here.`}
               </p>
             </div>
           </div>
+          <form className="crm-top-search mx-4 hidden max-w-md flex-1 items-center gap-2 rounded-xl border border-stone-200 bg-white px-3.5 lg:flex" onSubmit={submitTopSearch} role="search">
+            <Icon name="search" className="h-4 w-4 shrink-0 text-stone-400" />
+            <input aria-label="Search leads" className="min-w-0 flex-1 bg-transparent py-2.5 text-sm outline-none" onChange={(event) => setTopSearch(event.target.value)} placeholder="Search leads by name, phone or project…" value={topSearch} />
+            <kbd className="hidden rounded-md border border-stone-200 px-1.5 py-0.5 text-[10px] font-semibold text-stone-400 xl:block">Enter</kbd>
+          </form>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <ThemeToggle />
             <label className="hidden items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 shadow-sm transition hover:border-amber-300 sm:flex">
@@ -556,6 +587,24 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
                 : <ModulePlaceholder module={activeModule} />
           ) : (
             <>
+          <section className="crm-hero mb-7" aria-label="Today at a glance">
+            <div className="crm-hero-copy">
+              <p className="crm-hero-date">{todayLabel}</p>
+              <h2>{greeting}, {adminName}</h2>
+              <p className="crm-hero-sub">Here is your business today across {dashboardProjects.length} project{dashboardProjects.length === 1 ? '' : 's'}.</p>
+              <div className="crm-hero-stats">
+                <button onClick={() => navigate(`/leads?date=${todayKey}`)} type="button"><b>{newLeadsToday}</b><span>New today</span></button>
+                <button onClick={() => navigate('/follow-ups')} type="button"><b>{followUpsDueToday}</b><span>Follow-ups due</span></button>
+                <button className={overdueFollowUpCount ? 'is-alert' : ''} onClick={() => navigate('/follow-ups')} type="button"><b>{overdueFollowUpCount}</b><span>Overdue</span></button>
+                <button onClick={() => navigate('/reports')} type="button"><b>{overallCloseRate}%</b><span>Close rate</span></button>
+              </div>
+            </div>
+            <div className="crm-hero-actions">
+              <button className="crm-hero-primary" onClick={() => setNewLeadOpen(true)} type="button"><Icon name="plus" className="h-4 w-4" /> Add new lead</button>
+              <button onClick={() => navigate('/follow-ups')} type="button"><Icon name="calendar" className="h-4 w-4" /> Today’s follow-ups</button>
+              <button onClick={() => navigate('/reports')} type="button"><Icon name="chart" className="h-4 w-4" /> Reports</button>
+            </div>
+          </section>
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard title="Total Leads" value={dashboardLeads.length} change="Live" icon="users" detail="Submitted through CRM forms" />
             <StatCard title="Active Projects" value={dashboardProjects.length} change="Live" icon="building" detail="With automatic CRM forms" />
@@ -644,10 +693,10 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
                   <tbody className="divide-y divide-stone-100">
                     {dashboardLeads.slice(0, 5).map((lead) => (
                       <tr key={lead.id} className="cursor-pointer text-xs transition hover:bg-amber-50/40" onClick={() => setSelectedLead(lead)}>
-                        <td className="px-6 py-4"><div className="flex items-center gap-3"><span className="grid h-8 w-8 place-items-center rounded-full bg-stone-100 text-[10px] font-bold text-stone-700">{lead.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</span><div><p className="font-bold text-stone-900">{lead.name}</p><p className="mt-0.5 text-[10px] text-stone-400">{lead.source}</p></div></div></td>
+                        <td className="px-6 py-4"><div className="flex items-center gap-3"><span aria-hidden="true" className={`crm-avatar crm-avatar--${statusTone(lead.status)}`}>{leadInitials(lead.name)}</span><div><p className="font-bold text-stone-900">{lead.name}</p><p className="mt-0.5 text-[10px] text-stone-400">{lead.source}</p></div></div></td>
                         <td className="px-4 py-4 font-medium text-stone-600">{lead.projectName}</td>
                         <td className="px-4 py-4 text-stone-600">{assistantNames[lead.assignedTo] || 'Unassigned'}</td>
-                        <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' ? 'bg-rose-600 text-white' : 'bg-amber-100 text-amber-800'}`}>{lead.status}</span></td>
+                        <td className="px-4 py-4"><span className={`crm-status crm-status--${statusTone(lead.status)}`}>{lead.status}</span></td>
                         <td className="px-4 py-4 text-stone-400"><span className="block">{new Date(lead.createdAt).toLocaleString()}</span>{lead.metaCreatedAt && <span className="mt-1 block text-[10px] text-blue-500">Meta: {new Date(lead.metaCreatedAt).toLocaleString()}</span>}</td>
                       </tr>
                     ))}

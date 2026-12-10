@@ -1,4 +1,5 @@
 import { resolveLeadPhone } from '../workflow'
+import { leadInitials, statusTone } from '../leadDisplay'
 
 function LeadTableRow({ lead, onOpen, selected = false, onSelect }) {
   const phone = resolveLeadPhone(lead)
@@ -9,9 +10,12 @@ function LeadTableRow({ lead, onOpen, selected = false, onSelect }) {
     >
       {onSelect && <td className="px-4 py-4" onClick={(event) => event.stopPropagation()}><input aria-label={`Select ${lead.name}`} type="checkbox" checked={selected} onChange={(event) => onSelect(lead.id, event.target.checked)} /></td>}
       <td className="px-6 py-4">
-        <button className="text-left" onClick={() => onOpen(lead)} type="button">
-          <span className="block font-bold text-stone-900">{lead.name}</span>
-          <span className="block text-xs text-stone-400">{lead.source || 'CRM Form'}</span>
+        <button className="flex items-center gap-3 text-left" onClick={() => onOpen(lead)} type="button">
+          <span aria-hidden="true" className={`crm-avatar crm-avatar--${statusTone(lead.status)}`}>{leadInitials(lead.name)}</span>
+          <span className="min-w-0">
+            <span className="block font-bold text-stone-900">{lead.name}</span>
+            <span className="block text-xs text-stone-400">{lead.source || 'CRM Form'}</span>
+          </span>
         </button>
       </td>
       <td className="px-4 py-4 text-stone-600">{lead.email || 'No email'}</td>
@@ -25,7 +29,7 @@ function LeadTableRow({ lead, onOpen, selected = false, onSelect }) {
         )}
       </td>
       <td className="px-4 py-4 text-stone-600">{lead.budget || 'Not specified'}</td>
-      <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' || lead.status === 'Closed' ? 'bg-rose-600 text-white' : 'bg-amber-100 text-amber-800'}`}>{lead.status}</span></td>
+      <td className="px-4 py-4"><span className={`crm-status crm-status--${statusTone(lead.status)}`}>{lead.status}</span></td>
       <td className="px-4 py-4"><span className={`rounded-lg px-2.5 py-1.5 text-xs font-bold ${lead.task === 'No Task' ? 'bg-stone-100 text-stone-500' : 'bg-blue-50 text-blue-700'}`}>{lead.task || 'Contact Lead'}</span></td>
       <td className="px-4 py-4 text-xs text-stone-400"><span className="block">CRM: {new Date(lead.createdAt).toLocaleString()}</span>{lead.metaCreatedAt && <span className="mt-1 block text-[10px] text-blue-500">Meta: {new Date(lead.metaCreatedAt).toLocaleString()}</span>}</td>
       <td className="px-4 py-4 text-right">
