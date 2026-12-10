@@ -38,16 +38,16 @@ const sbdCommercialAvenue = {
     Apartment: {
       rate: 20000,
       // Apartment areas per the floor plans, e.g. No. 105 1,048.82 and No. 104 1,800.12 sq ft.
-      sizes: [{ label: 'Apartment', sqft: 1049 }, { label: 'Large apartment', sqft: 1800 }],
+      sizes: [{ label: '1 Bed', sqft: 1049 }, { label: '2 Bed', sqft: 1800 }],
       image: `${base}/lounge-2.webp`,
-      highlight: 'Luxury apartments of approx. 1,050 – 1,800 sq ft above the avenue.',
+      highlight: '1 Bed (≈ 1,050 sq ft) and 2 Bed (≈ 1,800 sq ft) luxury apartments above the avenue.',
       points: ['12 ft ceilings, private balcony and light well', 'Lifts, separate apartment entrance', 'Rooftop gym, dining and laundry'],
     },
     'Furnished Apartment': {
       rate: 25000,
-      sizes: [{ label: 'Apartment', sqft: 1049 }, { label: 'Large apartment', sqft: 1800 }],
+      sizes: [{ label: '1 Bed', sqft: 1049 }, { label: '2 Bed', sqft: 1800 }],
       image: `${base}/bedroom-1.webp`,
-      highlight: 'Fully furnished apartments — move in or rent out from day one.',
+      highlight: 'Fully furnished 1 Bed and 2 Bed apartments — move in or rent out from day one.',
       points: ['Designer interiors, ready to use', '12 ft ceilings, private balcony', 'Rooftop gym, dining and laundry'],
     },
   },
@@ -66,8 +66,8 @@ const sbdCommercialAvenue = {
       subtitle: 'Answer 5 quick questions to get your personalised price plan.',
       options: [
         { value: 'Commercial Shop', hint: 'Double-height shop with mezzanine', image: `${base}/front.webp` },
-        { value: 'Apartment', hint: 'Approx. 1,050 – 1,800 sq ft', image: `${base}/lounge-2.webp` },
-        { value: 'Furnished Apartment', hint: 'Move-in ready, fully furnished', image: `${base}/bedroom-1.webp` },
+        { value: 'Apartment', hint: '1 Bed (≈ 1,050 sq ft) or 2 Bed (≈ 1,800 sq ft)', image: `${base}/lounge-2.webp` },
+        { value: 'Furnished Apartment', hint: '1 Bed or 2 Bed, move-in ready', image: `${base}/bedroom-1.webp` },
       ],
     },
     purpose: {
@@ -90,14 +90,14 @@ const sbdCommercialAvenue = {
         ],
         Apartment: [
           { value: 'Under 2 Crore' },
-          { value: '2 – 3 Crore', hint: 'Approx. 1,050 sq ft — about 2.1 Crore' },
-          { value: '3 – 4 Crore', hint: 'Approx. 1,800 sq ft — about 3.6 Crore' },
+          { value: '2 – 3 Crore', hint: '1 Bed, approx. 1,050 sq ft — about 2.1 Crore' },
+          { value: '3 – 4 Crore', hint: '2 Bed, approx. 1,800 sq ft — about 3.6 Crore' },
           { value: '4 Crore +', hint: 'Corner unit (+10%) or more than one unit' },
         ],
         'Furnished Apartment': [
           { value: 'Under 2.5 Crore' },
-          { value: '2.5 – 3.5 Crore', hint: 'Approx. 1,050 sq ft — about 2.6 Crore' },
-          { value: '3.5 – 5 Crore', hint: 'Approx. 1,800 sq ft — about 4.5 Crore' },
+          { value: '2.5 – 3.5 Crore', hint: '1 Bed, approx. 1,050 sq ft — about 2.6 Crore' },
+          { value: '3.5 – 5 Crore', hint: '2 Bed, approx. 1,800 sq ft — about 4.5 Crore' },
           { value: '5 Crore +', hint: 'Corner unit (+10%) or more than one unit' },
         ],
         default: ['Under 2 Crore', '2 – 3 Crore', '3 – 4 Crore', '4 Crore +'],
@@ -133,7 +133,7 @@ const sbdCommercialAvenue = {
     image: `${base}/lounge-2.webp`,
     points: [
       '90 apartments across 5 residential floors',
-      'Units of approx. 1,050 sq ft and approx. 1,800 sq ft',
+      '1 Bed (approx. 1,050 sq ft) and 2 Bed (approx. 1,800 sq ft) apartments, each bedroom with attached bath',
       '12 ft ceilings, private balcony and natural light well',
       'Separate apartment entrance and lobbies with lifts',
       'Fully furnished option available',
