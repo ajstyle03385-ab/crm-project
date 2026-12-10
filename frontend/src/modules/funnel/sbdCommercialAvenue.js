@@ -113,7 +113,8 @@ const sbdCommercialAvenue = {
     },
     timeline: {
       title: 'When are you planning to buy?',
-      options: ['This month', 'Within 1 – 3 months', 'Within 3 – 6 months', 'Just exploring'],
+      // 'Just exploring' must stay last: the last option scores a lead as Cold.
+      options: ['This month', 'Within 1 – 3 months', 'Within 3 – 6 months', 'Ready to move unit', 'Just exploring'],
     },
   },
 

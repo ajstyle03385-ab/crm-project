@@ -99,3 +99,13 @@ test('unit totals follow the payment plan rates and floor-plan areas', async () 
   assert.ok(inBand('9 – 11 Crore', shop[1].total))
   assert.equal(bookingRange('Under 6.5 Crore'), 'up to 1.95 Crore')
 })
+
+test('"Ready to move" is a timeline choice and never the Cold one', async () => {
+  const { scoreLead } = await import('../src/modules/funnel/leadScore.js')
+  const { default: funnel } = await import('../src/modules/funnel/sbdCommercialAvenue.js')
+  const options = funnel.questions.timeline.options
+  assert.ok(options.includes('Ready to move unit'))
+  assert.equal(options.at(-1), 'Just exploring')
+  assert.equal(scoreLead({ budgetIndex: 2, timelineIndex: options.indexOf('Ready to move unit'), timelineCount: options.length }), 'Warm')
+  assert.equal(scoreLead({ budgetIndex: 2, timelineIndex: options.indexOf('Just exploring'), timelineCount: options.length }), 'Cold')
+})
