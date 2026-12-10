@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { formatPkr, priceBreakdown } from './adTracking'
+import { unitTotals } from './leadScore'
 
 // Project details below the quiz. Every button leads back into the quiz — there are no exits.
 const container = 'mx-auto w-full max-w-6xl px-5 sm:px-8'
@@ -8,6 +9,54 @@ const heading = 'mt-3 font-serif text-3xl leading-tight text-[#14261b] sm:text-4
 
 function Check() {
   return <span aria-hidden="true" className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#c9a24a]/15 text-xs font-black text-[#a8832f]">✓</span>
+}
+
+// The official payment plan applied to every unit size on the floor plans.
+function PaymentPlanTable({ funnel, onStart }) {
+  const rows = Object.entries(funnel.units).flatMap(([type, unit]) => unitTotals(unit).map((size) => ({ type, ...size, plan: priceBreakdown({ rate: unit.rate, size: size.sqft, downPaymentPercent: funnel.downPaymentPercent }) })))
+  const cell = 'px-4 py-3.5 text-right whitespace-nowrap'
+  return (
+    <div className="overflow-hidden rounded-3xl border border-[#c9a24a]/30 bg-white shadow-xl shadow-stone-900/5">
+      {/* Phones: one card per unit */}
+      <div className="divide-y divide-stone-100 sm:hidden">
+        {rows.map((row) => (
+          <button className="block w-full p-4 text-left" key={`${row.type}-${row.sqft}`} onClick={() => onStart(row.type)} type="button">
+            <span className="flex items-baseline justify-between gap-3"><span className="font-bold text-[#14261b]">{row.type}</span><span className="shrink-0 whitespace-nowrap font-serif text-lg text-[#14261b]">{formatPkr(row.plan.total)}</span></span>
+            <span className="block text-xs text-stone-500">{row.label} · approx. {row.sqft.toLocaleString('en-PK')} sq ft</span>
+            <span className="mt-2 grid grid-cols-2 gap-2 text-xs">
+              <span className="rounded-lg bg-[#c9a24a]/10 p-2"><span className="block text-stone-500">Book with {funnel.downPaymentPercent}%</span><b className="text-[#a8832f]">{formatPkr(row.plan.down)}</b></span>
+              <span className="rounded-lg bg-stone-100 p-2"><span className="block text-stone-500">{funnel.possessionPercent}% later</span><b className="text-stone-800">{formatPkr(row.plan.atPossession)}</b></span>
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="hidden overflow-x-auto sm:block">
+        <table className="w-full min-w-[640px] text-sm">
+          <thead className="bg-[#14261b] text-[11px] uppercase tracking-[0.14em] text-[#e2c27a]">
+            <tr><th className="px-4 py-3.5 text-left">Unit</th><th className={cell}>Total price</th><th className={cell}>Book with {funnel.downPaymentPercent}%</th><th className={cell}>{funnel.possessionPercent}% at possession{funnel.instalmentsAvailable ? ' / instalments' : ''}</th></tr>
+          </thead>
+          <tbody className="divide-y divide-stone-100">
+            {rows.map((row) => {
+              const { plan } = row
+              return (
+                <tr className="hover:bg-[#faf7ef]" key={`${row.type}-${row.sqft}`}>
+                  <td className="px-4 py-3.5"><button className="text-left" onClick={() => onStart(row.type)} type="button"><span className="block font-bold text-[#14261b]">{row.type}</span><span className="text-xs text-stone-500">{row.label} · approx. {row.sqft.toLocaleString('en-PK')} sq ft</span></button></td>
+                  <td className={`${cell} font-bold text-[#14261b]`}>{formatPkr(plan.total)}</td>
+                  <td className={`${cell} font-bold text-[#a8832f]`}>{formatPkr(plan.down)}</td>
+                  <td className={`${cell} text-stone-700`}>{formatPkr(plan.atPossession)}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="grid gap-2 border-t border-stone-100 bg-[#fdfbf6] p-5 text-sm text-stone-600 sm:grid-cols-3">
+        <p><b className="text-[#14261b]">Instalments available.</b> Pay the remaining {funnel.possessionPercent}% in instalments — our consultant shares the schedule.</p>
+        <p><b className="text-[#14261b]">Full payment</b> in one go is also welcome.</p>
+        <p><b className="text-[#14261b]">Corner units +{funnel.cornerPremiumPercent}%.</b> Shop prices are on total area incl. mezzanine.</p>
+      </div>
+    </div>
+  )
 }
 
 function PriceCalculator({ funnel, onStart }) {
@@ -24,7 +73,7 @@ function PriceCalculator({ funnel, onStart }) {
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
           {funnel.rates.map((rate) => <button aria-pressed={rate.key === typeKey} className={`rounded-xl border px-3 py-3 text-left text-sm transition ${rate.key === typeKey ? 'border-[#1f3d2b] bg-[#1f3d2b] text-white' : 'border-stone-200 text-stone-700 hover:border-[#c9a24a]'}`} key={rate.key} onClick={() => choose(rate.key)} type="button"><span className="block font-bold">{rate.label}</span><span className={rate.key === typeKey ? 'text-[#e2c27a]' : 'text-stone-500'}>PKR {rate.rate.toLocaleString('en-PK')}/sq ft</span></button>)}
         </div>
-        <label className="mt-6 block text-sm font-bold text-stone-800" htmlFor="calc-size">2. Size (sq ft)</label>
+        <label className="mt-6 block text-sm font-bold text-stone-800" htmlFor="calc-size">2. Size (sq ft){typeKey === 'commercial' ? ' — total incl. mezzanine' : ''}</label>
         <div className="mt-3 flex items-center gap-4">
           <input aria-label="Size slider" className="h-2 flex-1 cursor-pointer accent-[#1f3d2b]" max={typeKey === 'commercial' ? 1800 : 2000} min={400} onChange={(event) => setSize(Number(event.target.value))} step={10} type="range" value={size} />
           <input className="w-28 rounded-xl border border-stone-300 px-3 py-2.5 text-right font-bold text-stone-900 outline-none focus:border-[#c9a24a]" id="calc-size" inputMode="numeric" max={5000} min={100} onChange={(event) => setSize(Number(event.target.value))} type="number" value={size} />
@@ -110,6 +159,8 @@ export default function ProjectDetails({ funnel, onStart }) {
               </article>
             ))}
           </div>
+          <div className="mt-14"><p className={eyebrow}>Payment plan</p><h3 className="mt-3 font-serif text-2xl text-[#14261b] sm:text-3xl">What each unit costs</h3><p className="mt-2 text-sm text-stone-500">Official rates × unit areas from the floor plans. Exact unit, size and final price are confirmed by our sales team.</p></div>
+          <div className="mt-6"><PaymentPlanTable funnel={funnel} onStart={onStart} /></div>
           <div className="mt-14"><p className={eyebrow}>Price calculator</p><h3 className="mt-3 font-serif text-2xl text-[#14261b] sm:text-3xl">How much do you need to book?</h3></div>
           <div className="mt-6"><PriceCalculator funnel={funnel} onStart={onStart} /></div>
         </div>
@@ -208,7 +259,7 @@ export default function ProjectDetails({ funnel, onStart }) {
         <img alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" loading="lazy" src={funnel.shops.image} />
         <div className={`${container} relative`}>
           <h2 className="font-serif text-3xl sm:text-5xl">Secure your unit with <span className="text-[#c9a24a]">{funnel.downPaymentPercent}%</span> today</h2>
-          <p className="mx-auto mt-4 max-w-xl text-stone-300">Answer 4 quick questions and get your personalised price plan.</p>
+          <p className="mx-auto mt-4 max-w-xl text-stone-300">Answer 5 quick questions and get your personalised price plan.</p>
           <button className="mt-8 rounded-xl bg-[#c9a24a] px-8 py-4 font-bold text-[#14261b]" onClick={() => onStart()} type="button">Get my price plan</button>
         </div>
       </section>

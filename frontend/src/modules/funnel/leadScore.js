@@ -41,7 +41,7 @@ export function parseBudgetBand(label) {
   const numbers = (String(label).match(/\d+(?:\.\d+)?/g) || []).map(Number)
   const unit = /lac|lakh/i.test(label) ? 100000 : 10000000
   if (!numbers.length) return [0, null]
-  if (/up to/i.test(label)) return [0, numbers[0] * unit]
+  if (/up to|under|below|less than/i.test(label)) return [0, numbers[0] * unit]
   if (/\+/.test(label) || numbers.length === 1) return [numbers[0] * unit, null]
   return [numbers[0] * unit, numbers[1] * unit]
 }
@@ -53,4 +53,9 @@ export function bookingRange(label, percent = 30) {
   if (!high) return `${short(low)}+`
   if (!low) return `up to ${short(high)}`
   return `${short(low)} – ${short(high)}`
+}
+
+// Unit total = official rate × floor-plan area (shops: ground floor + mezzanine).
+export function unitTotals(unit) {
+  return (unit?.sizes || []).map((size) => ({ ...size, total: unit.rate * size.sqft }))
 }

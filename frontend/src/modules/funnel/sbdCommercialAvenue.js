@@ -15,32 +15,37 @@ const sbdCommercialAvenue = {
   logo: `${base}/logo.png`,
   defaultImage: `${base}/hero-angle.webp`,
   rates: [
-    { key: 'commercial', label: 'Commercial Shop', rate: 80000, note: 'Double-height shops with mezzanine', defaultSize: 800 },
-    { key: 'apartment', label: 'Apartment', rate: 20000, note: 'Luxury apartment, unfurnished', defaultSize: 1048 },
-    { key: 'furnished', label: 'Furnished Apartment', rate: 25000, note: 'Move-in ready, fully furnished', defaultSize: 1048 },
+    { key: 'commercial', label: 'Commercial Shop', rate: 80000, note: 'Rate on total area incl. mezzanine', defaultSize: 1272 },
+    { key: 'apartment', label: 'Apartment', rate: 20000, note: 'Luxury apartment, unfurnished', defaultSize: 1049 },
+    { key: 'furnished', label: 'Furnished Apartment', rate: 25000, note: 'Move-in ready, fully furnished', defaultSize: 1049 },
   ],
   downPaymentPercent: 30,
   possessionPercent: 70,
   cornerPremiumPercent: 10,
+  // Confirmed by the company: instalment plans are offered; the schedule is shared by the sales team.
+  instalmentsAvailable: true,
 
   // Per unit type: rate from the payment plan, the picture shown once chosen, and what we tell the visitor.
   units: {
     'Commercial Shop': {
       rate: 80000,
+      // Total area per the floor plans (ground floor + mezzanine), e.g. Shop-04 837.99 and Shop-05 1,272.14 sq ft.
+      sizes: [{ label: 'Smaller shop', sqft: 838 }, { label: 'Typical shop', sqft: 1272 }],
       image: `${base}/front.webp`,
       highlight: 'Double-height shops (25 ft) with mezzanine, right on Main Boulevard.',
-      points: ['Approx. 800 sq ft ground floor + 470 sq ft mezzanine', 'Attached washroom in every shop', 'Covered 7 ft arcade and basement parking'],
+      points: ['Typical shop approx. 1,270 sq ft (800 ground + 470 mezzanine)', 'Attached washroom in every shop', 'Covered 7 ft arcade and basement parking'],
     },
     Apartment: {
       rate: 20000,
-      typicalSize: 1048,
+      // Apartment areas per the floor plans, e.g. No. 105 1,048.82 and No. 104 1,800.12 sq ft.
+      sizes: [{ label: 'Apartment', sqft: 1049 }, { label: 'Large apartment', sqft: 1800 }],
       image: `${base}/lounge-2.webp`,
       highlight: 'Luxury apartments of approx. 1,050 – 1,800 sq ft above the avenue.',
       points: ['12 ft ceilings, private balcony and light well', 'Lifts, separate apartment entrance', 'Rooftop gym, dining and laundry'],
     },
     'Furnished Apartment': {
       rate: 25000,
-      typicalSize: 1048,
+      sizes: [{ label: 'Apartment', sqft: 1049 }, { label: 'Large apartment', sqft: 1800 }],
       image: `${base}/bedroom-1.webp`,
       highlight: 'Fully furnished apartments — move in or rent out from day one.',
       points: ['Designer interiors, ready to use', '12 ft ceilings, private balcony', 'Rooftop gym, dining and laundry'],
@@ -51,14 +56,14 @@ const sbdCommercialAvenue = {
   purposeInsights: {
     'Run my own business': 'A 25 ft double-height shop front on Main Boulevard puts your brand in full view.',
     'To live in': 'Live at a DHA Multan address with basement parking and a rooftop gym.',
-    'Investment (value growth)': 'Book with only 30% now — the remaining 70% is due at possession.',
+    'Investment (value growth)': 'Book with only 30% now — the remaining 70% at possession, or in instalments.',
     'Rental income': 'Earn rent from a prime Main Boulevard address in DHA Multan.',
   },
 
   questions: {
     interest: {
       title: 'What are you looking for?',
-      subtitle: 'Answer 4 quick questions to get your personalised price plan.',
+      subtitle: 'Answer 5 quick questions to get your personalised price plan.',
       options: [
         { value: 'Commercial Shop', hint: 'Double-height shop with mezzanine', image: `${base}/front.webp` },
         { value: 'Apartment', hint: 'Approx. 1,050 – 1,800 sq ft', image: `${base}/lounge-2.webp` },
@@ -72,13 +77,39 @@ const sbdCommercialAvenue = {
         default: ['To live in', 'Investment (value growth)', 'Rental income'],
       },
     },
+    // Bands follow the real unit totals (rate × floor-plan area; corner units +10%), lowest band = below the cheapest unit.
     budget: {
       title: 'What is your total budget?',
-      subtitle: 'You pay only 30% to book — the remaining 70% at possession.',
+      subtitle: 'Book with 30% — the rest at possession or in instalments.',
       byInterest: {
-        'Commercial Shop': ['Up to 6 Crore', '6 – 8 Crore', '8 – 11 Crore', '11 Crore +'],
-        default: ['Up to 2 Crore', '2 – 3 Crore', '3 – 4 Crore', '4 Crore +'],
+        'Commercial Shop': [
+          { value: 'Under 6.5 Crore' },
+          { value: '6.5 – 9 Crore', hint: 'Smaller shop, approx. 840 sq ft — about 6.7 Crore' },
+          { value: '9 – 11 Crore', hint: 'Typical shop, approx. 1,270 sq ft — about 10.2 Crore' },
+          { value: '11 Crore +', hint: 'Corner shop (+10%) or more than one shop' },
+        ],
+        Apartment: [
+          { value: 'Under 2 Crore' },
+          { value: '2 – 3 Crore', hint: 'Approx. 1,050 sq ft — about 2.1 Crore' },
+          { value: '3 – 4 Crore', hint: 'Approx. 1,800 sq ft — about 3.6 Crore' },
+          { value: '4 Crore +', hint: 'Corner unit (+10%) or more than one unit' },
+        ],
+        'Furnished Apartment': [
+          { value: 'Under 2.5 Crore' },
+          { value: '2.5 – 3.5 Crore', hint: 'Approx. 1,050 sq ft — about 2.6 Crore' },
+          { value: '3.5 – 5 Crore', hint: 'Approx. 1,800 sq ft — about 4.5 Crore' },
+          { value: '5 Crore +', hint: 'Corner unit (+10%) or more than one unit' },
+        ],
+        default: ['Under 2 Crore', '2 – 3 Crore', '3 – 4 Crore', '4 Crore +'],
       },
+    },
+    payment: {
+      title: 'How would you like to pay?',
+      options: [
+        { value: '30% now, 70% at possession', hint: 'The standard payment plan' },
+        { value: 'Easy instalments', hint: 'Our consultant shares the instalment schedule' },
+        { value: 'Full payment at once', hint: 'Pay the total in one go' },
+      ],
     },
     timeline: {
       title: 'When are you planning to buy?',
@@ -92,7 +123,7 @@ const sbdCommercialAvenue = {
     points: [
       'Prime frontage on Main Boulevard, Iqbal Gate, DHA Multan',
       'Double-height shops (25 ft ceiling) with private mezzanine floor',
-      'Approx. 800 sq ft ground floor + 470 sq ft mezzanine (typical shop)',
+      'Typical shop approx. 1,270 sq ft: 800 sq ft ground floor + 470 sq ft mezzanine',
       'Attached washroom in every shop',
       'Covered 7 ft arcade walkway along the shop fronts',
       'Basement parking for customers and staff',
@@ -136,7 +167,9 @@ const sbdCommercialAvenue = {
     { key: 'rooftop', label: 'Rooftop', src: `${base}/plan-rooftop.jpg` },
   ],
   faqs: [
-    { q: 'How much do I pay to book a unit?', a: 'Book any unit with just 30% down payment. The remaining 70% is paid at possession.' },
+    { q: 'Do you offer instalments?', a: 'Yes. Book with 30% and our consultant will share the instalment schedule for your unit. You can also pay 70% at possession or pay in full.' },
+    { q: 'Is the mezzanine included in the shop price?', a: 'The shop rate of PKR 80,000 per sq ft applies to the total area — ground floor plus mezzanine. A typical shop of approx. 1,270 sq ft comes to about PKR 10.2 Crore.' },
+    { q: 'How much do I pay to book a unit?', a: 'Book any unit with just 30% down payment. The remaining 70% is paid at possession, or in instalments as agreed with our team.' },
     { q: 'What are the current rates?', a: 'Commercial shops are PKR 80,000 per sq ft, apartments PKR 20,000 per sq ft and furnished apartments PKR 25,000 per sq ft.' },
     { q: 'Are corner units priced differently?', a: 'Yes. Corner units carry 10% extra charges.' },
     { q: 'Where is the project located?', a: 'SBD K-73, Main Boulevard, Iqbal Gate, DHA Multan.' },

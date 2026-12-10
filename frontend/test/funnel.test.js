@@ -35,8 +35,9 @@ test('qualifying answers turn into Hot / Warm / Cold priority', async () => {
   assert.equal(scoreLead({ budgetIndex: 3, timelineIndex: 2 }), 'Warm')
   assert.equal(scoreLead({ budgetIndex: 3, timelineIndex: 3 }), 'Cold')
   const { default: funnel } = await import('../src/modules/funnel/sbdCommercialAvenue.js')
-  assert.equal(optionsFor(funnel.questions.budget, 'Commercial Shop')[0], 'Up to 6 Crore')
-  assert.equal(optionsFor(funnel.questions.budget, 'Apartment')[0], 'Up to 2 Crore')
+  assert.equal(optionsFor(funnel.questions.budget, 'Commercial Shop')[0].value, 'Under 6.5 Crore')
+  assert.equal(optionsFor(funnel.questions.budget, 'Apartment')[0].value, 'Under 2 Crore')
+  assert.equal(optionsFor(funnel.questions.budget, 'Furnished Apartment')[0].value, 'Under 2.5 Crore')
   assert.equal(optionsFor(funnel.questions.purpose, 'Furnished Apartment')[0], 'To live in')
 })
 
@@ -83,4 +84,18 @@ test('Meta receives the lead grade as Lead value and a HotLead/WarmLead/ColdLead
   assert.deepEqual(calls.map((call) => call.slice(0, 2)), [['track', 'Lead'], ['trackCustom', 'HotLead']])
   assert.equal(calls[0][2].value, 100)
   assert.equal(calls[0][2].lead_quality, 'Hot')
+})
+
+test('unit totals follow the payment plan rates and floor-plan areas', async () => {
+  const { unitTotals, bookingRange } = await import('../src/modules/funnel/leadScore.js')
+  const { default: funnel } = await import('../src/modules/funnel/sbdCommercialAvenue.js')
+  const shop = unitTotals(funnel.units['Commercial Shop'])
+  assert.deepEqual(shop.map((size) => size.total), [67040000, 101760000]) // 838 / 1,272 sq ft × 80,000 (mezzanine included)
+  assert.deepEqual(unitTotals(funnel.units.Apartment).map((size) => size.total), [20980000, 36000000])
+  assert.deepEqual(unitTotals(funnel.units['Furnished Apartment']).map((size) => size.total), [26225000, 45000000])
+  // Each unit falls into the budget band whose hint describes it.
+  const inBand = (label, amount) => { const [, high] = label.match(/(\d+(?:\.\d+)?) – (\d+(?:\.\d+)?)/).slice(1).map((n) => Number(n) * 1e7); const low = Number(label.match(/\d+(?:\.\d+)?/)[0]) * 1e7; return amount >= low && amount <= high }
+  assert.ok(inBand('6.5 – 9 Crore', shop[0].total))
+  assert.ok(inBand('9 – 11 Crore', shop[1].total))
+  assert.equal(bookingRange('Under 6.5 Crore'), 'up to 1.95 Crore')
 })

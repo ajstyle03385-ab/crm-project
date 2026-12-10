@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPublicLead } from '../../services/crmApi'
 import TurnstileWidget from '../leads/components/TurnstileWidget'
 import { formatPkr, trackCustomPixel, trackQualifiedLead } from './adTracking'
-import { bookingRange, isCustomAnswer, normalizePhone, optionValue, optionsFor, qualityLabel, scoreLead } from './leadScore'
+import { bookingRange, isCustomAnswer, unitTotals, normalizePhone, optionValue, optionsFor, qualityLabel, scoreLead } from './leadScore'
 
-const steps = ['interest', 'purpose', 'budget', 'timeline', 'contact']
-const progressKey = (slug) => `crm-funnel-progress:${slug}`
+const steps = ['interest', 'purpose', 'budget', 'payment', 'timeline', 'contact']
+// v2: the payment question was added, so progress saved by the older 5-step form is ignored.
+const progressKey = (slug) => `crm-funnel-progress:v2:${slug}`
 const pendingKey = (slug) => `crm-funnel-pending:${slug}`
 
 function readStored(key, maxAgeDays = 7) {
@@ -34,7 +35,8 @@ function OptionButton({ selected, onClick, children, image, hint }) {
 const otherPlaceholder = {
   interest: 'e.g. Office space, 2 shops together…',
   purpose: 'e.g. Showroom for my brand…',
-  budget: 'e.g. 1.5 Crore, or monthly instalments',
+  budget: 'e.g. 1.5 Crore',
+  payment: 'e.g. 50% now, rest in 12 months',
   timeline: 'e.g. After selling my house',
 }
 
@@ -61,13 +63,18 @@ function Insight({ children }) {
 
 function PlanSummary({ funnel, answers }) {
   const unit = funnel.units[answers.interest] || {}
+  const listedBudget = optionsFor(funnel.questions.budget, answers.interest).some((option) => optionValue(option) === answers.budget)
+  const payment = answers.payment || ''
+  const paysInFull = /full payment/i.test(payment)
   const rows = [
     ['Unit', answers.interest],
     ['Rate', unit.rate ? `PKR ${unit.rate.toLocaleString('en-PK')} / sq ft` : ''],
-    unit.typicalSize ? ['Starting from', `approx. ${formatPkr(unit.rate * unit.typicalSize)}`] : null,
+    ...unitTotals(unit).map((size) => [`${size.label} (≈ ${size.sqft.toLocaleString('en-PK')} sq ft)`, `approx. ${formatPkr(size.total)}`]),
+    unit.rate ? ['Corner units', `+${funnel.cornerPremiumPercent}%`] : null,
     ['Your budget', answers.budget],
-    [`Booking (${funnel.downPaymentPercent}%)`, answers.budget && /crore|lac|lakh/i.test(answers.budget) && /\d/.test(answers.budget) && !/month|instal/i.test(answers.budget) ? `approx. ${bookingRange(answers.budget, funnel.downPaymentPercent)}` : ''],
-    [`Remaining ${funnel.possessionPercent}%`, 'At possession'],
+    ['Payment', payment],
+    !paysInFull && listedBudget ? [`Booking (${funnel.downPaymentPercent}%)`, `approx. ${bookingRange(answers.budget, funnel.downPaymentPercent)}`] : null,
+    !paysInFull ? [`Remaining ${funnel.possessionPercent}%`, /instal/i.test(payment) ? 'In instalments' : 'At possession'] : null,
   ].filter((row) => row && row[1])
   return (
     <div className="mb-5 overflow-hidden rounded-2xl border border-[#c9a24a]/40">
@@ -83,7 +90,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
   const questions = funnel.questions
   const [saved] = useState(() => readStored(progressKey(projectSlug)))
   const [step, setStep] = useState(saved?.step || 0)
-  const [answers, setAnswers] = useState(saved?.answers || { interest: '', purpose: '', budget: '', timeline: '' })
+  const [answers, setAnswers] = useState(saved?.answers || { interest: '', purpose: '', budget: '', payment: '', timeline: '' })
   const [contact, setContact] = useState({ name: '', phone: '', email: '', note: '', ...(saved?.contact || {}) })
   // A lead that could not be sent stays on this device until it reaches the CRM.
   const [pending, setPending] = useState(() => readStored(pendingKey(projectSlug), 30)?.payload || null)
@@ -171,7 +178,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
     if (!phone) { setError('Please check your mobile number, e.g. 0300 1234567 (overseas: +44 7700 900123).'); return }
     const email = contact.email.trim().toLowerCase()
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setError('Please check your email address, or leave it empty.'); return }
-    const budgetOptions = optionsFor(questions.budget, answers.interest)
+    const budgetOptions = optionsFor(questions.budget, answers.interest).map(optionValue)
     const quality = scoreLead({ budgetIndex: budgetOptions.indexOf(answers.budget), timelineIndex: questions.timeline.options.indexOf(answers.timeline), timelineCount: questions.timeline.options.length })
     setAutoSend(true)
     setPending({
@@ -180,9 +187,10 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
       ...(contact.email.trim() ? { email: contact.email.trim().toLowerCase() } : {}),
       propertyType: answers.interest,
       budget: answers.budget,
-      message: `${qualityLabel[quality]} lead · ${answers.interest} · ${answers.purpose} · Budget ${answers.budget} · Buying: ${answers.timeline}${contact.note.trim() ? ` · Note: ${contact.note.trim()}` : ''}`,
+      message: `${qualityLabel[quality]} lead · ${answers.interest} · ${answers.purpose} · Budget ${answers.budget} · Pay: ${answers.payment} · Buying: ${answers.timeline}${contact.note.trim() ? ` · Note: ${contact.note.trim()}` : ''}`,
       'Lead quality': quality,
       Purpose: answers.purpose,
+      'Payment preference': answers.payment,
       'Buying timeline': answers.timeline,
       ...(contact.note.trim() ? { 'Visitor note': contact.note.trim().slice(0, 500) } : {}),
       pageurl: window.location.href.slice(0, 300),
@@ -194,10 +202,17 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
   const progress = Math.round(((step + 1) / steps.length) * 100)
   const question = questions[key]
   const unit = funnel.units[answers.interest]
+  const totals = unitTotals(unit)
+  const totalRange = totals.length ? `approx. ${formatPkr(Math.min(...totals.map((size) => size.total)))} – ${formatPkr(Math.max(...totals.map((size) => size.total)))}` : ''
+  const paymentInsight = /full payment/i.test(answers.payment) ? (totalRange ? `${answers.interest} total: ${totalRange}, depending on size (corner units +${funnel.cornerPremiumPercent}%).` : '')
+    : /instal/i.test(answers.payment) ? 'Instalment plans are available — our consultant will share the schedule for your unit.'
+      : /possession/i.test(answers.payment) ? `Pay ${funnel.downPaymentPercent}% to book; the remaining ${funnel.possessionPercent}% is due at possession.`
+        : ''
   const insight = key === 'purpose' ? unit?.highlight
     : key === 'budget' ? funnel.purposeInsights[answers.purpose]
-      : key === 'timeline' && answers.budget && !isCustomAnswer(questions.budget, answers.interest, answers.budget) ? `With a ${answers.budget} budget, your booking amount is approx. ${bookingRange(answers.budget, funnel.downPaymentPercent)} (${funnel.downPaymentPercent}%).`
-        : ''
+      : key === 'payment' && answers.budget && !isCustomAnswer(questions.budget, answers.interest, answers.budget) ? `With a ${answers.budget} budget, your booking amount is approx. ${bookingRange(answers.budget, funnel.downPaymentPercent)} (${funnel.downPaymentPercent}%).`
+        : key === 'timeline' ? paymentInsight
+          : ''
   const busy = sending || (Boolean(pending) && autoSend)
 
   return (
