@@ -295,3 +295,123 @@
   .crm-theme::before { display: none; }
   .crm-theme .bg-white { background: #fff !important; box-shadow: none !important; }
 }
+
+/* =====================================================================
+ * Workspace v2 — premium light workspace.
+ * Plus Jakarta Sans, a bright frosted sidebar, colour-coded stat cards
+ * and a gradient hero card. Same layout, clearer and more confident.
+ * ===================================================================== */
+.crm-theme {
+  font-family: 'Plus Jakarta Sans', 'Segoe UI', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  font-feature-settings: 'cv11', 'ss01';
+  --crm-canvas: #eef1fb;
+}
+.crm-theme :is(h1, h2, h3) { letter-spacing: -0.025em; }
+.crm-theme :is(.text-3xl, .text-2xl, .text-4xl) { font-variant-numeric: tabular-nums; }
+.crm-theme::before {
+  background:
+    radial-gradient(44% 48% at 16% 4%, var(--crm-glow-1), transparent 70%),
+    radial-gradient(38% 44% at 92% 10%, var(--crm-glow-2), transparent 70%),
+    radial-gradient(44% 50% at 76% 96%, var(--crm-glow-3), transparent 70%),
+    radial-gradient(32% 40% at 6% 88%, var(--crm-glow-2), transparent 70%),
+    linear-gradient(180deg, #f3f4ff 0%, #eef1fb 45%, #f1eefb 100%);
+}
+[data-theme='dark'] .crm-theme::before {
+  background:
+    radial-gradient(44% 48% at 16% 4%, var(--crm-glow-1), transparent 70%),
+    radial-gradient(38% 44% at 92% 10%, var(--crm-glow-2), transparent 70%),
+    radial-gradient(44% 50% at 76% 96%, var(--crm-glow-3), transparent 70%),
+    linear-gradient(180deg, #0c0e1d, #0a0c18);
+}
+
+/* ---------- Bright frosted sidebar (light mode) ---------- */
+html:not([data-theme='dark']) .crm-theme aside.fixed {
+  background-color: rgb(255 255 255 / 62%);
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 55%), rgb(246 245 255 / 40%));
+  border-right: 1px solid rgb(255 255 255 / 85%);
+  box-shadow: inset -1px 0 0 rgb(92 96 160 / 10%), 20px 0 60px -40px rgb(64 56 160 / 35%);
+  color: #3b4259;
+}
+html:not([data-theme='dark']) .crm-theme aside.fixed :is(.text-white, .text-stone-300, .text-stone-400) { color: #3b4259; }
+html:not([data-theme='dark']) .crm-theme aside.fixed p.text-white { color: #151a2e; }
+html:not([data-theme='dark']) .crm-theme aside.fixed :is(.text-stone-500, .text-stone-600) { color: #8189a3; }
+html:not([data-theme='dark']) .crm-theme aside.fixed .text-amber-400 { color: var(--crm-primary); }
+html:not([data-theme='dark']) .crm-theme aside.fixed .border-white\/10 { border-color: rgb(92 96 160 / 10%); }
+html:not([data-theme='dark']) .crm-theme aside.fixed nav a svg { color: #8a90ab; transition: color 200ms ease; }
+html:not([data-theme='dark']) .crm-theme aside.fixed nav a:not([aria-current='page']):hover { background: rgb(91 84 224 / 8%); color: #1e2340; }
+html:not([data-theme='dark']) .crm-theme aside.fixed nav a:not([aria-current='page']):hover svg { color: var(--crm-primary); }
+html:not([data-theme='dark']) .crm-theme aside.fixed .bg-white\/10 { background: rgb(91 84 224 / 10%); color: var(--crm-primary); }
+html:not([data-theme='dark']) .crm-theme aside.fixed .bg-white\/5 { background: rgb(255 255 255 / 70%); border-color: rgb(255 255 255 / 90%); box-shadow: 0 0 0 1px rgb(92 96 160 / 8%), 0 8px 24px -12px rgb(64 56 160 / 25%); }
+html:not([data-theme='dark']) .crm-theme aside.fixed button:is(.hover\:bg-white\/10):hover { background: rgb(225 29 72 / 8%); color: #be123c; }
+.crm-theme aside.fixed [aria-current='page'],
+html:not([data-theme='dark']) .crm-theme aside.fixed [aria-current='page'] {
+  background: linear-gradient(135deg, var(--crm-primary-2), var(--crm-primary));
+  border-color: transparent;
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 10px 24px -10px rgb(91 84 224 / 70%);
+}
+.crm-theme aside.fixed [aria-current='page'] svg,
+html:not([data-theme='dark']) .crm-theme aside.fixed nav a[aria-current='page'] svg { color: #fff; }
+.crm-theme aside.fixed [aria-current='page'] :is(.bg-stone-950, .bg-white\/10) { background: rgb(255 255 255 / 22%); color: #fff; }
+.crm-theme aside.fixed nav > p { font-size: 10.5px; letter-spacing: 0.16em; font-weight: 700; }
+
+/* ---------- Top bar ---------- */
+html:not([data-theme='dark']) .crm-theme .crm-topbar { background: rgb(243 244 255 / 50%); border-bottom-color: rgb(255 255 255 / 70%); }
+.crm-theme .crm-topbar h1 { font-size: clamp(18px, 2.1vw, 25px); font-weight: 800; }
+
+/* ---------- Colour-coded stat cards ---------- */
+.crm-theme .crm-stat-card { --tone: 91 84 224; --tone-2: 138 108 243; padding: 22px; }
+.crm-theme .crm-stat-card:nth-child(4n + 2) { --tone: 14 140 214; --tone-2: 70 190 255; }
+.crm-theme .crm-stat-card:nth-child(4n + 3) { --tone: 16 160 110; --tone-2: 60 205 150; }
+.crm-theme .crm-stat-card:nth-child(4n + 4) { --tone: 226 120 30; --tone-2: 250 175 70; }
+.crm-theme .crm-stat-card::before { display: none; }
+.crm-theme .crm-stat-card::after {
+  content: '';
+  position: absolute;
+  top: -40%;
+  right: -25%;
+  width: 70%;
+  height: 120%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(var(--tone) / 16%), transparent);
+  pointer-events: none;
+}
+.crm-theme .crm-stat-card > div:first-child > div:first-child {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgb(var(--tone-2)), rgb(var(--tone)));
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%), 0 8px 18px -8px rgb(var(--tone) / 70%);
+}
+.crm-theme .crm-stat-card p.text-3xl { font-size: 34px; font-weight: 800; letter-spacing: -0.03em; }
+
+/* ---------- Gradient hero card (Lead pipeline) ---------- */
+.crm-theme main article[class~='bg-[#171714]'] {
+  position: relative;
+  overflow: hidden;
+  background-color: #2a2477;
+  background-image:
+    radial-gradient(70% 60% at 100% 0%, rgb(120 200 255 / 35%), transparent 60%),
+    radial-gradient(60% 60% at 0% 100%, rgb(255 140 200 / 22%), transparent 60%),
+    linear-gradient(150deg, #5b54e0, #3a2f9e 55%, #241d66);
+  border: 1px solid rgb(255 255 255 / 18%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 24px 60px -24px rgb(64 52 190 / 70%);
+}
+.crm-theme main article[class~='bg-[#171714]'] :is(.text-stone-300, .text-stone-500) { color: rgb(255 255 255 / 75%); }
+.crm-theme main article[class~='bg-[#171714]'] .text-amber-400 { color: #fff; background: rgb(255 255 255 / 16%); padding: 4px 10px; border-radius: 999px; }
+.crm-theme main article[class~='bg-[#171714]'] .bg-white\/10 { background: rgb(255 255 255 / 16%); }
+.crm-theme main article[class~='bg-[#171714]'] button { border-radius: 10px; transition: opacity 200ms ease; }
+.crm-theme main article[class~='bg-[#171714]'] button:hover { opacity: 0.85; transform: none; }
+
+/* ---------- Tables and lists ---------- */
+.crm-theme thead th { font-size: 11px; letter-spacing: 0.08em; font-weight: 700; }
+.crm-theme tbody td { padding-top: 16px; padding-bottom: 16px; }
+.crm-theme tbody tr:hover { background-color: rgb(91 84 224 / 5%); }
+.crm-theme td span.rounded-full.grid { background: linear-gradient(135deg, #e7e4ff, #d6e9ff); color: #3a33a8; }
+
+/* Headings inside cards read as section titles. */
+.crm-theme :is(article, section) > div h2.text-lg,
+.crm-theme :is(article, section) h2.text-lg,
+.crm-theme :is(article, section) h3.text-lg { font-weight: 800; }
+.crm-theme h2.text-2xl { font-weight: 800; }
