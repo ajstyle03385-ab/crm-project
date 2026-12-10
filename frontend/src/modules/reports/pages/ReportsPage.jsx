@@ -17,6 +17,9 @@ const badgeTones = {
   stone: 'bg-stone-100 text-stone-700 border-stone-200',
 }
 
+// 'Lost' and 'Closed' (closed without a sale) are shown together as Lost / Closed across the CRM.
+const isLostLead = (lead) => ['Lost', 'Closed'].includes(lead.status)
+
 function parseSaleAmount(value) {
   const normalized = String(value || '').toLowerCase().replace(/,/g, '').replace(/pkr|rs\.?/g, '').trim()
   const number = Number.parseFloat(normalized)
@@ -126,6 +129,7 @@ function ReportsPage() {
   const overdue = scheduled.filter((lead) => new Date(lead.followUpAt) < now && !['Closed', 'Sale Closed', 'Lost'].includes(lead.status))
   const pipeline = filteredLeads.filter(isPipelineLead)
   const closed = filteredLeads.filter((lead) => lead.status === 'Sale Closed')
+  const lost = filteredLeads.filter(isLostLead)
   const totalRevenue = closed.reduce((total, lead) => total + parseSaleAmount(lead.saleAmount), 0)
   const rated = filteredLeads.filter((lead) => lead.rating > 0)
   const averageRating = rated.length ? (rated.reduce((total, lead) => total + lead.rating, 0) / rated.length).toFixed(1) : '0.0'
@@ -183,6 +187,7 @@ function ReportsPage() {
       pipeline: projectLeads.filter(isPipelineLead).length,
       followUps: projectLeads.filter(isScheduledLead).length,
       closed: projectLeads.filter((lead) => lead.status === 'Sale Closed').length,
+      lost: projectLeads.filter(isLostLead).length,
     }
   }).filter((project) => project.total > 0).sort((first, second) => second.total - first.total)
 
@@ -233,7 +238,7 @@ function ReportsPage() {
         <button className="text-left text-xs font-bold text-amber-700 xl:col-start-7" onClick={resetFilters} type="button">Reset filters</button>
       </div>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <MetricCard detail="Matching selected filters" label="Total leads" value={filteredLeads.length} />
         <MetricCard
           detail={overallResponseSummary.responseScore >= 75 ? 'Fast response (Jaldi)' : overallResponseSummary.responseScore >= 50 ? 'On-time response' : 'Slow / late response'}
@@ -251,6 +256,7 @@ function ReportsPage() {
         <MetricCard detail="With a next contact date" label="Follow-ups" tone="blue" value={scheduled.length} />
         <MetricCard detail="No follow-up scheduled" label="Pipeline" tone="stone" value={pipeline.length} />
         <MetricCard detail="Successfully converted" label="Sales closed" tone="emerald" value={closed.length} />
+        <MetricCard detail={`${filteredLeads.length ? Math.round((lost.length / filteredLeads.length) * 100) : 0}% of leads · Lost / Closed without a sale`} label="Lost leads" tone="rose" value={lost.length} />
         <MetricCard detail={`${rated.length} rated leads · ${averageRating}/5 avg`} label="Revenue" tone="emerald" value={formatRevenue(totalRevenue, branding.currency)} />
       </div>
 
@@ -346,11 +352,11 @@ function ReportsPage() {
           <p className="mt-1 text-xs text-stone-500">Lead workload and outcomes grouped by project.</p>
         </div>
         <div aria-labelledby="project-performance-caption" className="overflow-x-auto" role="region" tabIndex={0}>
-          <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="bg-stone-50 text-[10px] uppercase tracking-wider text-stone-400"><tr><th className="px-5 py-3" scope="col">Project</th><th className="px-4 py-3" scope="col">Total leads</th><th className="px-4 py-3" scope="col">Pipeline</th><th className="px-4 py-3" scope="col">Follow-ups</th><th className="px-4 py-3" scope="col">Closed</th><th className="px-4 py-3" scope="col">Close rate</th></tr></thead>
+          <table className="w-full min-w-[860px] text-left text-sm">
+            <thead className="bg-stone-50 text-[10px] uppercase tracking-wider text-stone-400"><tr><th className="px-5 py-3" scope="col">Project</th><th className="px-4 py-3" scope="col">Total leads</th><th className="px-4 py-3" scope="col">Pipeline</th><th className="px-4 py-3" scope="col">Follow-ups</th><th className="px-4 py-3" scope="col">Sales closed</th><th className="px-4 py-3" scope="col">Close rate</th><th className="px-4 py-3" scope="col">Lost</th><th className="px-4 py-3" scope="col">Lost rate</th></tr></thead>
             <tbody className="divide-y divide-stone-100">
-              {projectRows.map((project) => <tr key={project.id}><th className="px-5 py-4 font-bold text-stone-900" scope="row">{project.name}</th><td className="px-4 py-4">{project.total}</td><td className="px-4 py-4">{project.pipeline}</td><td className="px-4 py-4">{project.followUps}</td><td className="px-4 py-4 font-bold text-rose-600">{project.closed}</td><td className="px-4 py-4">{Math.round((project.closed / project.total) * 100)}%</td></tr>)}
-              {projectRows.length === 0 && <tr><td className="px-5 py-10 text-center text-stone-400" colSpan="6">No project data matches these filters.</td></tr>}
+              {projectRows.map((project) => <tr key={project.id}><th className="px-5 py-4 font-bold text-stone-900" scope="row">{project.name}</th><td className="px-4 py-4">{project.total}</td><td className="px-4 py-4">{project.pipeline}</td><td className="px-4 py-4">{project.followUps}</td><td className="px-4 py-4 font-bold text-emerald-700">{project.closed}</td><td className="px-4 py-4">{Math.round((project.closed / project.total) * 100)}%</td><td className="px-4 py-4 font-bold text-rose-600">{project.lost}</td><td className="px-4 py-4">{Math.round((project.lost / project.total) * 100)}%</td></tr>)}
+              {projectRows.length === 0 && <tr><td className="px-5 py-10 text-center text-stone-400" colSpan="8">No project data matches these filters.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -369,7 +375,7 @@ function ReportsPage() {
         </div>
       </article>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <article className="rounded-2xl border border-rose-200 bg-white p-5 shadow-sm">
           <h3 className="text-lg font-bold text-stone-950">Overdue follow-ups</h3>
           <div className="mt-4 space-y-3">
@@ -382,6 +388,13 @@ function ReportsPage() {
           <div className="mt-4 space-y-3">
             {closed.slice(0, 8).map((lead) => <div className="rounded-xl bg-emerald-50 p-3" key={lead.id}><div className="flex items-center justify-between gap-3"><p className="text-sm font-bold text-stone-900">{lead.name}</p><span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[9px] font-bold text-white">Sale Closed</span></div><p className="mt-1 text-xs text-stone-500">{lead.projectName} · {lead.saleProperty}</p><p className="mt-2 text-sm font-bold text-emerald-800">{lead.saleAmount || 'Amount not specified'}</p><p className="mt-1 text-[10px] text-stone-600">Closed by: {lead.saleClosedByName || 'Admin'} · Commission: {lead.saleCommission || '0%'} · Payment: {lead.salePaymentStatus || 'Not specified'}</p></div>)}
             {closed.length === 0 && <p className="py-8 text-center text-sm text-stone-400">No closed sales for these filters.</p>}
+          </div>
+        </article>
+        <article className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+          <h3 className="text-lg font-bold text-stone-950">Recently lost</h3>
+          <div className="mt-4 space-y-3">
+            {lost.slice(0, 8).map((lead) => <div className="rounded-xl bg-rose-50 p-3" key={lead.id}><div className="flex items-center justify-between gap-3"><p className="text-sm font-bold text-stone-900">{lead.name}</p><span className="rounded-full bg-rose-600 px-2 py-0.5 text-[9px] font-bold text-white">{lead.status}</span></div><p className="mt-1 text-xs text-stone-500">{lead.projectName}{assistantNames[lead.assignedTo] ? ` · ${assistantNames[lead.assignedTo]}` : ''}</p><p className="mt-2 break-words text-xs text-rose-800">Reason: {lead.closeReason || lead.lastContactNote || 'Not specified'}</p></div>)}
+            {lost.length === 0 && <p className="py-8 text-center text-sm text-stone-400">No lost leads for these filters.</p>}
           </div>
         </article>
       </div>

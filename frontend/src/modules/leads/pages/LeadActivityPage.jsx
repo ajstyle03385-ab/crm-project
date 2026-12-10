@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getAssistants } from '../../../services/crmApi'
+import { getAssistants, getProjects } from '../../../services/crmApi'
 import LeadDetailsModal from '../components/LeadDetailsModal'
 import LeadPagination from '../components/LeadPagination'
 import useLeadPage from '../../../hooks/useLeadPage'
@@ -11,7 +11,7 @@ import { exportTimezone } from '../leadExport'
 import { isFinishedLead, isScheduledLead, canCloseSale } from '../workflow'
 
 const statuses = ['No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost / Closed']
-const emptyFilters = { status: '', assistant: '', minUpdates: '', sort: '', query: '', from: '', to: '' }
+const emptyFilters = { status: '', assistant: '', project: '', minUpdates: '', sort: '', query: '', from: '', to: '' }
 const updateOptions = [2, 3, 5, 10]
 const formatDate = (value) => value && Number.isFinite(new Date(value).getTime()) ? new Date(value).toLocaleString() : 'Not recorded'
 
@@ -19,6 +19,7 @@ function LeadActivityPage({ onLeadUpdated }) {
   const { branding } = useBranding()
   const timezone = exportTimezone(branding.timezone)
   const [assistants, setAssistants] = useState([])
+  const [projects, setProjects] = useState([])
   const [selectedLead, setSelectedLead] = useState(null)
   const [reopening, setReopening] = useState(false)
   const [leadMode, setLeadMode] = useState('full')
@@ -30,6 +31,7 @@ function LeadActivityPage({ onLeadUpdated }) {
   useEffect(() => {
     let active = true
     getAssistants().then((result) => { if (active) setAssistants(result.users) }).catch((requestError) => { if (active) setAssistantError(requestError.message) })
+    getProjects().then((result) => { if (active) setProjects(result.projects || []) }).catch(() => {})
     return () => { active = false }
   }, [])
 
@@ -67,6 +69,12 @@ function LeadActivityPage({ onLeadUpdated }) {
             {assistants.map((assistant) => <option key={assistant.id} value={assistant.id}>{assistant.name}{assistant.isActive ? '' : ' (disabled)'}</option>)}
           </select>
         </label>
+        <label className="text-xs font-bold text-stone-600">Project
+          <select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-normal outline-none focus:border-amber-500" onChange={(event) => updateFilter('project', event.target.value)} value={filters.project}>
+            <option value="">All projects</option>
+            {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+          </select>
+        </label>
         <label className="text-xs font-bold text-stone-600">Number of updates
           <select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-normal outline-none focus:border-amber-500" onChange={(event) => updateFilter('minUpdates', event.target.value)} value={filters.minUpdates}>
             <option value="">Any number</option>
@@ -91,7 +99,7 @@ function LeadActivityPage({ onLeadUpdated }) {
       {loading ? <p className="mt-6 text-sm text-stone-500">Loading lead activity...</p> : filteredLeads.length === 0 ? (
         <div className="mt-6 rounded-2xl border border-dashed border-stone-300 bg-white px-6 py-16 text-center">
           <p className="text-lg font-bold text-stone-950">{hasFilters ? 'No leads match these filters' : 'No lead activity yet'}</p>
-          <p className="mt-2 text-sm text-stone-500">{hasFilters ? 'Try another status, assistant or search term.' : 'Updated leads appear here with their latest notes and next steps.'}</p>
+          <p className="mt-2 text-sm text-stone-500">{hasFilters ? 'Try another status, assistant, project or search term.' : 'Updated leads appear here with their latest notes and next steps.'}</p>
           {hasFilters && <button className="mt-4 rounded-xl bg-stone-950 px-4 py-3 text-sm font-bold text-white" onClick={() => setFilters(emptyFilters)} type="button">Show all updated leads</button>}
         </div>
       ) : <div className="mt-6 space-y-4">

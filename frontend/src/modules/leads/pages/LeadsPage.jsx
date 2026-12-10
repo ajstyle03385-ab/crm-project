@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { getAssistants, getLeadListOptions, getLeadsForExport } from '../../../services/crmApi'
+import { getAssistants, getLeadListOptions, getLeadsForExport, getProjects } from '../../../services/crmApi'
 import LeadDetailsModal from '../components/LeadDetailsModal'
 import LeadTableRow from '../components/LeadTableRow'
 import LeadPagination from '../components/LeadPagination'
@@ -18,6 +18,7 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
   const [error, setError] = useState('')
   const [selectedLead, setSelectedLead] = useState(null)
   const [assistants, setAssistants] = useState([])
+  const [projects, setProjects] = useState([])
   const [filters, setFilters] = useState({ query: '', status: '', source: '', assistant: '' })
   const [searchParams, setSearchParams] = useSearchParams()
   const projectFilter = searchParams.get('project') || ''
@@ -30,7 +31,7 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
   const pageFilters = { ...filters, project: projectFilter, date: dateFilter, receivedFrom, receivedTo, timezone: timezoneFilter || Intl.DateTimeFormat().resolvedOptions().timeZone }
   const { leads, loading, error: loadError, pagination, setPage, refresh } = useLeadPage({ ...pageFilters, pageSize: 10 }, refreshKey)
   const filteredLeads = leads
-  const filteredProjectName = leads.find((lead) => lead.projectId === projectFilter)?.projectName || ''
+  const filteredProjectName = projects.find((project) => project.id === projectFilter)?.name || leads.find((lead) => lead.projectId === projectFilter)?.projectName || ''
   const selectedDateLabel = dateFilter ? new Date(`${dateFilter}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
 
   const exportFilteredLeads = async () => {
@@ -75,6 +76,7 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
     let active = true
     getAssistants().then((result) => { if (active) setAssistants(result.users) }).catch(() => {})
     getLeadListOptions().then((result) => { if (active) setSources(result.sources) }).catch(() => {})
+    getProjects().then((result) => { if (active) setProjects(result.projects || []) }).catch(() => {})
     return () => { active = false }
   }, [refreshKey])
 
@@ -86,11 +88,12 @@ function LeadsPage({ refreshKey = 0, onLeadUpdated }) {
         <div><h2 className="text-2xl font-bold text-stone-950">CRM Leads</h2><p className="mt-1 text-sm text-stone-500">Every public project form submission appears here.</p></div>
         <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{pagination.total} leads</span>
       </div>
-      <div className="grid gap-3 border-b border-stone-100 bg-stone-50/60 p-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 border-b border-stone-100 bg-stone-50/60 p-4 sm:grid-cols-2 xl:grid-cols-6">
         <input aria-label="Search leads" className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm outline-none focus:border-amber-500 xl:col-span-2" onChange={(event) => setFilters((current) => ({ ...current, query: event.target.value }))} placeholder="Search name, phone, email or project..." value={filters.query} />
         <select aria-label="Filter by status" className="rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm outline-none focus:border-amber-500" onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))} value={filters.status}><option value="">All statuses</option>{['New', 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost'].map((status) => <option key={status}>{status}</option>)}</select>
         <select aria-label="Filter by source" className="rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm outline-none focus:border-amber-500" onChange={(event) => setFilters((current) => ({ ...current, source: event.target.value }))} value={filters.source}><option value="">All sources</option>{sources.map((source) => <option key={source}>{source}</option>)}</select>
         <select aria-label="Filter by assistant" className="rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm outline-none focus:border-amber-500" onChange={(event) => setFilters((current) => ({ ...current, assistant: event.target.value }))} value={filters.assistant}><option value="">All assistants</option><option value="unassigned">Unassigned</option>{assistants.map((assistant) => <option key={assistant.id} value={assistant.id}>{assistant.name}</option>)}</select>
+        <select aria-label="Filter by project" className="rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm outline-none focus:border-amber-500" onChange={(event) => { const nextParams = new URLSearchParams(searchParams); if (event.target.value) nextParams.set('project', event.target.value); else nextParams.delete('project'); setSearchParams(nextParams) }} value={projectFilter}><option value="">All projects</option>{projectFilter && !projects.some((project) => project.id === projectFilter) && <option value={projectFilter}>{filteredProjectName || 'Selected project'}</option>}{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select>
       </div>
       {hasActiveFilters && <div className="flex justify-end border-b border-stone-100 px-4 py-3">
         <button className="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50" disabled={loading || exporting || pagination.total === 0} onClick={exportFilteredLeads} type="button">{exporting ? 'Exporting...' : `Export CSV (${pagination.total})`}</button>
