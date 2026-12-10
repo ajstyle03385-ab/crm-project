@@ -50,8 +50,7 @@ function PaymentPlanTable({ funnel, onStart }) {
           </tbody>
         </table>
       </div>
-      <div className="grid gap-2 border-t border-stone-100 bg-[#fdfbf6] p-5 text-sm text-stone-600 sm:grid-cols-3">
-        <p><b className="text-[#14261b]">Instalments available.</b> Pay the remaining {funnel.possessionPercent}% in instalments — our consultant shares the schedule.</p>
+      <div className="grid gap-2 border-t border-stone-100 bg-[#fdfbf6] p-5 text-sm text-stone-600 sm:grid-cols-2">
         <p><b className="text-[#14261b]">Full payment</b> in one go is also welcome.</p>
         <p><b className="text-[#14261b]">Corner units +{funnel.cornerPremiumPercent}%.</b> Shop prices are on total area incl. mezzanine.</p>
       </div>

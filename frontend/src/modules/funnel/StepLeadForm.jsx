@@ -74,7 +74,7 @@ function PlanSummary({ funnel, answers }) {
     ['Your budget', answers.budget],
     ['Payment', payment],
     !paysInFull && listedBudget ? [`Booking (${funnel.downPaymentPercent}%)`, `approx. ${bookingRange(answers.budget, funnel.downPaymentPercent)}`] : null,
-    !paysInFull ? [`Remaining ${funnel.possessionPercent}%`, /instal/i.test(payment) ? 'In instalments' : 'At possession'] : null,
+    !paysInFull ? [`Remaining ${funnel.possessionPercent}%`, 'At possession'] : null,
   ].filter((row) => row && row[1])
   return (
     <div className="mb-5 overflow-hidden rounded-2xl border border-[#c9a24a]/40">
@@ -205,8 +205,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
   const totals = unitTotals(unit)
   const totalRange = totals.length ? `approx. ${formatPkr(Math.min(...totals.map((size) => size.total)))} – ${formatPkr(Math.max(...totals.map((size) => size.total)))}` : ''
   const paymentInsight = /full payment/i.test(answers.payment) ? (totalRange ? `${answers.interest} total: ${totalRange}, depending on size (corner units +${funnel.cornerPremiumPercent}%).` : '')
-    : /instal/i.test(answers.payment) ? 'Instalment plans are available — our consultant will share the schedule for your unit.'
-      : /possession/i.test(answers.payment) ? `Pay ${funnel.downPaymentPercent}% to book; the remaining ${funnel.possessionPercent}% is due at possession.`
+    : /possession/i.test(answers.payment) ? `Pay ${funnel.downPaymentPercent}% to book; the remaining ${funnel.possessionPercent}% is due at possession.`
         : ''
   const insight = key === 'purpose' ? unit?.highlight
     : key === 'budget' ? funnel.purposeInsights[answers.purpose]

@@ -109,3 +109,9 @@ test('"Ready to move" is a timeline choice and never the Cold one', async () => 
   assert.equal(scoreLead({ budgetIndex: 2, timelineIndex: options.indexOf('Ready to move unit'), timelineCount: options.length }), 'Warm')
   assert.equal(scoreLead({ budgetIndex: 2, timelineIndex: options.indexOf('Just exploring'), timelineCount: options.length }), 'Cold')
 })
+
+test('SBD funnel offers no instalment payment option', async () => {
+  const { default: funnel } = await import('../src/modules/funnel/sbdCommercialAvenue.js')
+  assert.equal(funnel.instalmentsAvailable, false)
+  assert.deepEqual(funnel.questions.payment.options.map((option) => option.value), ['30% now, 70% at possession', 'Full payment at once'])
+})

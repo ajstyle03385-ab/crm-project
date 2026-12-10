@@ -22,8 +22,8 @@ const sbdCommercialAvenue = {
   downPaymentPercent: 30,
   possessionPercent: 70,
   cornerPremiumPercent: 10,
-  // Confirmed by the company: instalment plans are offered; the schedule is shared by the sales team.
-  instalmentsAvailable: true,
+  // No instalment plan on this project: pay 30% to book and 70% at possession, or pay in full.
+  instalmentsAvailable: false,
 
   // Per unit type: rate from the payment plan, the picture shown once chosen, and what we tell the visitor.
   units: {
@@ -56,7 +56,7 @@ const sbdCommercialAvenue = {
   purposeInsights: {
     'Run my own business': 'A 25 ft double-height shop front on Main Boulevard puts your brand in full view.',
     'To live in': 'Live at a DHA Multan address with basement parking and a rooftop gym.',
-    'Investment (value growth)': 'Book with only 30% now — the remaining 70% at possession, or in instalments.',
+    'Investment (value growth)': 'Book with only 30% now — the remaining 70% at possession.',
     'Rental income': 'Earn rent from a prime Main Boulevard address in DHA Multan.',
   },
 
@@ -80,7 +80,7 @@ const sbdCommercialAvenue = {
     // Bands follow the real unit totals (rate × floor-plan area; corner units +10%), lowest band = below the cheapest unit.
     budget: {
       title: 'What is your total budget?',
-      subtitle: 'Book with 30% — the rest at possession or in instalments.',
+      subtitle: 'Book with 30% — the rest at possession.',
       byInterest: {
         'Commercial Shop': [
           { value: 'Under 6.5 Crore' },
@@ -107,7 +107,6 @@ const sbdCommercialAvenue = {
       title: 'How would you like to pay?',
       options: [
         { value: '30% now, 70% at possession', hint: 'The standard payment plan' },
-        { value: 'Easy instalments', hint: 'Our consultant shares the instalment schedule' },
         { value: 'Full payment at once', hint: 'Pay the total in one go' },
       ],
     },
@@ -168,9 +167,9 @@ const sbdCommercialAvenue = {
     { key: 'rooftop', label: 'Rooftop', src: `${base}/plan-rooftop.jpg` },
   ],
   faqs: [
-    { q: 'Do you offer instalments?', a: 'Yes. Book with 30% and our consultant will share the instalment schedule for your unit. You can also pay 70% at possession or pay in full.' },
+    { q: 'Do you offer instalments?', a: 'No. Book with 30% and pay the remaining 70% at possession, or pay the full amount in one go.' },
     { q: 'Is the mezzanine included in the shop price?', a: 'The shop rate of PKR 80,000 per sq ft applies to the total area — ground floor plus mezzanine. A typical shop of approx. 1,270 sq ft comes to about PKR 10.2 Crore.' },
-    { q: 'How much do I pay to book a unit?', a: 'Book any unit with just 30% down payment. The remaining 70% is paid at possession, or in instalments as agreed with our team.' },
+    { q: 'How much do I pay to book a unit?', a: 'Book any unit with just 30% down payment. The remaining 70% is paid at possession.' },
     { q: 'What are the current rates?', a: 'Commercial shops are PKR 80,000 per sq ft, apartments PKR 20,000 per sq ft and furnished apartments PKR 25,000 per sq ft.' },
     { q: 'Are corner units priced differently?', a: 'Yes. Corner units carry 10% extra charges.' },
     { q: 'Where is the project located?', a: 'SBD K-73, Main Boulevard, Iqbal Gate, DHA Multan.' },
