@@ -19,6 +19,7 @@ import DeviceNotificationPrompt from '../../../Components/DeviceNotificationProm
 import useLeadRealtimeNotification from '../../../hooks/useLeadRealtimeNotification'
 import LeadExportFilters from '../../leads/components/LeadExportFilters'
 import { exportLeadLists, exportTimezone, filterExportLeads, formatLeadExportDate, leadDatePreset, matchesLeadSearch } from '../../leads/leadExport'
+import { leadInitials, statusTone } from '../../leads/leadDisplay'
 
 const taskOptions = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
 const listLabels = { all: 'All Leads', new: 'New Leads', followUps: 'Follow-ups', pipeline: 'Pipeline', sales: 'Sales Closed', lost: 'Lost / Closed' }
@@ -372,44 +373,6 @@ function AssistantDashboard({ user, onLogout }) {
     void scrollToResults()
   }
   const callReminderLead = leads.find((lead) => lead.id === callReminderLeadId && !['Sale Closed', 'Lost', 'Closed'].includes(lead.status))
-  const summaryCards = [
-    {
-      key: 'new',
-      label: 'New leads',
-      value: newLeads.length,
-      color: 'bg-amber-50 text-amber-800',
-      activeBorder: 'border-amber-500 ring-2 ring-amber-500/20',
-      activePill: 'bg-amber-100 text-amber-900',
-      active: !arrivalSummary && !followUpQuickFilter && activeList === 'new',
-    },
-    {
-      key: 'all',
-      label: 'Total assigned',
-      value: leads.length,
-      color: 'bg-stone-100 text-stone-700',
-      activeBorder: 'border-amber-500 ring-2 ring-amber-500/20',
-      activePill: 'bg-amber-100 text-amber-900',
-      active: !arrivalSummary && !followUpQuickFilter && activeList === 'all',
-    },
-    {
-      key: 'dueToday',
-      label: 'Due today',
-      value: followUpsDueToday.length,
-      color: 'bg-blue-50 text-blue-800',
-      activeBorder: 'border-blue-500 ring-2 ring-blue-500/20',
-      activePill: 'bg-blue-100 text-blue-800',
-      active: !arrivalSummary && followUpQuickFilter === 'dueToday',
-    },
-    {
-      key: 'overdue',
-      label: 'Overdue',
-      value: overdue.length,
-      color: 'bg-rose-50 text-rose-700',
-      activeBorder: 'border-rose-500 ring-2 ring-rose-500/20',
-      activePill: 'bg-rose-100 text-rose-800',
-      active: !arrivalSummary && followUpQuickFilter === 'overdue',
-    },
-  ]
   const activeViewMeta = arrivalSummary
     ? { title: 'Daily Assigned Summary', subtitle: 'Newly assigned leads from your daily summary.', badgeClass: 'bg-blue-100 text-blue-800', dotClass: 'bg-blue-600' }
     : followUpQuickFilter === 'overdue'
@@ -428,15 +391,37 @@ function AssistantDashboard({ user, onLogout }) {
                   ? { title: 'Lost / Closed Leads', subtitle: 'Closed inquiries — reopen anytime if the client reconnects.', badgeClass: 'bg-rose-100 text-rose-800', dotClass: 'bg-rose-600' }
                   : { title: 'All Assigned Leads', subtitle: 'Complete list of leads assigned to you across every stage.', badgeClass: 'bg-amber-100 text-amber-900', dotClass: 'bg-amber-500' }
 
+  const now = new Date()
+  const greeting = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening'
+  const todayLabel = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const assistantName = user?.name || 'there'
+  const assistantInitials = leadInitials(user?.name || 'A')
+  const salesClosed = leads.filter((lead) => lead.status === 'Sale Closed').length
+  const dueTodayList = crmSettings.notifyFollowUpDue ? followUpsDueToday.filter((lead) => new Date(lead.followUpAt) >= now) : []
+  const todayWork = [
+    ...[...overdue].sort((first, second) => new Date(first.followUpAt) - new Date(second.followUpAt)).map((lead) => ({ lead, overdue: true })),
+    ...dueTodayList.map((lead) => ({ lead, overdue: false })),
+  ]
+  const heroStats = [
+    { key: 'new', label: 'New leads', value: newLeads.length, active: !arrivalSummary && !followUpQuickFilter && activeList === 'new' },
+    { key: 'dueToday', label: 'Due today', value: followUpsDueToday.length, active: !arrivalSummary && followUpQuickFilter === 'dueToday' },
+    { key: 'overdue', label: 'Overdue', value: overdue.length, active: !arrivalSummary && followUpQuickFilter === 'overdue', alert: overdue.length > 0 },
+    { key: 'all', label: 'All my leads', value: leads.length, active: !arrivalSummary && !followUpQuickFilter && activeList === 'all' },
+  ]
+  const openLead = (lead, mode = 'details') => { setLeadDialogMode(mode); setSelectedLead(lead) }
+
   return (
     <main className="crm-theme assistant-dashboard min-h-screen bg-[#f7f6f2]">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-[#171714] px-4 py-4 text-white sm:px-8">
-        <div className="flex min-w-0 flex-1 items-center gap-3"><BrandLogo branding={branding} className="h-10 w-10 shrink-0 rounded-xl bg-white p-1" fallbackClassName="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-400 font-black text-stone-950" /><div className="min-w-0"><p className="truncate font-bold">{branding.companyName}</p><p className="truncate text-xs text-stone-400">{user?.name} | My workspace</p></div></div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button className="hidden rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-950 hover:bg-amber-300 lg:block" onClick={() => setAddLeadOpen(true)} type="button">+ Add Lead</button>
+      <header className="assistant-topbar">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <BrandLogo branding={branding} className="h-10 w-10 shrink-0 rounded-xl bg-white p-1" fallbackClassName="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-400 font-black text-stone-950" />
+          <div className="min-w-0"><p className="truncate font-bold">{branding.companyName}</p><p className="assistant-topbar-sub truncate text-xs">My workspace</p></div>
+        </div>
+        <div className="flex items-center gap-2">
+          <button className="assistant-add-lead hidden lg:inline-flex" onClick={() => setAddLeadOpen(true)} type="button">+ Add lead</button>
           <span className="hidden sm:block"><ThemeToggle /></span>
           <div className="relative">
-            <button className="relative grid h-10 w-10 place-items-center rounded-lg bg-white/10" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen((current) => !current)} type="button">
+            <button className="assistant-icon-button relative" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen((current) => !current)} type="button">
               <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>
               {dailyLeadAlert && <span className="absolute -right-1 -top-1 rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white">1</span>}
             </button>
@@ -445,18 +430,19 @@ function AssistantDashboard({ user, onLogout }) {
               {dailySummary ? <button className="mt-3 w-full text-left" onClick={viewDailyLeads} type="button"><span className="block text-sm font-semibold">{dailySummary.title}</span><span className="mt-1 block text-xs text-stone-500">New leads assigned to you. View leads.</span></button> : <p className="mt-3 text-xs text-stone-500">No new notifications</p>}
             </div>}
           </div>
-          {!notificationsEnabled && <button className="hidden rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-stone-950 lg:block" onClick={enableNotifications} type="button">Enable notifications</button>}
-          <button className="hidden rounded-lg bg-white/10 px-4 py-2 text-xs font-bold lg:block" onClick={onLogout} type="button">Logout</button>
+          <details className="assistant-profile relative">
+            <summary aria-label="Account menu" className="flex cursor-pointer list-none items-center gap-2">
+              <span className="crm-profile-avatar grid h-10 w-10 place-items-center rounded-xl text-sm font-bold">{assistantInitials}</span>
+              <span className="hidden min-w-0 text-left lg:block"><span className="block max-w-36 truncate text-sm font-semibold">{user?.name}</span><span className="assistant-topbar-sub block text-xs">Assistant</span></span>
+            </summary>
+            <div className="absolute right-0 top-12 z-40 w-60 rounded-2xl border border-stone-200 bg-white p-3 text-stone-950 shadow-xl">
+              <p className="break-words px-2 py-2 text-sm font-bold">{user?.name}</p>
+              <div className="px-2 py-2 sm:hidden"><ThemeToggle /></div>
+              {!notificationsEnabled && <button className="w-full rounded-xl bg-amber-50 px-3 py-2.5 text-left text-sm font-semibold text-amber-800" onClick={enableNotifications} type="button">Enable notifications</button>}
+              <button className="mt-2 w-full rounded-xl bg-stone-100 px-3 py-2.5 text-left text-sm font-semibold" onClick={onLogout} type="button">Log out</button>
+            </div>
+          </details>
         </div>
-        <details className="relative lg:hidden">
-          <summary className="flex cursor-pointer list-none items-center rounded-xl bg-white/10 px-3 text-xs font-bold">Menu</summary>
-          <div className="absolute right-0 top-12 z-40 w-60 rounded-2xl border border-stone-200 bg-white p-3 text-stone-950 shadow-xl">
-            <p className="break-words px-2 py-2 text-sm font-bold">{user?.name}</p>
-            <div className="px-2 py-2 sm:hidden"><ThemeToggle /></div>
-            {!notificationsEnabled && <button className="w-full rounded-xl bg-amber-50 px-3 text-left text-sm font-semibold text-amber-800" onClick={enableNotifications} type="button">Enable notifications</button>}
-            <button className="mt-2 w-full rounded-xl bg-stone-100 px-3 text-left text-sm font-semibold" onClick={onLogout} type="button">Log out</button>
-          </div>
-        </details>
       </header>
       {leadCreatedMessage && <p className="mx-4 mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700 sm:mx-8" role="status">{leadCreatedMessage}</p>}
       <NewLeadModal mode="assistant" open={addLeadOpen} onClose={() => setAddLeadOpen(false)} onCreated={({ lead }) => {
@@ -478,71 +464,60 @@ function AssistantDashboard({ user, onLogout }) {
             <span className="text-xs font-bold text-amber-800">View lead →</span>
           </button>
         )}
-        {crmSettings.notifyOverdue && overdue.length > 0 && (
-          <section className="mb-5 rounded-2xl border border-rose-300 bg-rose-50 p-4 shadow-lg shadow-rose-500/10" aria-live="assertive">
-            <div className="flex items-center justify-between gap-3">
-              <div><p className="text-sm font-bold text-rose-950">Overdue follow-up alert</p><p className="mt-1 text-xs text-rose-700">{overdue.length} assigned lead{overdue.length === 1 ? ' is' : 's are'} waiting for follow-up.</p></div>
-              <button className="shrink-0 rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-rose-800" onClick={() => selectLeadQueue('overdue', { scroll: true, resetFilters: true })} type="button">View overdue ({overdue.length}) ↓</button>
-            </div>
-            <div className="mt-3 hidden gap-2 sm:grid-cols-2 lg:grid">
-              {overdue.slice(0, 5).map((lead) => (
-                <button className="rounded-xl border border-rose-200 bg-white p-3 text-left transition hover:border-rose-500" key={lead.id} onClick={() => { selectLeadQueue('overdue', { scroll: false }); setSelectedLead(lead) }} type="button">
-                  <span className="block text-sm font-bold text-stone-950">{lead.name}</span>
-                  <span className="mt-1 block text-xs font-semibold text-rose-700">Overdue since {new Date(lead.followUpAt).toLocaleString()} · {lead.projectName}</span>
-                  {lead.followUpNote && <span className="mt-1 block text-xs text-stone-500">Note: {lead.followUpNote}</span>}
-                </button>
+        <section className="crm-hero mb-5" aria-label="Your day at a glance">
+          <div className="crm-hero-copy">
+            <p className="crm-hero-date">{todayLabel}</p>
+            <h1 className="crm-hero-title">{greeting}, {assistantName}</h1>
+            <p className="crm-hero-sub">{todayWork.length ? `You have ${todayWork.length} follow-up${todayWork.length === 1 ? '' : 's'} to handle today${overdue.length ? `, ${overdue.length} overdue` : ''}.` : 'No follow-ups pending right now. Great work!'} {salesClosed ? `${salesClosed} sale${salesClosed === 1 ? '' : 's'} closed so far.` : ''}</p>
+            <div className="crm-hero-stats">
+              {heroStats.map((stat) => (
+                <button aria-pressed={stat.active} className={`${stat.alert ? 'is-alert' : ''} ${stat.active ? 'is-active' : ''}`} key={stat.key} onClick={() => selectLeadQueue(stat.key, { scroll: true, resetFilters: true })} type="button"><b>{stat.value}</b><span>{stat.label}</span></button>
               ))}
             </div>
-          </section>
-        )}
-        {crmSettings.notifyFollowUpDue && followUpsDueToday.length > 0 && (
-          <section className="mb-5 rounded-2xl border border-blue-300 bg-blue-50 p-4 shadow-lg shadow-blue-500/10" aria-live="polite">
-            <div className="flex items-center justify-between gap-3">
-              <div><p className="text-sm font-bold text-blue-950">Today&apos;s follow-up reminder</p><p className="mt-1 text-xs text-blue-700">You need to contact {followUpsDueToday.length} lead{followUpsDueToday.length === 1 ? '' : 's'} today.</p></div>
-              <button className="shrink-0 rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-800" onClick={() => selectLeadQueue('dueToday', { scroll: true, resetFilters: true })} type="button">View today ({followUpsDueToday.length}) ↓</button>
-            </div>
-            <div className="mt-3 hidden gap-2 sm:grid-cols-2 lg:grid">
-              {followUpsDueToday.slice(0, 5).map((lead) => (
-                <button className="rounded-xl border border-blue-200 bg-white p-3 text-left transition hover:border-blue-500" key={lead.id} onClick={() => { selectLeadQueue('dueToday', { scroll: false }); setSelectedLead(lead) }} type="button">
-                  <span className="block text-sm font-bold text-stone-950">Follow up with {lead.name}</span>
-                  <span className="mt-1 block text-xs font-semibold text-blue-700">{new Date(lead.followUpAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {lead.projectName} · {lead.phone}</span>
-                  {lead.followUpNote && <span className="mt-1 block text-xs text-stone-500">Note: {lead.followUpNote}</span>}
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-        <div>
-          <h1 className="text-2xl font-bold text-stone-950">My Assigned Leads</h1>
-          <p className="mt-1 text-sm text-stone-500">Contact, update and schedule follow-ups for your assigned clients.</p>
-        </div>
-        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {summaryCards.map((card) => (
-            <button
-              aria-pressed={card.active}
-              className={`assistant-summary-card rounded-2xl border bg-white p-4 text-left shadow-sm hover:border-amber-400 ${card.active ? card.activeBorder : 'border-stone-200'}`}
-              key={card.key}
-              onClick={() => selectLeadQueue(card.key, { scroll: true, resetFilters: true })}
-              type="button"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className={`rounded-lg px-2.5 py-1 text-[10px] font-bold uppercase ${card.color}`}>{card.label}</span>
-                {card.active ? (
-                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${card.activePill}`}>● Viewing</span>
-                ) : (
-                  <span className="text-[11px] font-semibold text-stone-400">View ↓</span>
-                )}
-              </div>
-              <p className="mt-2 text-2xl font-black text-stone-950 sm:text-3xl">{card.value}</p>
-            </button>
-          ))}
-        </div>
-        <search aria-label="Search assigned leads" className="mt-5 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <label className="text-sm font-bold text-stone-950" htmlFor="assistant-lead-search">Search lead by name or phone number</label>
-            <span className="text-xs text-stone-500" id="assistant-lead-search-hint">Search client name, phone (03xx or +92), email or project</span>
           </div>
-          <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="crm-hero-actions">
+            <button className="crm-hero-primary" onClick={() => setAddLeadOpen(true)} type="button">+ Add new lead</button>
+            <button onClick={() => selectLeadQueue('new', { scroll: true, resetFilters: true })} type="button">Call new leads</button>
+            <button onClick={() => selectLeadQueue('followUps', { scroll: true, resetFilters: true })} type="button">All follow-ups</button>
+          </div>
+        </section>
+        {todayWork.length > 0 && (
+          <section className="assistant-today mb-5 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5" aria-label="Today's work" aria-live="polite">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><h2 className="text-lg font-bold text-stone-950">Today&apos;s work</h2><p className="mt-0.5 text-xs text-stone-500">Overdue first, then today&apos;s calls. Call, then update the lead.</p></div>
+              <div className="flex flex-wrap gap-2">
+                {overdue.length > 0 && <button className="crm-status crm-status--rose" onClick={() => selectLeadQueue('overdue', { scroll: true, resetFilters: true })} type="button">{overdue.length} overdue →</button>}
+                {followUpsDueToday.length > 0 && <button className="crm-status crm-status--blue" onClick={() => selectLeadQueue('dueToday', { scroll: true, resetFilters: true })} type="button">{followUpsDueToday.length} due today →</button>}
+              </div>
+            </div>
+            <ul className="assistant-today-list mt-4">
+              {todayWork.slice(0, 6).map(({ lead, overdue: late }) => {
+                const phone = resolveLeadPhone(lead)
+                return (
+                  <li className={late ? 'is-overdue' : ''} key={lead.id}>
+                    <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => openLead(lead)} type="button">
+                      <span aria-hidden="true" className={`crm-avatar crm-avatar--${late ? 'rose' : 'blue'}`}>{leadInitials(lead.name)}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-bold text-stone-950">{lead.name}</span>
+                        <span className={`block truncate text-xs font-semibold ${late ? 'text-rose-700' : 'text-blue-700'}`}>{late ? `Overdue · ${new Date(lead.followUpAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : `Today · ${new Date(lead.followUpAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`} · {lead.projectName}</span>
+                        {lead.followUpNote && <span className="block truncate text-xs text-stone-500">Note: {lead.followUpNote}</span>}
+                      </span>
+                    </button>
+                    <div className="flex shrink-0 gap-2">
+                      {phone && <a aria-label={`Call ${lead.name}`} className="assistant-call" href={`tel:${phone}`} onClick={() => remindAfterCall(lead)}>Call</a>}
+                      <button className="assistant-update" onClick={() => openLead(lead, 'update')} type="button">Update</button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+            {todayWork.length > 6 && <button className="mt-3 text-xs font-bold text-amber-700" onClick={() => selectLeadQueue(overdue.length ? 'overdue' : 'dueToday', { scroll: true, resetFilters: true })} type="button">See all {todayWork.length} →</button>}
+          </section>
+        )}
+        <search aria-label="Search assigned leads" className="mt-5 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+          <label className="sr-only" htmlFor="assistant-lead-search">Search lead by name or phone number</label>
+          <span className="sr-only" id="assistant-lead-search-hint">Search client name, phone (03xx or +92), email or project</span>
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <div className="relative min-w-0 flex-1">
               <svg aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
                 <circle cx="11" cy="11" r="8" />
@@ -558,7 +533,7 @@ function AssistantDashboard({ user, onLogout }) {
                 id="assistant-lead-search"
                 name="query"
                 onChange={(event) => handleSearchChange(event.target.value)}
-                placeholder="Type client name or phone number (e.g. Ali Khan, 03001234567)..."
+                placeholder="Search name, phone, email or project…"
                 ref={searchInputRef}
                 spellCheck={false}
                 type="search"
@@ -649,9 +624,9 @@ function AssistantDashboard({ user, onLogout }) {
             {Object.entries(listLabels).map(([key, label]) => {
               const tabActive = !arrivalSummary && activeList === key
               return (
-                <button className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-bold transition ${tabActive ? 'bg-stone-950 text-white' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-950'}`} aria-pressed={tabActive} key={key} onClick={() => selectLeadQueue(key, { scroll: false })} type="button">
+                <button className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-bold transition ${tabActive ? 'is-active' : 'text-stone-500 hover:bg-stone-100 hover:text-stone-950'}`} aria-pressed={tabActive} key={key} onClick={() => selectLeadQueue(key, { scroll: false })} type="button">
                   <span>{label}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[10px] ${tabActive ? 'bg-amber-400 text-stone-950' : 'bg-stone-100 text-stone-600'}`}>{leadLists[key].length}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] ${tabActive ? 'is-active' : 'bg-stone-100 text-stone-600'}`}>{leadLists[key].length}</span>
                 </button>
               )
             })}
@@ -734,9 +709,14 @@ function AssistantDashboard({ user, onLogout }) {
                       <tr className="transition hover:bg-amber-50/40" key={lead.id}>
                         <td className="px-4 py-4"><input aria-label={`Select ${lead.name}`} type="checkbox" checked={selectedIds.includes(lead.id)} onChange={(event) => toggleLead(lead.id, event.target.checked)} /></td>
                         <td className="px-5 py-4">
-                          <button className="text-left font-bold text-stone-950 hover:text-amber-700 hover:underline" onClick={() => { setLeadDialogMode('details'); setSelectedLead(lead) }} type="button">{lead.name}</button>
-                          {lead.email && <span className="mt-0.5 block text-xs font-normal text-stone-500">{lead.email}</span>}
-                          <span className="mt-1 block whitespace-nowrap text-[10px] font-normal text-stone-500">Received: {formatLeadExportDate(lead.createdAt, timezone) || 'Unknown'}</span>
+                          <button className="flex items-center gap-3 text-left" onClick={() => openLead(lead)} type="button">
+                            <span aria-hidden="true" className={`crm-avatar crm-avatar--${statusTone(lead.status)}`}>{leadInitials(lead.name)}</span>
+                            <span className="min-w-0">
+                              <span className="block font-bold text-stone-950 hover:text-amber-700">{lead.name}</span>
+                              {lead.email && <span className="mt-0.5 block text-xs font-normal text-stone-500">{lead.email}</span>}
+                              <span className="mt-0.5 block whitespace-nowrap text-[11px] font-normal text-stone-500">Received: {formatLeadExportDate(lead.createdAt, timezone) || 'Unknown'}</span>
+                            </span>
+                          </button>
                         </td>
                         <td className="px-4 py-4">{phone ? (
                           <div className="flex items-center gap-2 whitespace-nowrap">
@@ -748,8 +728,8 @@ function AssistantDashboard({ user, onLogout }) {
                           </div>
                         ) : <span className="text-xs text-stone-500">Not provided</span>}</td>
                         <td className="px-4 py-4 text-stone-600">{lead.projectName}</td>
-                        <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${contacted ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>{retryStatuses.includes(lead.status) ? 'Attempted' : contacted ? 'Contacted' : 'Uncontacted'}</span></td>
-                        <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${lead.status === 'Sale Closed' ? 'bg-emerald-600 text-white' : lead.status === 'Lost' ? 'bg-rose-600 text-white' : 'bg-stone-100 text-stone-700'}`}>{lead.status}</span></td>
+                        <td className="px-4 py-4"><span className={`crm-status crm-status--${retryStatuses.includes(lead.status) ? 'gold' : contacted ? 'emerald' : 'stone'}`}>{retryStatuses.includes(lead.status) ? 'Attempted' : contacted ? 'Contacted' : 'Uncontacted'}</span></td>
+                        <td className="px-4 py-4"><span className={`crm-status crm-status--${statusTone(lead.status)}`}>{lead.status}</span></td>
                         <td className="px-4 py-4">
                           {lead.status === 'Sale Closed' ? (
                             <div className="min-w-40 rounded-lg bg-emerald-50 px-3 py-2">

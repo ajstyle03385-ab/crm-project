@@ -656,3 +656,79 @@ html:not([data-theme='dark']) .crm-theme aside.fixed nav a:not([aria-current='pa
 .crm-theme .sales-overview-bar.is-current { background: linear-gradient(0deg, #b8903a, #ecd393); }
 [data-theme='dark'] .crm-theme .sales-overview-bar { background: linear-gradient(0deg, #34508f, #7d93c9); }
 [data-theme='dark'] .crm-theme .sales-overview-bar.is-current { background: linear-gradient(0deg, #c9a24a, #f0d898); }
+
+/* =====================================================================
+ * Assistant workspace — same navy + gold look as the admin panel.
+ * ===================================================================== */
+.crm-theme .assistant-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  color: #fff;
+  background-color: #16213f;
+  background-image:
+    radial-gradient(60% 160% at 100% 0%, rgb(226 194 120 / 22%), transparent 60%),
+    linear-gradient(120deg, #24366b, #16213f 60%, #111933);
+  border-bottom: 1px solid rgb(255 255 255 / 10%);
+  box-shadow: 0 10px 30px -18px rgb(17 25 51 / 70%);
+}
+@media (min-width: 640px) { .crm-theme .assistant-topbar { padding: 14px 32px; } }
+.crm-theme .assistant-topbar-sub { color: #e2c27a; }
+.crm-theme .assistant-topbar .crm-theme-toggle { background: rgb(255 255 255 / 10%); border-color: rgb(255 255 255 / 16%); color: #fff; box-shadow: none; }
+.crm-theme .assistant-topbar .crm-theme-toggle svg { color: #e2c27a; }
+.crm-theme .assistant-icon-button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: #fff; background: rgb(255 255 255 / 10%); border: 1px solid rgb(255 255 255 / 14%); }
+.crm-theme .assistant-icon-button:hover { background: rgb(255 255 255 / 18%); }
+.crm-theme .assistant-add-lead {
+  align-items: center; gap: 6px; min-height: 40px; padding: 8px 16px; border-radius: 12px;
+  font-size: 13px; font-weight: 800; color: #1b2440;
+  background: linear-gradient(135deg, #f0d898, #c9a24a);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 55%), 0 8px 20px -10px rgb(201 162 74 / 80%);
+}
+.crm-theme .assistant-add-lead:hover { background: linear-gradient(135deg, #f5e2ae, #d4b062); transform: translateY(-1px); }
+.crm-theme .assistant-profile > summary { padding: 2px; border-radius: 14px; }
+.crm-theme .assistant-profile > summary::-webkit-details-marker { display: none; }
+.crm-theme .assistant-profile > summary:hover { background: rgb(255 255 255 / 8%); }
+
+.crm-theme .crm-hero .crm-hero-title { margin-top: 8px; font-size: clamp(24px, 3vw, 34px); font-weight: 800; line-height: 1.15; color: #fff; }
+.crm-theme .crm-hero-stats button.is-active { background: rgb(226 194 120 / 22%); border-color: rgb(226 194 120 / 60%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 0 0 1px rgb(226 194 120 / 40%); }
+
+/* Today's work: one list, overdue first. */
+.crm-theme .assistant-today-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+@media (min-width: 1024px) { .crm-theme .assistant-today-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.crm-theme .assistant-today-list li {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+  padding: 10px 12px; border-radius: 16px;
+  background: rgb(37 99 205 / 5%);
+  box-shadow: inset 0 0 0 1px rgb(37 99 205 / 14%);
+}
+.crm-theme .assistant-today-list li.is-overdue { background: rgb(200 44 82 / 5%); box-shadow: inset 0 0 0 1px rgb(200 44 82 / 18%); }
+.crm-theme button.crm-status { cursor: pointer; }
+.crm-theme button.crm-status:hover { filter: brightness(0.95); }
+.crm-theme .assistant-call {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 38px; padding: 8px 14px; border-radius: 12px;
+  font-size: 13px; font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, #2fb27a, #168c56);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%), 0 6px 14px -8px rgb(22 140 86 / 80%);
+  text-decoration: none;
+}
+.crm-theme .assistant-call:hover { filter: brightness(1.06); }
+.crm-theme .assistant-update {
+  min-height: 38px; padding: 8px 14px; border-radius: 12px;
+  font-size: 13px; font-weight: 800; color: var(--crm-on-primary);
+  background: linear-gradient(135deg, var(--crm-primary-2), var(--crm-primary));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 20%);
+}
+
+/* Lead view tabs: gold underline pill for the active one. */
+.crm-theme .assistant-lead-tabs button.is-active { color: var(--crm-on-primary); background: linear-gradient(135deg, var(--crm-primary-2), var(--crm-primary)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), inset 0 -2px 0 var(--crm-gold-2); }
+.crm-theme .assistant-lead-tabs button span.is-active { color: #1b2440; background: linear-gradient(135deg, #f0d898, #c9a24a); }
+
+/* Phone bottom bar: frosted, with a gold add button. */
+.crm-theme .assistant-mobile-nav button[aria-pressed='true'] { color: var(--crm-primary); background: rgb(var(--crm-primary-rgb) / 10%); }
+.crm-theme .assistant-mobile-nav button:last-child { color: #1b2440; background: linear-gradient(135deg, #f0d898, #c9a24a); box-shadow: inset 0 1px 0 rgb(255 255 255 / 55%); }
