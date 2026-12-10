@@ -38,7 +38,7 @@ export default function DeviceNotificationPrompt({ role = 'admin', userId = '' }
   }
 
   return (
-    <aside aria-label="Device alerts" className="relative mb-6 overflow-hidden rounded-2xl border border-amber-200/90 bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10 p-4 shadow-sm backdrop-blur-sm transition-all dark:border-amber-700/60 dark:from-amber-950/30 dark:via-stone-900 dark:to-amber-950/20">
+    <aside aria-label="Device alerts" className="relative mb-6 overflow-hidden rounded-2xl border border-amber-200/90 bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10 p-4 shadow-sm backdrop-blur-sm transition-all">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
           <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500 text-stone-950 shadow-sm">
@@ -48,14 +48,14 @@ export default function DeviceNotificationPrompt({ role = 'admin', userId = '' }
             </svg>
           </div>
           <div>
-            <h2 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+            <h2 className="text-sm font-bold text-stone-900">
               Remember This Device for Lead Alerts
             </h2>
-            <p className="mt-0.5 text-xs text-stone-600 dark:text-stone-400">
+            <p className="mt-0.5 text-xs text-stone-600">
               Enable alerts on this device (Mobile or PC) so Chrome rings and displays lead notifications even if you close the tab or log out.
             </p>
             {message && (
-              <p className="mt-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
+              <p className="mt-1.5 text-xs font-semibold text-rose-600">
                 {message}
               </p>
             )}
@@ -78,7 +78,7 @@ export default function DeviceNotificationPrompt({ role = 'admin', userId = '' }
           <button
             type="button"
             onClick={() => setDismissed(true)}
-            className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-200/60 hover:text-stone-600 dark:text-stone-500 dark:hover:bg-stone-800 dark:hover:text-stone-300"
+            className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-200/60 hover:text-stone-600"
             title="Dismiss"
           >
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2">

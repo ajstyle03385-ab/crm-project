@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "./crm-theme.css";
+@import "./crm-glass.css";
+
 
 button:not(:disabled),
 [role="button"]:not([aria-disabled="true"]) {
