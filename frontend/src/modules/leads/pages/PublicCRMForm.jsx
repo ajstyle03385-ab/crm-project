@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { createPublicLead, getProject, getPublicSettings } from '../../../services/crmApi'
+import { createPublicLead, getPublicProject, getPublicSettings } from '../../../services/crmApi'
 import { useBranding } from '../../../context/BrandingContext'
 import TurnstileWidget from '../components/TurnstileWidget'
 import ProjectFunnel from '../../funnel/ProjectFunnel'
@@ -31,14 +31,17 @@ function PublicCRMForm() {
   const defaultPropertyOptions = ['Residential Plot', 'Commercial Plot', 'Apartment', 'Villa', 'Shop / Office']
 
   useEffect(() => {
-    Promise.all([getProject(projectSlug), getPublicSettings()])
-      .then(([projectData, settingsData]) => {
-        setProject(projectData.project)
+    // Loaded independently so a slow or failed project lookup never blocks the security settings, and vice versa.
+    const projectRequest = getPublicProject(projectSlug)
+      .then((projectData) => setProject(projectData.project))
+      .catch((requestError) => setError(requestError.message))
+    const settingsRequest = getPublicSettings()
+      .then((settingsData) => {
         setTurnstileSiteKey(settingsData.publicSecurity?.turnstileSiteKey || '')
         setPublicFormEnabled(settingsData.publicSecurity?.publicFormEnabled !== false)
       })
-      .catch((requestError) => setError(requestError.message))
-      .finally(() => setLoading(false))
+      .catch(() => {})
+    Promise.allSettled([projectRequest, settingsRequest]).finally(() => setLoading(false))
   }, [projectSlug])
 
   const updateField = (field, value) => {
@@ -63,9 +66,10 @@ function PublicCRMForm() {
     }
   }
 
-  // Ad landing pages render instantly from the link; project details and security settings load in the background.
+  // Ad landing pages render instantly from the link and never depend on the project lookup:
+  // leads are submitted by slug, so the funnel stays up even if that lookup is slow or fails.
   const slugFunnel = findProjectFunnel({ slug: projectSlug })
-  if (slugFunnel && (loading || project)) return <ProjectFunnel funnel={slugFunnel} project={project || { slug: projectSlug, name: slugFunnel.name }} security={{ siteKey: turnstileSiteKey, enabled: publicFormEnabled }} />
+  if (slugFunnel) return <ProjectFunnel funnel={slugFunnel} project={project || { slug: projectSlug, name: slugFunnel.name }} security={{ siteKey: turnstileSiteKey, enabled: publicFormEnabled }} />
 
   if (loading) {
     return <div className="grid min-h-screen place-items-center bg-[#11110f] text-sm font-bold text-amber-400">Loading project form...</div>

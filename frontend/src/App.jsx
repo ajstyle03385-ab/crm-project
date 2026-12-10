@@ -30,13 +30,19 @@ function ProtectedAssistantRoute({ isAuthenticated }) {
   return isAuthenticated ? <Outlet /> : <Navigate to="/assistant/login" replace />
 }
 
+// Pages opened by the public (ad funnels, inquiry forms): no login check, no "verifying session" screen,
+// and a staff session on the same browser can never redirect the visitor to a login page.
+const isPublicPage = () => window.location.pathname.startsWith('/crm-form/')
+
 function AppRoutes() {
   const navigate = useNavigate()
+  const [publicPage] = useState(isPublicPage)
   const [admin, setAdmin] = useState(null)
-  const [isCheckingSession, setIsCheckingSession] = useState(true)
+  const [isCheckingSession, setIsCheckingSession] = useState(!publicPage)
   const [assistant, setAssistant] = useState(null)
 
   useEffect(() => {
+    if (publicPage) return undefined
     let active = true
     Promise.allSettled([getCurrentAdmin(), getCurrentAssistant()])
       .then(([adminResult, assistantResult]) => {
@@ -56,7 +62,7 @@ function AppRoutes() {
     return () => {
       active = false
     }
-  }, [])
+  }, [publicPage])
 
   const handleAdminLogin = (user) => {
     startSession('admin')

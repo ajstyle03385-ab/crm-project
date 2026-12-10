@@ -14,8 +14,10 @@ function request(path, options = {}) {
   return promise
 }
 
-async function sendRequest(path, options = {}) {
-  checkRequestSession(path)
+async function sendRequest(path, { publicRequest = false, ...options } = {}) {
+  // Public pages (ad funnels, inquiry forms) are used by visitors, never by a logged-in user:
+  // a stale staff session on the same browser must not block or redirect them.
+  if (!publicRequest) checkRequestSession(path)
   const response = await fetch(`${API_URL}${path}`, {
     credentials: 'include',
     cache: 'no-store',
@@ -27,7 +29,7 @@ async function sendRequest(path, options = {}) {
   })
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
-    if (response.status === 401) handleUnauthorized(path)
+    if (response.status === 401 && !publicRequest) handleUnauthorized(path)
     const error = new Error(data.message || 'Request failed')
     error.code = data.code || ''
     error.details = data.details || null
@@ -38,6 +40,7 @@ async function sendRequest(path, options = {}) {
 
 export const getProjects = () => request('/projects')
 export const getProject = (slug) => request(`/projects/${slug}`)
+export const getPublicProject = (slug) => request(`/projects/${encodeURIComponent(slug)}`, { publicRequest: true })
 export const getProjectIntegration = (projectId) => request(`/projects/${projectId}/integration`)
 export const getMetaConnection = (projectId) => request(`/integrations/meta/projects/${projectId}`)
 export const saveMetaConnection = (projectId, connection) => request(`/integrations/meta/projects/${projectId}`, { method: 'PUT', body: JSON.stringify(connection) })
@@ -83,6 +86,7 @@ export const createLead = (lead) => request('/leads', {
 export const createPublicLead = (projectSlug, lead, turnstileToken) => request(`/integrations/public/forms/${encodeURIComponent(projectSlug)}`, {
   method: 'POST',
   body: JSON.stringify({ ...lead, turnstileToken }),
+  publicRequest: true,
 })
 export const updateLeadStatus = (leadId, status) => request(`/leads/${leadId}/status`, {
   method: 'POST',
@@ -131,7 +135,7 @@ export const updateAssignedLeadTask = (leadId, task) => request(`/assistant/lead
   body: JSON.stringify({ task }),
 })
 export const getSettings = () => request('/settings')
-export const getPublicSettings = () => request('/settings/public')
+export const getPublicSettings = () => request('/settings/public', { publicRequest: true })
 export const saveSettings = (settings) => request('/settings', {
   method: 'PUT',
   body: JSON.stringify(settings),
