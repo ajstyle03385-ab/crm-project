@@ -84,7 +84,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
   const [saved] = useState(() => readStored(progressKey(projectSlug)))
   const [step, setStep] = useState(saved?.step || 0)
   const [answers, setAnswers] = useState(saved?.answers || { interest: '', purpose: '', budget: '', timeline: '' })
-  const [contact, setContact] = useState({ name: '', phone: '', note: '', ...(saved?.contact || {}) })
+  const [contact, setContact] = useState({ name: '', phone: '', email: '', note: '', ...(saved?.contact || {}) })
   // A lead that could not be sent stays on this device until it reaches the CRM.
   const [pending, setPending] = useState(() => readStored(pendingKey(projectSlug), 30)?.payload || null)
   const [autoSend, setAutoSend] = useState(true)
@@ -169,12 +169,15 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
     if (contact.name.trim().length < 2) { setError('Please enter your name.'); return }
     const phone = normalizePhone(contact.phone)
     if (!phone) { setError('Please check your mobile number, e.g. 0300 1234567 (overseas: +44 7700 900123).'); return }
+    const email = contact.email.trim().toLowerCase()
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setError('Please check your email address, or leave it empty.'); return }
     const budgetOptions = optionsFor(questions.budget, answers.interest)
     const quality = scoreLead({ budgetIndex: budgetOptions.indexOf(answers.budget), timelineIndex: questions.timeline.options.indexOf(answers.timeline), timelineCount: questions.timeline.options.length })
     setAutoSend(true)
     setPending({
       name: contact.name.trim(),
       phone,
+      ...(contact.email.trim() ? { email: contact.email.trim().toLowerCase() } : {}),
       propertyType: answers.interest,
       budget: answers.budget,
       message: `${qualityLabel[quality]} lead · ${answers.interest} · ${answers.purpose} · Budget ${answers.budget} · Buying: ${answers.timeline}${contact.note.trim() ? ` · Note: ${contact.note.trim()}` : ''}`,
@@ -227,6 +230,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
             <div className="mt-4 grid gap-3">
               <label className="text-sm font-semibold text-stone-700">Your name<input autoComplete="name" className={input} disabled={Boolean(pending)} maxLength={80} onChange={(event) => setContact((current) => ({ ...current, name: event.target.value }))} placeholder="Full name" ref={nameInput} required value={contact.name} /></label>
               <label className="text-sm font-semibold text-stone-700">Mobile number<input autoComplete="tel" className={input} disabled={Boolean(pending)} inputMode="tel" maxLength={20} onChange={(event) => setContact((current) => ({ ...current, phone: event.target.value }))} placeholder="03XX XXXXXXX" required type="tel" value={contact.phone} /></label>
+              <label className="text-sm font-semibold text-stone-700">Email <span className="font-normal text-stone-400">(optional — we can send the brochure here)</span><input autoComplete="email" className={input} disabled={Boolean(pending)} inputMode="email" maxLength={120} onChange={(event) => setContact((current) => ({ ...current, email: event.target.value }))} placeholder="you@example.com" type="email" value={contact.email} /></label>
               <label className="text-sm font-semibold text-stone-700">Anything else you want to tell us? <span className="font-normal text-stone-400">(optional)</span><textarea className={`${input} resize-none`} disabled={Boolean(pending)} maxLength={500} onChange={(event) => setContact((current) => ({ ...current, note: event.target.value }))} placeholder="e.g. I want a corner shop, or a 2-bed apartment on a higher floor" rows={2} value={contact.note} /></label>
               {!security.enabled && <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">Requests are briefly unavailable. Please try again in a few minutes.</p>}
               {error && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700" role="alert">{error}</p>}
