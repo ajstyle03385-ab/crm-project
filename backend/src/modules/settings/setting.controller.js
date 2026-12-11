@@ -4,7 +4,7 @@ const allowedFields = [
   'companyName', 'companyPhone', 'companyEmail', 'companyAddress', 'companyLogo', 'currency', 'timezone',
   'autoAssignment', 'maxOpenLeadsPerAssistant', 'defaultTask', 'followUpReminderHours',
   'notifyNewLead', 'notifyAdminNewLead', 'notifyFollowUpDue', 'notifyOverdue', 'notifySaleClosed',
-  'defaultCommissionPercent', 'requirePaymentStatus',
+  'defaultCommissionPercent', 'requirePaymentStatus', 'staleLockEnabled', 'staleLockDays',
 ]
 
 const publicFields = 'companyName companyPhone companyEmail companyAddress companyLogo currency timezone'

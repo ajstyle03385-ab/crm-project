@@ -4,6 +4,8 @@ const Lead = require('../../models/Lead.model')
 const User = require('../../models/User.model')
 const Setting = require('../../models/Setting.model')
 const SecurityEvent = require('../../models/SecurityEvent.model')
+const { lockSettings, staleLeadFilter } = require('../leads/lead.discipline')
+const { compactProjection, hydrateMissingPhones, serializeCompactLead } = require('../leads/lead.query')
 
 const cookieOptions = {
   httpOnly: true,
@@ -63,6 +65,19 @@ async function requireAssignedLead(request, response, next) {
   }
 }
 
+async function listStaleLeads(request, response, next) {
+  try {
+    const settings = await Setting.findOne({ key: 'crm' }).lean()
+    const { enabled, days } = lockSettings(settings)
+    if (!enabled) return response.json({ success: true, enabled, days, leads: [] })
+    const leads = await Lead.find(staleLeadFilter({ assistantId: request.assistant.id, days }), compactProjection).sort({ createdAt: 1 }).limit(200).lean()
+    await hydrateMissingPhones(leads)
+    return response.json({ success: true, enabled, days, leads: leads.map(serializeCompactLead) })
+  } catch (error) {
+    return next(error)
+  }
+}
+
 async function getAssistantSettings(_request, response, next) {
   try {
     const settings = await Setting.findOne({ key: 'crm' })
@@ -75,6 +90,8 @@ async function getAssistantSettings(_request, response, next) {
         followUpReminderHours: settings?.followUpReminderHours || 24,
         defaultCommissionPercent: settings?.defaultCommissionPercent || 0,
         requirePaymentStatus: settings?.requirePaymentStatus !== false,
+        staleLockEnabled: lockSettings(settings).enabled,
+        staleLockDays: lockSettings(settings).days,
       },
     })
   } catch (error) {
@@ -82,4 +99,4 @@ async function getAssistantSettings(_request, response, next) {
   }
 }
 
-module.exports = { getAssistantSettings, listAssignedLeads, login, logout, me, requireAssignedLead }
+module.exports = { listStaleLeads, getAssistantSettings, listAssignedLeads, login, logout, me, requireAssignedLead }

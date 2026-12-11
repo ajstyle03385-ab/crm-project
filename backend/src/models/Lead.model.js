@@ -61,6 +61,8 @@ const leadSchema = new mongoose.Schema({
     updatedByName: { type: String, trim: true, default: 'Admin' },
   }],
   assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  assignedAt: { type: Date, default: null },
+  rescheduleCount: { type: Number, min: 0, default: 0 },
   assignmentEmailStatus: { type: String, enum: ['', 'sending', 'accepted', 'failed', 'missing_email', 'disabled'], default: '' },
   assignmentEmailUpdatedAt: { type: Date, default: null },
   archivedAt: { type: Date, default: null, index: true },

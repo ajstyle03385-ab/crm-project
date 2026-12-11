@@ -1,3 +1,4 @@
+const { checkAssistantUpdate, isReschedule } = require('./lead.discipline')
 const Lead = require('../../models/Lead.model')
 const MetaLeadDelivery = require('../../models/MetaLeadDelivery.model')
 const Project = require('../../models/Project.model')
@@ -180,6 +181,7 @@ async function createLead(request, response, next) {
         status: 'New',
         task: settings?.defaultTask || 'Contact Lead',
         assignedTo: selectedAssistantId,
+        assignedAt: selectedAssistantId ? new Date() : null,
       }),
     }))
 
@@ -370,6 +372,10 @@ async function updateLeadActivity(request, response, next) {
     if (!existingLead) {
       return response.status(404).json({ success: false, message: 'Lead not found' })
     }
+    if (request.assistant) {
+      const ruleError = checkAssistantUpdate({ status, contactNote, closeReason, followUpAt, existingFollowUpAt: existingLead.followUpAt })
+      if (ruleError) return response.status(400).json({ success: false, message: ruleError })
+    }
     if (existingLead.status === 'Already in Contact' && status === 'Sale Closed') {
       return response.status(409).json({ success: false, message: 'Update this lead to Contacted, Follow-up, Qualified or Negotiation before closing a sale' })
     }
@@ -413,6 +419,7 @@ async function updateLeadActivity(request, response, next) {
       { _id: request.params.id, updatedAt: existingLead.updatedAt, archivedAt: null, ...(request.assistant ? { assignedTo: request.assistant.id } : {}) },
       {
         $set: leadUpdate,
+        ...(isReschedule(existingLead.followUpAt, followUpAt) ? { $inc: { rescheduleCount: 1 } } : {}),
         $push: {
           interactionHistory: {
             method: 'Update',
@@ -450,7 +457,7 @@ async function assignLead(request, response, next) {
     }
     const lead = await Lead.findByIdAndUpdate(
       request.params.id,
-      { assignedTo, assignmentEmailStatus: '', assignmentEmailUpdatedAt: null },
+      { assignedTo, assignedAt: assignedTo ? new Date() : null, assignmentEmailStatus: '', assignmentEmailUpdatedAt: null },
       { returnDocument: 'after', runValidators: true },
     )
     if (!lead) return response.status(404).json({ success: false, message: 'Lead not found' })

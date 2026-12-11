@@ -121,6 +121,7 @@ export const assignLead = (leadId, assignedTo) => request(`/leads/${leadId}/assi
 })
 export const getAssignedLeads = () => request('/assistant/leads')
 export const getAssignedLeadIndex = () => request('/assistant/leads/index')
+export const getStaleAssignedLeads = (options) => request('/assistant/leads/stale', options)
 export const getAssignedLeadPage = (params, options) => request('/assistant/leads/page', { ...options, method: 'POST', body: JSON.stringify(params) })
 export const getAssignedLead = (id, options) => request(`/assistant/leads/${id}/details`, options)
 export const bulkUpdateAssignedStatus = (payload) => request('/assistant/leads/bulk-status', { method: 'PATCH', body: JSON.stringify(payload) })

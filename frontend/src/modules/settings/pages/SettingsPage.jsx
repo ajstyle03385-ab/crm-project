@@ -138,6 +138,15 @@ function SettingsPage({ onSaved, user, onUserUpdated }) {
       </section>
 
       <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+        <h3 className="text-lg font-bold text-stone-950">Lead Discipline</h3>
+        <p className="mt-1 text-sm text-stone-500">Stop assistants from ignoring leads. Applies to assistant accounts only.</p>
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <SwitchField checked={form.staleLockEnabled !== false} description="When an assistant has open leads with no work for the set number of days (and no future follow-up), their workspace stays locked until those leads are updated." label="Lock workspace for ignored leads" onChange={(value) => update('staleLockEnabled', value)} />
+          <label className="text-sm font-semibold text-stone-700">Lock after this many days without an update<input className="mt-2 w-full rounded-xl border border-stone-200 px-4 py-3 font-normal outline-none focus:border-amber-500" max="60" min="1" onChange={(event) => update('staleLockDays', Number(event.target.value))} type="number" value={form.staleLockDays ?? 7} /><span className="mt-1 block text-xs font-normal text-stone-400">Default 7. Always on for assistants: notes need 15+ letters, Lost needs a real reason (20+ letters), and follow-ups can be at most 30 days ahead.</span></label>
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
         <h3 className="text-lg font-bold text-stone-950">Sale Defaults</h3>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-semibold text-stone-700">Default commission percentage<div className="relative mt-2"><input className="w-full rounded-xl border border-stone-200 px-4 py-3 pr-10 font-normal outline-none focus:border-amber-500" max="100" min="0" onChange={(event) => update('defaultCommissionPercent', Number(event.target.value))} step="0.01" type="number" value={form.defaultCommissionPercent} /><span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-stone-500">%</span></div></label>

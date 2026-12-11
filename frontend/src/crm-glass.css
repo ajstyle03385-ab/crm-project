@@ -1007,3 +1007,25 @@ html:not([data-theme='dark']) .crm-theme aside.fixed nav a:not([aria-current='pa
   .crm-theme .crm-report-hero { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .crm-theme .crm-report-panel, .crm-theme .crm-kpi { break-inside: avoid; }
 }
+
+/* =====================================================================
+ * Assistant lock screen for ignored leads.
+ * ===================================================================== */
+.crm-theme .crm-lock { background: radial-gradient(70% 60% at 100% 0%, rgb(226 194 120 / 18%), transparent 60%), linear-gradient(160deg, #1b2750, #0f1530 70%); }
+.crm-theme .crm-lock-head { padding: 22px; border-radius: 24px; background: rgb(255 255 255 / 6%); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 12%); }
+.crm-theme .crm-lock-eyebrow { font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #e2c27a; }
+.crm-theme .crm-lock-progress { height: 8px; overflow: hidden; border-radius: 999px; background: rgb(255 255 255 / 14%); }
+.crm-theme .crm-lock-progress span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #f0d898, #c9a24a); transition: width 400ms ease; }
+.crm-theme .crm-lock-item { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 20px; background: #fff; box-shadow: inset 4px 0 0 #c82c52, 0 10px 24px -16px rgb(0 0 0 / 60%); }
+[data-theme='dark'] .crm-theme .crm-lock-item { background: #1d2340; }
+.crm-theme .crm-lock-item > a, .crm-theme .crm-lock-item button.crm-lock-update { min-height: 40px; }
+.crm-theme :is(.crm-lock-call, .crm-lock-whatsapp, .crm-lock-update) { display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 12px; font-size: 13px; font-weight: 800; color: #fff; text-decoration: none; }
+.crm-theme .crm-lock-call { background: linear-gradient(135deg, #2fb27a, #168c56); }
+.crm-theme .crm-lock-whatsapp { background: #1fa855; }
+.crm-theme .crm-lock-update { color: #1b2440; background: linear-gradient(135deg, #f0d898, #c9a24a); }
+.crm-theme .crm-discipline-flag { display: inline-flex; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #b3203f; background: rgb(200 44 82 / 10%); }
+.crm-theme .crm-lock-item > button:first-child { flex: 1 1 220px; }
+@media (max-width: 639px) {
+  .crm-theme .crm-lock-item > div { width: 100%; justify-content: stretch; }
+  .crm-theme .crm-lock-item > div > * { flex: 1; justify-content: center; }
+}

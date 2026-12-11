@@ -38,7 +38,7 @@ test('assistant bulk status: ownership, ten-lead limit, validation, history and 
       return { code: response.status, ...await response.json() }
     }
     const selected = (items) => items.map((lead) => ({ id: String(lead._id || lead.id), updatedAt: lead.updatedAt }))
-    const payload = (items, extra = {}) => ({ leads: selected(items), status: 'Qualified', contactNote: 'Interested clients', ...extra })
+    const payload = (items, extra = {}) => ({ leads: selected(items), status: 'Qualified', contactNote: 'Interested clients asked for the price list', ...extra })
     const query = async (path, body, authenticated = true) => {
       const response = await fetch(`http://127.0.0.1:${server.address().port}/assistant${path}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(authenticated ? { Cookie: `crm_assistant_token=${token}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
       return { code: response.status, ...await response.json() }
@@ -88,7 +88,7 @@ test('assistant bulk status: ownership, ten-lead limit, validation, history and 
     const kept = await api(payload(result.leads.slice(0, 2)))
     assert.equal(kept.leads[0].followUpAt, future, 'status-only update keeps existing follow-up')
     const lost = await api(payload(kept.leads, { status: 'Lost' }))
-    assert.ok(lost.leads.every((lead) => lead.followUpAt === null && lead.task === 'No Task' && lead.closeReason === 'Interested clients'))
+    assert.ok(lost.leads.every((lead) => lead.followUpAt === null && lead.task === 'No Task' && lead.closeReason === 'Interested clients asked for the price list'))
     const saleDetails = Object.fromEntries(lost.leads.map((lead) => [lead.id, { saleProperty: 'Plot', saleAmount: '100', saleDate: '2026-09-28', salePaymentStatus: 'Paid' }]))
     saleDetails[lost.leads[1].id].saleAmount = ''
     assert.equal((await api(payload(lost.leads, { status: 'Sale Closed', saleDetails }))).code, 400)

@@ -14,6 +14,17 @@ function localDateTime(value) {
 
 const quickNotes = ['Did not pick up', 'Phone switched off', 'Busy, asked to call later', 'Asked for price list', 'Shared project details on WhatsApp', 'Interested in a site visit', 'Discussing with family', 'Budget does not match']
 
+// Same rules the server applies to assistant updates.
+const MIN_NOTE = 15
+const MIN_LOST_REASON = 20
+const MAX_FOLLOW_UP_DAYS = 30
+const weakReasons = new Set(['ok', 'okay', 'no', 'na', 'nahi', 'nahin', 'not interested', 'no answer', 'lost', 'closed', 'n/a', 'none', 'nothing', 'xyz', 'abc', 'test'])
+const letters = (text) => String(text || '').replace(/[^\p{L}\p{N}]/gu, '').length
+const isWeakReason = (text) => {
+  const cleaned = String(text || '').trim().toLowerCase().replace(/[^\p{L}\p{N}\s/]/gu, '').replace(/\s+/g, ' ')
+  return weakReasons.has(cleaned) || letters(text) < MIN_LOST_REASON || /^(.)\1+$/.test(cleaned.replace(/\s/g, ''))
+}
+
 function followUpPresets() {
   const tomorrow = new Date()
   tomorrow.setDate(tomorrow.getDate() + 1)
@@ -126,6 +137,18 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
     if (!showEditor) return
     if (status !== 'Sale Closed' && !contactNote.trim()) {
       setError('Please write what was discussed with the lead')
+      return
+    }
+    if (assistantMode && status !== 'Sale Closed' && letters(contactNote) < MIN_NOTE) {
+      setError(`Write a proper note of what happened (at least ${MIN_NOTE} letters)`)
+      return
+    }
+    if (assistantMode && status === 'Lost' && isWeakReason(contactNote)) {
+      setError(`Write the real reason this lead was lost (at least ${MIN_LOST_REASON} letters, e.g. "Bought a shop in another project")`)
+      return
+    }
+    if (assistantMode && needsFollowUp && followUpAt && localDateTime(followUpAt) !== localDateTime(lead.followUpAt || 0) && new Date(followUpAt) > new Date(Date.now() + MAX_FOLLOW_UP_DAYS * 86400000)) {
+      setError(`A follow-up can be at most ${MAX_FOLLOW_UP_DAYS} days ahead`)
       return
     }
     if (needsFollowUp && !followUpAt) {
@@ -284,7 +307,12 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
 
             {status !== 'Sale Closed' && <label className="crm-lead-label mt-5 block">
               {status === 'Lost' ? 'Why was this lead lost? *' : needsRetry ? 'Call attempt note *' : 'Conversation note *'}
-              <textarea className="crm-lead-input mt-2 min-h-28" onChange={(event) => setContactNote(event.target.value)} placeholder="Client requirement, budget, response and agreed next step…" value={contactNote} />
+              <textarea className="crm-lead-input mt-2 min-h-28" onChange={(event) => setContactNote(event.target.value)} placeholder={status === 'Lost' ? 'Real reason, e.g. "Bought a shop in another project in DHA"' : 'Client requirement, budget, response and agreed next step…'} value={contactNote} />
+              {assistantMode && (() => {
+                const needed = status === 'Lost' ? MIN_LOST_REASON : MIN_NOTE
+                const count = letters(contactNote)
+                return <span className={`mt-1 block text-xs font-semibold ${count >= needed ? 'text-emerald-700' : 'text-stone-400'}`}>{count >= needed ? '✓ ' : ''}{Math.min(count, needed)}/{needed} letters{status === 'Lost' ? ' — Lost needs a real reason' : ''}</span>
+              })()}
             </label>}
             {status !== 'Sale Closed' && <div aria-label="Quick notes" className="mt-2 flex flex-wrap gap-1.5">
               {quickNotes.map((text) => <button className="crm-lead-chip-button" key={text} onClick={() => addQuickNote(text)} type="button">+ {text}</button>)}
@@ -327,7 +355,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <label className="crm-lead-label">
                       Date &amp; time *
-                      <input className="crm-lead-input mt-2" min={localDateTime(new Date())} onChange={(event) => setFollowUpAt(event.target.value)} type="datetime-local" value={followUpAt} />
+                      <input className="crm-lead-input mt-2" max={assistantMode ? localDateTime(Date.now() + MAX_FOLLOW_UP_DAYS * 86400000) : undefined} min={localDateTime(new Date())} onChange={(event) => setFollowUpAt(event.target.value)} type="datetime-local" value={followUpAt} />
                     </label>
                     <label className="crm-lead-label">
                       What to discuss next

@@ -27,6 +27,8 @@ const settingSchema = new mongoose.Schema({
   notifySaleClosed: { type: Boolean, default: true },
   defaultCommissionPercent: { type: Number, min: 0, max: 100, default: 0 },
   requirePaymentStatus: { type: Boolean, default: true },
+  staleLockEnabled: { type: Boolean, default: true },
+  staleLockDays: { type: Number, min: 1, max: 60, default: 7 },
   vapidPublicKey: { type: String, default: '' },
   vapidPrivateKey: { type: String, default: '', select: false },
 }, { timestamps: true, versionKey: false })

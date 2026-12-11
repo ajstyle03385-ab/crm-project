@@ -38,6 +38,7 @@ async function createAssistantLead(request, response, next) {
       budget: field('budget'), propertyType: field('propertyType'), message: field('message'),
       source: 'Assistant Manual', status: 'New', task: settings?.defaultTask || 'Contact Lead',
       assignedTo: request.assistant.id,
+      assignedAt: new Date(),
     })
     void notifyNewLead({ lead, assistantId: request.assistant.id, settings }).catch((error) => console.error('Assistant manual lead notification failed:', error.message))
     return response.status(201).json({ success: true, message: 'Lead added and assigned to you', lead })

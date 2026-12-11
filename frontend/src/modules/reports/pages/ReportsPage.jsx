@@ -281,6 +281,37 @@ function ReportsPage() {
       .sort((first, second) => second.overallScore - first.overallScore || second.total - first.total)
   ), [assistants, filters.assistant, filteredLeads])
 
+  // Discipline uses every lead (not the date filter): ignored leads, quick Lost marking and pushed follow-ups.
+  const discipline = useMemo(() => {
+    const nowMs = Date.now()
+    const cutoff = nowMs - 7 * 86400000
+    const weekAgo = nowMs - 7 * 86400000
+    return assistants
+      .filter((assistant) => !filters.assistant || filters.assistant === assistant.id)
+      .map((assistant) => {
+        const mine = leads.filter((lead) => lead.assignedTo === assistant.id)
+        const quiet = mine.filter((lead) => !['Sale Closed', 'Lost', 'Closed'].includes(lead.status)
+          && (!lead.followUpAt || new Date(lead.followUpAt).getTime() < nowMs)
+          && new Date(lead.lastContactAt || lead.assignedAt || lead.createdAt).getTime() < cutoff).length
+        const lostDays = {}
+        let lostWeek = 0
+        for (const lead of leads) {
+          for (const entry of lead.interactionHistory || []) {
+            const at = new Date(entry.contactedAt).getTime()
+            if (!['Lost', 'Closed'].includes(entry.status) || at < weekAgo) continue
+            if (String(entry.updatedById || '') !== assistant.id && entry.updatedByName !== assistant.name) continue
+            lostWeek += 1
+            const day = new Date(at).toDateString()
+            lostDays[day] = (lostDays[day] || 0) + 1
+          }
+        }
+        const maxLostInDay = Math.max(0, ...Object.values(lostDays))
+        const pushed = mine.filter((lead) => (lead.rescheduleCount || 0) >= 3).length
+        return { id: assistant.id, name: assistant.name, open: mine.filter((lead) => !['Sale Closed', 'Lost', 'Closed'].includes(lead.status)).length, quiet, lostWeek, maxLostInDay, pushed }
+      })
+      .sort((first, second) => second.quiet - first.quiet || second.lostWeek - first.lostWeek)
+  }, [assistants, filters.assistant, leads])
+
   const updateFilter = (field, value) => setFilters((current) => ({ ...current, [field]: value }))
   const resetFilters = () => {
     setFilters(emptyFilters)
@@ -351,6 +382,26 @@ function ReportsPage() {
         <Panel className="xl:col-span-2" subtitle="How many leads move to each next step." title="Conversion funnel"><Funnel steps={funnelSteps} /></Panel>
         <Panel className="xl:col-span-3" action={<div className="flex gap-4 text-xs font-bold"><span className="flex items-center gap-2 text-stone-700"><i className="crm-legend crm-legend--navy" />Leads</span><span className="flex items-center gap-2 text-stone-700"><i className="crm-legend crm-legend--gold" />Sales closed</span></div>} subtitle="Monthly incoming leads versus sales closed." title="Six-month trend"><TrendChart items={trendData} /></Panel>
       </div>
+
+      <Panel className="mt-5" subtitle="Open leads nobody worked on for 7+ days, leads marked Lost in the last 7 days, and follow-ups pushed back 3+ times." title="Team discipline">
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="text-[11px] uppercase tracking-wider text-stone-400"><tr><th className="py-2 pr-4" scope="col">Assistant</th><th className="px-3 py-2" scope="col">Open leads</th><th className="px-3 py-2" scope="col">Ignored 7+ days</th><th className="px-3 py-2" scope="col">Lost this week</th><th className="px-3 py-2" scope="col">Pushed back 3+ times</th></tr></thead>
+            <tbody className="divide-y divide-stone-100">
+              {discipline.map((row) => (
+                <tr key={row.id}>
+                  <th className="py-3 pr-4 font-normal" scope="row"><span className="flex items-center gap-3"><span aria-hidden="true" className={`crm-avatar crm-avatar--${row.quiet ? 'rose' : 'emerald'}`}>{leadInitials(row.name)}</span><b className="text-stone-950">{row.name}</b></span></th>
+                  <td className="px-3 py-3">{row.open}</td>
+                  <td className="px-3 py-3">{row.quiet ? <span className="crm-discipline-flag">{row.quiet} ignored</span> : <span className="font-semibold text-emerald-700">✓ None</span>}</td>
+                  <td className="px-3 py-3"><b>{row.lostWeek}</b>{row.maxLostInDay >= 5 && <span className="crm-discipline-flag ml-2" title="Many leads marked Lost on a single day — check the reasons">⚠ {row.maxLostInDay} in one day</span>}</td>
+                  <td className="px-3 py-3">{row.pushed ? <span className="crm-discipline-flag">{row.pushed} lead{row.pushed === 1 ? '' : 's'}</span> : <span className="text-stone-400">—</span>}</td>
+                </tr>
+              ))}
+              {discipline.length === 0 && <tr><td className="py-8 text-center text-stone-400" colSpan="5">No assistant accounts.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-2">
         <Panel subtitle="Tap a status to filter the whole report." title="Where leads stand"><HorizontalBars emptyText="No status data for these filters." items={statusData} onSelect={(item) => updateFilter('status', filters.status === item.status ? '' : item.status)} /></Panel>
