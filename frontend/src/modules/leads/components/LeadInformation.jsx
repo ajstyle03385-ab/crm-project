@@ -34,7 +34,8 @@ function readableAnswer(value) {
   return /https?:\/\/|@/i.test(text) ? text : text.replace(/_/g, ' ')
 }
 
-function LeadInformation({ lead, assistantMode = false }) {
+// The client's own form answers that are not already shown elsewhere.
+export function formAnswerList(lead) {
   const resolvedPhone = resolveLeadPhone(lead)
   const hiddenCustomFields = new Set(['projectslug', 'projectid', 'pageurl', 'useragent', 'remoteip', 'poweredby', 'formid', 'formname'])
   const displayedFields = {
@@ -54,6 +55,45 @@ function LeadInformation({ lead, assistantMode = false }) {
     if (resolvedPhone && answerText.replace(/^(?:p|tel|phone|whatsapp)\s*:\s*/i, '').trim() === resolvedPhone) return false
     return true
   })
+  return visibleCustomFields.map(([label, value]) => [readableLabel(label), readableAnswer(value)])
+}
+
+// Compact client form + past talks, shown above the update form.
+// New leads show the form open; older leads keep it behind a button.
+export function LeadBrief({ lead }) {
+  const [formOpen, setFormOpen] = useState(lead.status === 'New')
+  const answers = formAnswerList(lead)
+  const basics = [['Message', lead.message], ['Budget', lead.budget], ['Property type', lead.propertyType], ['Email', lead.email], ['Source', lead.source]].filter(([, value]) => String(value || '').trim())
+  const rows = [...basics, ...answers]
+  const history = [...(lead.interactionHistory || [])].reverse().slice(0, 3)
+  return (
+    <section className="crm-lead-brief mb-6" aria-label="Client form and past conversations">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="crm-lead-section-title">{lead.status === 'New' ? 'What the client asked' : 'Your past conversations'}</h3>
+        {lead.status !== 'New' && <button aria-expanded={formOpen} className="crm-lead-brief-toggle" onClick={() => setFormOpen((open) => !open)} type="button">{formOpen ? 'Hide form' : 'Show form'}</button>}
+      </div>
+      {lead.status !== 'New' && (history.length
+        ? <ul className="mt-2 grid gap-2">{history.map((entry, index) => <li className="crm-lead-brief-talk" key={index}><p className="whitespace-pre-wrap text-sm leading-6 text-stone-800">“{entry.note || entry.status}”</p><p className="mt-0.5 text-xs font-semibold text-stone-500">{[entry.status, entry.updatedByName, entry.contactedAt && timeAgo(entry.contactedAt)].filter(Boolean).join(' · ')}</p></li>)}</ul>
+        : <p className="mt-2 text-sm font-semibold text-rose-700">Nobody has talked to this client yet.</p>)}
+      {formOpen && (rows.length
+        ? <dl className="crm-lead-brief-form mt-3">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        : <p className="mt-2 text-sm text-stone-500">The client did not fill any extra details in the form.</p>)}
+    </section>
+  )
+}
+
+function LeadInformation({ lead, assistantMode = false }) {
+  const resolvedPhone = resolveLeadPhone(lead)
+  const visibleCustomFields = formAnswerList(lead)
+  // New leads: the client's own answers come first, before anything else.
+  const formFirst = lead.status === 'New'
+  const formAnswersSection = visibleCustomFields.length > 0 && (
+    <Section title="Client form answers">
+      <dl className="crm-info-list is-stacked mt-3">
+        {visibleCustomFields.map(([label, value]) => <DetailItem key={label} label={label} value={value} />)}
+      </dl>
+    </Section>
+  )
 
   return (
     <>
@@ -80,6 +120,8 @@ function LeadInformation({ lead, assistantMode = false }) {
       <p className="text-xs font-bold uppercase tracking-wider text-stone-500">Client message</p>
       <p className="mt-2 whitespace-pre-wrap text-base leading-7 text-stone-800 [overflow-wrap:anywhere]">{lead.message}</p>
     </blockquote>}
+
+    {formFirst && formAnswersSection}
 
     <Section title="Contact & interest">
       <dl className="crm-info-list mt-3">
@@ -116,13 +158,7 @@ function LeadInformation({ lead, assistantMode = false }) {
       </Section>
     )}
 
-    {visibleCustomFields.length > 0 && (
-      <Section title="Client form answers">
-        <dl className="crm-info-list is-stacked mt-3">
-          {visibleCustomFields.map(([label, value]) => <DetailItem key={label} label={readableLabel(label)} value={readableAnswer(value)} />)}
-        </dl>
-      </Section>
-    )}
+    {!formFirst && formAnswersSection}
 
     {lead.lastContactNote && !(lead.interactionHistory || []).length && (
       <Section title="Last conversation">

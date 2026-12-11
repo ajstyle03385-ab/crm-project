@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import PhoneCopy from './PhoneCopy'
 import { archiveLead, assignLead, getAssistants, getLead, getAssignedLead, updateAssignedLeadActivity, updateLeadActivity } from '../../../services/crmApi'
 
-import LeadInformation from './LeadInformation'
+import LeadInformation, { LeadBrief } from './LeadInformation'
 import { finishedStatuses, resolveLeadPhone, retryStatuses } from '../workflow'
 import { leadInitials, statusTone, timeAgo, whatsappLink } from '../leadDisplay'
 
@@ -292,6 +292,8 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
           )}
 
           {showDetails && <LeadInformation lead={lead} assistantMode={assistantMode} />}
+
+          {showEditor && !showDetails && !saleMode && <LeadBrief lead={lead} />}
 
           {showEditor && <section className={`scroll-mt-4 ${showDetails ? 'mt-7 border-t border-stone-200 pt-6' : ''}`} ref={editorRef}>
             {lead.status === 'Lost' && status !== 'Lost' && <p className="mb-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">Reopening this lead keeps its earlier Lost history. Record the new conversation and choose the next status or follow-up.</p>}

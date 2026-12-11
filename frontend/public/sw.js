@@ -4,8 +4,21 @@ self.addEventListener('install', (event) => {
   self.skipWaiting()
 })
 
+// Bump when a deploy must reach tabs that are already open.
+const SW_VERSION = '2026-12-11-reload'
+
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim())
+  event.waitUntil((async () => {
+    // Tabs still run by the previous worker are on an old app version: reload them.
+    // A first-time install controls no tabs yet, so nothing reloads then.
+    const oldTabs = await self.clients.matchAll({ type: 'window' })
+    await self.clients.claim()
+    await Promise.all(oldTabs.map((client) => client.navigate(client.url).catch(() => null)))
+  })())
+})
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'sw-version') event.source?.postMessage({ type: 'sw-version', version: SW_VERSION })
 })
 
 // Handle Web Push messages received when browser tab is closed or in background

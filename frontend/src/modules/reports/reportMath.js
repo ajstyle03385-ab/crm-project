@@ -55,3 +55,43 @@ export function topReasons(texts, limit = 6) {
   }
   return [...groups.values()].sort((first, second) => second.count - first.count || first.label.localeCompare(second.label)).slice(0, limit)
 }
+
+// Similar Lost reasons, grouped by meaning (English + Roman Urdu keywords).
+// Order matters: the first matching group wins.
+const reasonGroups = [
+  ['Bought somewhere else', /bought|purchased|already (?:bought|purchased|booked)|another (?:project|society|dealer|agent|agency)|other (?:project|society|dealer|agent)|kahin aur|kisi aur|dusr[ia] (?:jag[ah]|project|society)|le (?:li|lia|liya)|khareed (?:li|lia|liya)/i],
+  ['Budget / price too high', /budget|price|expensive|costly|\brates?\b|afford|paise?|paisay|mehng[ai]|pais[ae] nahi|amount|too high|zyada/i],
+  ['Wants installments / payment plan', /instal+ments?|qist|payment plan|down ?payment|finance|\bloan|\bbank\b/i],
+  ['Location not suitable', /location|\barea\b|\bfar\b|distance|\bdoor\b|\bcity\b|shehar|jagah pasand|not near|close to/i],
+  ['Wrong number / fake lead', /wrong number|galat number|fake|spam|not (?:his|her|my) number|number band|invalid number|test lead|by mistake|ghalti/i],
+  ['Not responding', /no (?:answer|response|reply)|not (?:responding|answering|picking|replying)|switch(?:ed)? off|band (?:hai|tha)|phone nahi uth|call nahi uth|unreachable|jawab nahi|reply nahi/i],
+  ['Buying later / not now', /later|next (?:year|month)|future|abhi nahi|baad mein|bad me|after eid|\bwait|postpone|time chahiye|soch(?:na|en)?/i],
+  ['Just asking / not a buyer', /just (?:asking|checking|info|inquiry)|information only|only info|sirf (?:pata|maloom|info)|timepass|student|not serious|investor nahi/i],
+  ['Wants different property', /\bsize\b|marla|kanal|\bfloor\b|\bplot|\bshop|apartment|\bflat\b|\bhouse\b|villa|property type|different (?:unit|property)|corner/i],
+  ['Family / partner decided no', /family|wife|husband|father|brother|partner|ghar wal|\babu\b|ammi|\bbhai\b/i],
+  ['Not interested', /not interested|interest nahi|no interest|dilchaspi nahi|nahi chahiye/i],
+]
+
+export function lostReasonCategory(text) {
+  const value = String(text || '')
+  return reasonGroups.find(([, pattern]) => pattern.test(value))?.[0] || 'Other reasons'
+}
+
+export function groupLostReasons(texts, limit = 8) {
+  const groups = new Map()
+  let total = 0
+  for (const text of texts) {
+    const reason = String(text || '').trim().replace(/\s+/g, ' ')
+    if (!reason) continue
+    total += 1
+    const label = lostReasonCategory(reason)
+    const group = groups.get(label) || { label, count: 0, examples: [] }
+    group.count += 1
+    if (group.examples.length < 3 && !group.examples.some((example) => example.toLowerCase() === reason.toLowerCase())) group.examples.push(reason)
+    groups.set(label, group)
+  }
+  return [...groups.values()]
+    .map((group) => ({ ...group, share: total ? Math.round((group.count / total) * 100) : 0 }))
+    .sort((first, second) => (first.label === 'Other reasons') - (second.label === 'Other reasons') || second.count - first.count)
+    .slice(0, limit)
+}

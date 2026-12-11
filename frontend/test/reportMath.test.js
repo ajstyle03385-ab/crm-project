@@ -32,3 +32,15 @@ test('top reasons group the same text', () => {
     { label: 'Bought elsewhere', count: 1 },
   ])
 })
+
+test('similar lost reasons are grouped together', async () => {
+  const { groupLostReasons, lostReasonCategory } = await import('../src/modules/reports/reportMath.js')
+  assert.equal(lostReasonCategory('Client said budget is too low for this shop'), 'Budget / price too high')
+  assert.equal(lostReasonCategory('Unho ne kisi aur society mein plot le liya'), 'Bought somewhere else')
+  assert.equal(lostReasonCategory('Phone is switched off for two weeks now'), 'Not responding')
+  assert.equal(lostReasonCategory('Wants to buy after Eid, abhi nahi'), 'Buying later / not now')
+  assert.equal(lostReasonCategory('Something unusual happened'), 'Other reasons')
+  const groups = groupLostReasons(['Price is very high for him right now', 'Rate zyada hai unke liye', 'Bought a shop in another project', 'Something unusual happened'])
+  assert.deepEqual(groups.map((group) => [group.label, group.count, group.share]), [['Budget / price too high', 2, 50], ['Bought somewhere else', 1, 25], ['Other reasons', 1, 25]])
+  assert.equal(groups[0].examples.length, 2)
+})

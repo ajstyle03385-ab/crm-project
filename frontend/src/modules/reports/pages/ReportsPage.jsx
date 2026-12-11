@@ -2,7 +2,7 @@ import { isScheduledLead, isPipelineLead } from '../../leads/workflow'
 import { useEffect, useMemo, useState } from 'react'
 import { getAssistants, getLeads, getProjects } from '../../../services/crmApi'
 import { useBranding } from '../../../context/BrandingContext'
-import { formatRevenue, parseSaleAmount, percentChange, previousPeriod, reportPreset, topReasons } from '../reportMath'
+import { formatRevenue, groupLostReasons, parseSaleAmount, percentChange, previousPeriod, reportPreset } from '../reportMath'
 import { leadInitials, statusTone, timeAgo } from '../../leads/leadDisplay'
 import {
   buildAssistantResponseAndWork,
@@ -194,7 +194,7 @@ function ReportsPage() {
     { label: 'Serious buyers', value: serious.length, hint: 'Qualified, negotiating or bought' },
     { label: 'Sales closed', value: closed.length, hint: 'Converted into a sale' },
   ]
-  const lostReasons = topReasons(lost.map((lead) => lead.closeReason || lead.lastContactNote))
+  const lostReasons = groupLostReasons(lost.map((lead) => lead.closeReason || lead.lastContactNote))
   const recentClosed = [...closed].sort((first, second) => latest(second, 'saleDate', 'updatedAt') - latest(first, 'saleDate', 'updatedAt'))
   const recentLost = [...lost].sort((first, second) => latest(second, 'updatedAt') - latest(first, 'updatedAt'))
   const sortedOverdue = [...overdue].sort((first, second) => new Date(first.followUpAt) - new Date(second.followUpAt))
@@ -505,8 +505,16 @@ function ReportsPage() {
       </article>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-2">
-        <Panel subtitle="Most common reasons written when a lead was lost." title="Why leads were lost">
-          {lostReasons.length ? <HorizontalBars emptyText="" items={lostReasons.map((reason) => ({ label: reason.label, value: reason.count, tone: 'rose' }))} /> : <p className="py-8 text-center text-sm text-stone-400">No lost reasons recorded.</p>}
+        <Panel subtitle="Similar reasons grouped together, with real examples the team wrote." title="Why leads were lost">
+          {lostReasons.length ? <ul className="mt-4 grid gap-4">
+            {lostReasons.map((reason) => (
+              <li key={reason.label}>
+                <div className="flex items-baseline justify-between gap-3 text-sm"><span className="truncate font-semibold text-stone-700">{reason.label}</span><span className="shrink-0 text-stone-500"><b className="text-stone-950">{reason.count}</b> · {reason.share}%</span></div>
+                <span className="crm-bar-track mt-1.5 block"><span className="crm-bar-fill crm-bar-fill--rose" style={{ width: `${Math.max(4, (reason.count / lostReasons.reduce((max, item) => Math.max(max, item.count), 1)) * 100)}%` }} /></span>
+                <ul className="mt-1.5 grid gap-0.5">{reason.examples.map((example) => <li className="truncate text-xs italic text-stone-500" key={example} title={example}>“{example}”</li>)}</ul>
+              </li>
+            ))}
+          </ul> : <p className="py-8 text-center text-sm text-stone-400">No lost reasons recorded.</p>}
         </Panel>
         <Panel subtitle="Oldest first — these need a call now." title={`Overdue follow-ups (${overdue.length})`}>
           <div className="mt-4 space-y-2">
