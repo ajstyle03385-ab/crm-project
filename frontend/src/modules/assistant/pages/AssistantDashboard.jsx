@@ -284,6 +284,8 @@ function AssistantDashboard({ user, onLogout }) {
   const timezone = exportTimezone(branding.timezone)
   const todayKey = crmDateKey(new Date(), timezone)
   const newLeads = useMemo(() => leads.filter((lead) => lead.status === 'New'), [leads])
+  // Newest first, only what the lock screen teaser needs.
+  const waitingNewLeads = useMemo(() => newLeads.map((lead) => [Date.parse(lead.createdAt) || 0, lead]).sort((first, second) => second[0] - first[0]).slice(0, 200).map(([, lead]) => lead), [newLeads])
   const followUps = useMemo(() => leads.filter(isScheduledLead), [leads])
   const followUpsDueToday = useMemo(() => followUps
     .filter((lead) => crmDateKey(lead.followUpAt, timezone) === todayKey)
@@ -473,7 +475,8 @@ function AssistantDashboard({ user, onLogout }) {
         setActiveList('new')
         setLeadCreatedMessage(`Lead added: ${lead.name}. It is assigned to you.`)
       }} />
-      <div className="mx-auto max-w-7xl p-4 sm:p-7">
+      {/* While locked the workspace is hidden anyway: skip building it so the lock stays fast. */}
+      {!locked && <div className="mx-auto max-w-7xl p-4 sm:p-7">
         <DeviceNotificationPrompt role="assistant" userId={user?.id} />
         {dailyLeadAlert && <section className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4" aria-label="Daily assigned lead summary">
           <div role="status"><p className="text-base font-bold text-amber-950">{dailyLeadAlert.title}</p><p className="mt-1 text-sm text-amber-800">New leads assigned to you.</p></div>
@@ -808,13 +811,13 @@ function AssistantDashboard({ user, onLogout }) {
           </div>
           </>
         )}
-      </div>
-      <nav className="assistant-mobile-nav border-t border-stone-200 bg-white" aria-label="Assistant quick navigation">
+      </div>}
+      {!locked && <nav className="assistant-mobile-nav border-t border-stone-200 bg-white" aria-label="Assistant quick navigation">
         {[['new', 'New leads'], ['followUps', 'Follow-ups'], ['all', 'All leads']].map(([key, label]) => <button aria-pressed={!arrivalSummary && activeList === key} className={`text-xs font-bold ${!arrivalSummary && activeList === key ? 'bg-amber-100 text-amber-900' : 'text-stone-600'}`} key={key} type="button" onClick={() => selectLeadQueue(key, { scroll: true, resetFilters: true })}><span className="block text-base">{key === 'new' ? newLeads.length : key === 'followUps' ? followUps.length : leads.length}</span><span>{label}</span></button>)}
         <button className="bg-amber-400 text-sm font-bold text-stone-950" type="button" onClick={() => setAddLeadOpen(true)}>+ Add lead</button>
-      </nav>
+      </nav>}
       {bulkLeads && <BulkLeadStatusModal leads={bulkLeads} defaultCommission={crmSettings.defaultCommissionPercent} onClose={() => setBulkLeads(null)} onUpdated={handleBulkUpdated} />}
-      {locked && <StaleLeadLock days={staleLock.days} leads={staleLock.leads} onPage={setStalePage} page={staleLock.page} pageSize={staleLock.pageSize} pages={staleLock.pages} total={staleLock.total} waitingLeads={[...newLeads].sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt))} onCall={remindAfterCall} onLogout={onLogout} onOpen={(lead, mode) => { setLeadDialogMode(mode); setSelectedLead(lead) }} startCount={staleLock.startCount} userName={user?.name?.split(' ')[0]} />}
+      {locked && <StaleLeadLock days={staleLock.days} leads={staleLock.leads} onPage={setStalePage} page={staleLock.page} pageSize={staleLock.pageSize} pages={staleLock.pages} total={staleLock.total} waitingLeads={waitingNewLeads} waitingTotal={newLeads.length} onCall={remindAfterCall} onLogout={onLogout} onOpen={(lead, mode) => { setLeadDialogMode(mode); setSelectedLead(lead) }} startCount={staleLock.startCount} userName={user?.name?.split(' ')[0]} />}
       <LeadDetailsModal key={`${selectedLead?.id || ''}:${leadDialogMode}`} assistantMode defaultCommission={crmSettings.defaultCommissionPercent} mode={leadDialogMode} lead={selectedLead} onClose={() => { setSelectedLead(null); setLeadDialogMode('details') }} onUpdated={updated} onRequestUpdate={() => setLeadDialogMode('update')} onCall={remindAfterCall} />
       {callReminderLead && !(selectedLead?.id === callReminderLead.id && leadDialogMode === 'update') && (
         <section className="assistant-call-reminder fixed bottom-4 left-4 right-4 z-[60] rounded-2xl border border-amber-200 bg-white p-4 shadow-2xl sm:left-auto sm:w-96" aria-label="Call update reminder">

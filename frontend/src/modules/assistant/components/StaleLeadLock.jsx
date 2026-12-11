@@ -11,10 +11,12 @@ function pageList(page, pages) {
   return sorted.flatMap((item, index) => (index && item - sorted[index - 1] > 1 ? ['gap' + item, item] : [item]))
 }
 
-export default function StaleLeadLock({ leads, days, startCount, total = leads.length, page = 1, pages = 1, pageSize = 20, onPage, userName, waitingLeads = [], onOpen, onCall, onLogout }) {
+export default function StaleLeadLock({ leads, days, startCount, total = leads.length, page = 1, pages = 1, pageSize = 20, onPage, userName, waitingLeads = [], waitingTotal, onOpen, onCall, onLogout }) {
   const staleIds = new Set(leads.map((lead) => lead.id))
   const waiting = waitingLeads.filter((lead) => !staleIds.has(lead.id))
-  const waitingToday = waiting.filter((lead) => new Date(lead.createdAt).toDateString() === new Date().toDateString()).length
+  const waitingCount = Math.max(waiting.length, (waitingTotal ?? waiting.length) - leads.filter((lead) => lead.status === 'New').length)
+  const startOfToday = new Date().setHours(0, 0, 0, 0)
+  const waitingToday = waiting.filter((lead) => Date.parse(lead.createdAt) >= startOfToday).length
   const done = Math.max(0, startCount - total)
   const progress = startCount ? Math.round((done / startCount) * 100) : 0
   return (
@@ -32,9 +34,9 @@ export default function StaleLeadLock({ leads, days, startCount, total = leads.l
 
         {waiting.length > 0 && <section className="crm-lock-waiting mt-4" aria-label="New leads waiting">
           <div className="flex items-center gap-3">
-            <span className="crm-lock-waiting-count">{waiting.length}</span>
+            <span className="crm-lock-waiting-count">{waitingCount}</span>
             <div className="min-w-0">
-              <p className="text-base font-extrabold text-white">🔥 {waiting.length} new lead{waiting.length === 1 ? ' is' : 's are'} waiting for you</p>
+              <p className="text-base font-extrabold text-white">🔥 {waitingCount} new lead{waitingCount === 1 ? ' is' : 's are'} waiting for you</p>
               <p className="text-xs font-semibold text-white/75">{waitingToday ? `${waitingToday} arrived today · ` : ''}Fresh buyers — finish the list below to unlock and call them first.</p>
             </div>
           </div>
@@ -48,7 +50,7 @@ export default function StaleLeadLock({ leads, days, startCount, total = leads.l
               </li>
             ))}
           </ul>
-          {waiting.length > 3 && <p className="mt-2 text-xs font-bold text-white/70">+ {waiting.length - 3} more waiting</p>}
+          {waitingCount > 3 && <p className="mt-2 text-xs font-bold text-white/70">+ {waitingCount - 3} more waiting</p>}
         </section>}
 
         {pages > 1 && <p className="mt-5 text-sm font-bold text-white/80">Showing {(page - 1) * pageSize + 1}–{Math.min(total, (page - 1) * pageSize + leads.length)} of {total} · oldest first</p>}

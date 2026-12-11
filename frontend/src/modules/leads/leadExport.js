@@ -86,10 +86,18 @@ export function exportTimezone(timezone) {
   }
 }
 
+// Building an Intl formatter is slow (especially on phones); reuse one per timezone.
+const timeFormatters = new Map()
+
 export function formatLeadExportDate(value, timezone) {
   if (!value || !Number.isFinite(new Date(value).getTime())) return ''
   const zone = exportTimezone(timezone)
-  const time = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(value))
+  let formatter = timeFormatters.get(zone)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+    timeFormatters.set(zone, formatter)
+  }
+  const time = formatter.format(new Date(value))
   return `${crmDateKey(value, zone)} ${time}`
 }
 

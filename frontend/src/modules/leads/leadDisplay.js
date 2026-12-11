@@ -26,6 +26,8 @@ export function whatsappLink(phone = '') {
   return digits.length >= 10 && digits.length <= 15 ? `https://wa.me/${digits}` : ''
 }
 
+let shortDate
+
 // "5 min ago", "in 3 hours", "2 days ago"; older than a month shows the date.
 export function timeAgo(value, now = Date.now()) {
   const time = new Date(value).getTime()
@@ -38,6 +40,6 @@ export function timeAgo(value, now = Date.now()) {
   if (minutes < 60) text = unit(minutes, 'min')
   else if (minutes < 60 * 24) text = unit(Math.round(minutes / 60), 'hour')
   else if (minutes < 60 * 24 * 30) text = unit(Math.round(minutes / 1440), 'day')
-  else return new Date(time).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+  else return (shortDate ||= new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })).format(time)
   return diff < 0 ? `in ${text}` : `${text} ago`
 }
