@@ -1,12 +1,23 @@
+import { useState } from 'react'
 import { isScheduledLead, resolveLeadPhone } from '../workflow'
+import { statusTone, timeAgo } from '../leadDisplay'
 
 function DetailItem({ label, value }) {
   if (value === null || value === undefined || String(value).trim() === '') return null
   return (
-    <div className="min-w-0 rounded-xl bg-stone-50 p-4">
-      <p className="text-sm font-medium leading-5 text-stone-600 [overflow-wrap:anywhere]">{label}</p>
-      <p className="mt-2 whitespace-pre-wrap text-base font-semibold leading-6 text-stone-900 [overflow-wrap:anywhere]">{value}</p>
+    <div className="crm-info-row">
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
+  )
+}
+
+function Section({ title, children, className = '' }) {
+  return (
+    <section className={`crm-lead-panel mt-4 p-4 sm:p-5 ${className}`}>
+      <h3 className="crm-lead-section-title">{title}</h3>
+      {children}
+    </section>
   )
 }
 
@@ -54,87 +65,108 @@ function LeadInformation({ lead, assistantMode = false }) {
         </p>
       </div>
     )}
-    <div className="grid gap-3 sm:grid-cols-2">
-      <DetailItem label="Phone" value={resolvedPhone || 'Not provided in form'} />
-      <DetailItem label="Email" value={lead.email} />
-      <DetailItem label="Budget" value={lead.budget} />
-      <DetailItem label="Property type" value={lead.propertyType} />
-      <DetailItem label="Source" value={lead.source} />
-      {!assistantMode && lead.assignmentEmailStatus && <DetailItem label="Assignment email" value={{
-        sending: 'Sending — reopen this lead to refresh',
-        accepted: 'Accepted by email provider (inbox delivery not confirmed)',
-        failed: 'Failed — check email provider settings and server logs',
-        missing_email: 'Not sent — add an email address in Team',
-        disabled: 'Not sent — new lead notifications are disabled',
-      }[lead.assignmentEmailStatus] || 'No email status recorded'} />}
-      {lead.metaCreatedAt && <DetailItem label="Meta submitted" value={new Date(lead.metaCreatedAt).toLocaleString()} />}
-      {!assistantMode && lead.metaRecoverySource && <DetailItem label="Meta delivery path" value={lead.metaRecoverySource === 'reconciliation' ? 'Missed-lead recovery' : 'Webhook'} />}
-      <DetailItem label="Rating" value={lead.rating ? `${lead.rating} / 5` : ''} />
-      <DetailItem label="Current task" value={lead.task} />
-      {isScheduledLead(lead) && <DetailItem label="Next follow-up" value={new Date(lead.followUpAt).toLocaleString()} />}
-      <DetailItem label="Follow-up note" value={lead.followUpNote} />
-    </div>
+    {isScheduledLead(lead) && (() => {
+      const late = new Date(lead.followUpAt) < new Date()
+      return (
+        <div className={`crm-lead-next ${late ? 'is-late' : ''}`} role="status">
+          <p className="text-xs font-bold uppercase tracking-wider">{late ? 'Follow-up overdue' : 'Next follow-up'}</p>
+          <p className="mt-1 text-base font-bold">{new Date(lead.followUpAt).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} <span className="font-semibold opacity-75">· {timeAgo(lead.followUpAt)}</span></p>
+          {lead.followUpNote && <p className="mt-1 text-sm">{lead.followUpNote}</p>}
+        </div>
+      )
+    })()}
+
+    {lead.message?.trim() && <blockquote className="crm-lead-quote">
+      <p className="text-xs font-bold uppercase tracking-wider text-stone-500">Client message</p>
+      <p className="mt-2 whitespace-pre-wrap text-base leading-7 text-stone-800 [overflow-wrap:anywhere]">{lead.message}</p>
+    </blockquote>}
+
+    <Section title="Contact & interest">
+      <dl className="crm-info-list mt-3">
+        <DetailItem label="Phone" value={resolvedPhone || 'Not provided in form'} />
+        <DetailItem label="Email" value={lead.email} />
+        <DetailItem label="Budget" value={lead.budget} />
+        <DetailItem label="Property type" value={lead.propertyType} />
+        <DetailItem label="Source" value={lead.source} />
+        <DetailItem label="Received" value={`${new Date(lead.createdAt).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} (${timeAgo(lead.createdAt)})`} />
+        <DetailItem label="Current task" value={lead.task} />
+        <DetailItem label="Rating" value={lead.rating ? `${'★'.repeat(lead.rating)}${'☆'.repeat(5 - lead.rating)}` : ''} />
+        {lead.metaCreatedAt && <DetailItem label="Meta submitted" value={new Date(lead.metaCreatedAt).toLocaleString()} />}
+        {!assistantMode && lead.metaRecoverySource && <DetailItem label="Meta delivery path" value={lead.metaRecoverySource === 'reconciliation' ? 'Missed-lead recovery' : 'Webhook'} />}
+        {!assistantMode && lead.assignmentEmailStatus && <DetailItem label="Assignment email" value={{
+          sending: 'Sending — reopen this lead to refresh',
+          accepted: 'Accepted by email provider (inbox delivery not confirmed)',
+          failed: 'Failed — check email provider settings and server logs',
+          missing_email: 'Not sent — add an email address in Team',
+          disabled: 'Not sent — new lead notifications are disabled',
+        }[lead.assignmentEmailStatus] || 'No email status recorded'} />}
+      </dl>
+    </Section>
 
     {lead.status === 'Sale Closed' && (
-      <section className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-        <h3 className="text-base font-bold text-emerald-800">Closed sale</h3>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <Section className="is-sale" title="Closed sale">
+        <dl className="crm-info-list mt-3">
           <DetailItem label="Property / unit" value={lead.saleProperty} />
           <DetailItem label="Sale amount" value={lead.saleAmount} />
           {lead.saleDate && <DetailItem label="Closing date" value={new Date(lead.saleDate).toLocaleDateString()} />}
           <DetailItem label="Payment status" value={lead.salePaymentStatus} />
           <DetailItem label="Commission" value={lead.saleCommission} />
           <DetailItem label="Closed by" value={lead.saleClosedByName} />
-        </div>
-      </section>
+        </dl>
+      </Section>
     )}
 
     {visibleCustomFields.length > 0 && (
-      <section className="mt-5 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
-        <h3 className="text-base font-bold text-blue-900">Client form answers</h3>
-        <div className="mt-3 grid gap-3">
+      <Section title="Client form answers">
+        <dl className="crm-info-list is-stacked mt-3">
           {visibleCustomFields.map(([label, value]) => <DetailItem key={label} label={readableLabel(label)} value={readableAnswer(value)} />)}
-        </div>
-      </section>
+        </dl>
+      </Section>
     )}
-
-    {lead.message?.trim() && <div className="mt-3 rounded-xl bg-stone-50 p-4">
-      <p className="text-sm font-medium text-stone-600">Client inquiry</p>
-      <p className="mt-2 whitespace-pre-wrap text-base leading-7 text-stone-800 [overflow-wrap:anywhere]">{lead.message}</p>
-    </div>}
 
     {lead.lastContactNote && !(lead.interactionHistory || []).length && (
-      <div className="mt-5 rounded-xl bg-blue-50 p-4">
-        <p className="text-[10px] font-bold uppercase tracking-wider text-blue-700">Last conversation</p>
-        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-blue-950">{lead.lastContactNote}</p>
-        {lead.lastContactAt && <p className="mt-2 text-[10px] text-blue-500">{new Date(lead.lastContactAt).toLocaleString()}</p>}
-      </div>
-
+      <Section title="Last conversation">
+        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-stone-800">{lead.lastContactNote}</p>
+        {lead.lastContactAt && <p className="mt-2 text-xs text-stone-500">{new Date(lead.lastContactAt).toLocaleString()} · {timeAgo(lead.lastContactAt)}</p>}
+      </Section>
     )}
 
-    {!lead.lastContactNote && !(lead.interactionHistory || []).length && <p className="mt-5 text-sm text-stone-500">No conversations recorded yet.</p>}
+    {!lead.lastContactNote && !(lead.interactionHistory || []).length && <p className="crm-lead-empty mt-4">No conversations recorded yet. Call the client and save what they said.</p>}
 
-    {(lead.interactionHistory || []).length > 0 && (
-      <section className="mt-5 rounded-xl border border-stone-200 p-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500">Complete activity timeline</h3>
-        <div className="mt-4 max-h-64 space-y-3 overflow-y-auto pr-1">
-          {[...(lead.interactionHistory || [])].sort((first, second) => new Date(second.contactedAt) - new Date(first.contactedAt)).map((activity, index) => (
-            <article className="border-l-2 border-amber-300 pl-3" key={`${activity.contactedAt}-${index}`}>
-              <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-bold text-stone-900">{activity.method} · {activity.status}</p><time className="text-[10px] font-semibold text-stone-400">{new Date(activity.contactedAt).toLocaleString()}</time></div>
-              <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-stone-600">{activity.note}</p>
-              <p className="mt-1 text-[10px] font-bold text-amber-700">By {activity.updatedByName || 'Admin'}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-    )}
-    {Boolean(lead.taskHistory?.length) && <section className="mt-4 rounded-xl border border-stone-200 p-4">
-      <h3 className="text-xs font-bold uppercase text-stone-500">Task history</h3>
-      {[...lead.taskHistory].reverse().map((entry, index) => <p className="mt-3 text-sm text-stone-700" key={index}>
-        {entry.previousTask} ? {entry.task} ? {entry.updatedByName || 'Admin'} ? {new Date(entry.updatedAt).toLocaleString()}
-      </p>)}
-    </section>}
+    {(lead.interactionHistory || []).length > 0 && <ActivityTimeline history={lead.interactionHistory} />}
+
+    {Boolean(lead.taskHistory?.length) && <Section title="Task changes">
+      <ul className="mt-2 space-y-2">
+        {[...lead.taskHistory].reverse().map((entry, index) => <li className="text-sm text-stone-700" key={index}>
+          <b>{entry.previousTask || '—'}</b> → <b>{entry.task}</b> <span className="text-stone-500">· {entry.updatedByName || 'Admin'} · {timeAgo(entry.updatedAt)}</span>
+        </li>)}
+      </ul>
+    </Section>}
     </>
+  )
+}
+
+function ActivityTimeline({ history }) {
+  const [showAll, setShowAll] = useState(false)
+  const sorted = [...history].sort((first, second) => new Date(second.contactedAt) - new Date(first.contactedAt))
+  const visible = showAll ? sorted : sorted.slice(0, 4)
+  return (
+    <Section title={`Activity timeline (${sorted.length})`}>
+      <ol className="crm-timeline mt-3">
+        {visible.map((activity, index) => (
+          <li className={`crm-timeline-item crm-timeline-item--${statusTone(activity.status)}`} key={`${activity.contactedAt}-${index}`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`crm-status crm-status--${statusTone(activity.status)}`}>{activity.status}</span>
+              {activity.method && <span className="text-xs font-semibold text-stone-500">{activity.method}</span>}
+              <time className="ml-auto text-xs font-semibold text-stone-500" dateTime={activity.contactedAt} title={new Date(activity.contactedAt).toLocaleString()}>{timeAgo(activity.contactedAt)}</time>
+            </div>
+            {activity.note && <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-stone-800 [overflow-wrap:anywhere]">{activity.note}</p>}
+            <p className="mt-1 text-xs font-semibold text-stone-500">By {activity.updatedByName || 'Admin'} · {new Date(activity.contactedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
+          </li>
+        ))}
+      </ol>
+      {sorted.length > 4 && <button className="mt-3 text-sm font-bold text-amber-700" onClick={() => setShowAll((value) => !value)} type="button">{showAll ? 'Show less' : `Show all ${sorted.length} activities`}</button>}
+    </Section>
   )
 }
 
