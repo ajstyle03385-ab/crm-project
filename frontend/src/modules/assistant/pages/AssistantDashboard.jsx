@@ -83,18 +83,25 @@ function AssistantDashboard({ user, onLogout }) {
   const scrollRequestIdRef = useRef(0)
   const highlightTimerRef = useRef(null)
 
-  const [staleLock, setStaleLock] = useState({ leads: [], days: 7, startCount: 0 })
+  const [staleLock, setStaleLock] = useState({ leads: [], days: 7, total: 0, page: 1, pages: 1, pageSize: 20, startCount: 0 })
+  const [stalePage, setStalePage] = useState(1)
   useEffect(() => {
     const controller = new AbortController()
-    const load = () => getStaleAssignedLeads({ signal: controller.signal }).then((result) => {
-      const staleLeads = result.enabled ? result.leads : []
-      setStaleLock((current) => ({ leads: staleLeads, days: result.days, startCount: staleLeads.length ? Math.max(current.startCount, staleLeads.length) : 0 }))
+    const load = () => getStaleAssignedLeads(stalePage, { signal: controller.signal }).then((result) => {
+      const total = result.enabled ? Number(result.total ?? result.leads.length) : 0
+      setStaleLock((current) => ({
+        leads: result.enabled ? result.leads : [], days: result.days, total,
+        page: result.page || 1, pages: result.pages || 1, pageSize: result.pageSize || 20,
+        startCount: total ? Math.max(current.startCount, total) : 0,
+      }))
+      // The last page emptied out after updates: step back to a page that still has leads.
+      if (result.enabled && total && !result.leads.length && stalePage > 1) setStalePage(result.pages || 1)
     }).catch(() => {})
     load()
     const interval = window.setInterval(load, 60000)
     return () => { controller.abort(); window.clearInterval(interval) }
-  }, [leadRevision])
-  const locked = staleLock.leads.length > 0
+  }, [leadRevision, stalePage])
+  const locked = staleLock.total > 0
 
   const dialogOpen = Boolean(addLeadOpen || selectedLead || bulkLeads || locked)
   useEffect(() => {
@@ -807,7 +814,7 @@ function AssistantDashboard({ user, onLogout }) {
         <button className="bg-amber-400 text-sm font-bold text-stone-950" type="button" onClick={() => setAddLeadOpen(true)}>+ Add lead</button>
       </nav>
       {bulkLeads && <BulkLeadStatusModal leads={bulkLeads} defaultCommission={crmSettings.defaultCommissionPercent} onClose={() => setBulkLeads(null)} onUpdated={handleBulkUpdated} />}
-      {locked && <StaleLeadLock days={staleLock.days} leads={staleLock.leads} waitingLeads={[...newLeads].sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt))} onCall={remindAfterCall} onLogout={onLogout} onOpen={(lead, mode) => { setLeadDialogMode(mode); setSelectedLead(lead) }} startCount={staleLock.startCount} userName={user?.name?.split(' ')[0]} />}
+      {locked && <StaleLeadLock days={staleLock.days} leads={staleLock.leads} onPage={setStalePage} page={staleLock.page} pageSize={staleLock.pageSize} pages={staleLock.pages} total={staleLock.total} waitingLeads={[...newLeads].sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt))} onCall={remindAfterCall} onLogout={onLogout} onOpen={(lead, mode) => { setLeadDialogMode(mode); setSelectedLead(lead) }} startCount={staleLock.startCount} userName={user?.name?.split(' ')[0]} />}
       <LeadDetailsModal key={`${selectedLead?.id || ''}:${leadDialogMode}`} assistantMode defaultCommission={crmSettings.defaultCommissionPercent} mode={leadDialogMode} lead={selectedLead} onClose={() => { setSelectedLead(null); setLeadDialogMode('details') }} onUpdated={updated} onRequestUpdate={() => setLeadDialogMode('update')} onCall={remindAfterCall} />
       {callReminderLead && !(selectedLead?.id === callReminderLead.id && leadDialogMode === 'update') && (
         <section className="assistant-call-reminder fixed bottom-4 left-4 right-4 z-[60] rounded-2xl border border-amber-200 bg-white p-4 shadow-2xl sm:left-auto sm:w-96" aria-label="Call update reminder">

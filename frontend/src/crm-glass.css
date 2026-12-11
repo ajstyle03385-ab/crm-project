@@ -1039,3 +1039,8 @@ html:not([data-theme='dark']) .crm-theme aside.fixed nav a:not([aria-current='pa
 .crm-theme .crm-lock-teaser-name { display: block; font-size: 15px; font-weight: 800; color: #fff; filter: blur(5px); user-select: none; }
 .crm-theme .crm-lock-teaser-tag { position: absolute; top: 8px; right: 8px; font-size: 10px; font-weight: 800; color: #e2c27a; }
 @media (max-width: 639px) { .crm-theme .crm-lock-teaser:nth-child(3) { display: none; } }
+.crm-theme .crm-lock-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.crm-theme .crm-lock-pager button { min-width: 40px; min-height: 40px; padding: 0 12px; border-radius: 12px; font-size: 14px; font-weight: 800; color: #fff; background: rgb(255 255 255 / 10%); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 16%); }
+.crm-theme .crm-lock-pager button.is-active { color: #1b2440; background: linear-gradient(135deg, #f0d898, #c9a24a); box-shadow: none; }
+.crm-theme .crm-lock-pager button:disabled { opacity: .35; cursor: not-allowed; }
+@media (max-width: 639px) { .crm-theme .crm-lock-pager > span { order: -1; width: 100%; } .crm-theme .crm-lock-pager > button { flex: 1; } }

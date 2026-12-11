@@ -65,14 +65,20 @@ async function requireAssignedLead(request, response, next) {
   }
 }
 
+const STALE_PAGE_SIZE = 20
+
 async function listStaleLeads(request, response, next) {
   try {
     const settings = await Setting.findOne({ key: 'crm' }).lean()
     const { enabled, days } = lockSettings(settings)
-    if (!enabled) return response.json({ success: true, enabled, days, leads: [] })
-    const leads = await Lead.find(staleLeadFilter({ assistantId: request.assistant.id, days }), compactProjection).sort({ createdAt: 1 }).limit(200).lean()
+    if (!enabled) return response.json({ success: true, enabled, days, leads: [], total: 0, page: 1, pages: 1 })
+    const filter = staleLeadFilter({ assistantId: request.assistant.id, days })
+    const total = await Lead.countDocuments(filter)
+    const pages = Math.max(1, Math.ceil(total / STALE_PAGE_SIZE))
+    const page = Math.min(pages, Math.max(1, Math.trunc(Number(request.query.page)) || 1))
+    const leads = await Lead.find(filter, compactProjection).sort({ createdAt: 1, _id: 1 }).skip((page - 1) * STALE_PAGE_SIZE).limit(STALE_PAGE_SIZE).lean()
     await hydrateMissingPhones(leads)
-    return response.json({ success: true, enabled, days, leads: leads.map(serializeCompactLead) })
+    return response.json({ success: true, enabled, days, leads: leads.map(serializeCompactLead), total, page, pages, pageSize: STALE_PAGE_SIZE })
   } catch (error) {
     return next(error)
   }
