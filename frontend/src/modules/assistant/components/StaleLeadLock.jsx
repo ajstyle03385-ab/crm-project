@@ -64,6 +64,7 @@ export default function StaleLeadLock({ leads, days, startCount, total = leads.l
                   <span aria-hidden="true" className={`crm-avatar crm-avatar--${statusTone(lead.status)}`}>{leadInitials(lead.name)}</span>
                   <span className="min-w-0">
                     <span className="block truncate text-base font-bold text-stone-950">{lead.name}</span>
+                    {phone && <span className="crm-phone-number block">{phone}</span>}
                     <span className="block truncate text-xs font-semibold text-stone-500">{lead.projectName} · {lead.status}</span>
                     <span className="block text-xs font-bold text-rose-700">No work {timeAgo(lastWork(lead)).replace(' ago', '')}{lead.rescheduleCount > 2 ? ` · rescheduled ${lead.rescheduleCount}×` : ''}</span>
                   </span>

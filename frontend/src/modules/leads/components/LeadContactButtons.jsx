@@ -8,6 +8,7 @@ export default function LeadContactButtons({ lead }) {
   const whatsapp = whatsappLink(phone)
   return (
     <span className="crm-contact-buttons">
+      <span className="crm-phone-number">{phone}</span>
       <a aria-label={`Call ${lead.name}`} className="is-call" href={`tel:${phone}`}>Call</a>
       {whatsapp && <a aria-label={`WhatsApp ${lead.name}`} className="is-whatsapp" href={whatsapp} rel="noreferrer" target="_blank">WhatsApp</a>}
     </span>

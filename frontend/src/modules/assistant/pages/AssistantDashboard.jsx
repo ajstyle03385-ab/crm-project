@@ -523,6 +523,7 @@ function AssistantDashboard({ user, onLogout }) {
                       <span aria-hidden="true" className={`crm-avatar crm-avatar--${late ? 'rose' : 'blue'}`}>{leadInitials(lead.name)}</span>
                       <span className="min-w-0">
                         <span className="block truncate font-bold text-stone-950">{lead.name}</span>
+                        {phone && <span className="crm-phone-number block">{phone}</span>}
                         <span className={`block truncate text-xs font-semibold ${late ? 'text-rose-700' : 'text-blue-700'}`}>{late ? `Overdue · ${new Date(lead.followUpAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : `Today · ${new Date(lead.followUpAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`} · {lead.projectName}</span>
                         {lead.followUpNote && <span className="block truncate text-xs text-stone-500">Note: {lead.followUpNote}</span>}
                       </span>

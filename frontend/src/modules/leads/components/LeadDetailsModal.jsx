@@ -265,7 +265,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
             {lead.rating > 0 && <span className="crm-lead-chip">{'★'.repeat(lead.rating)}</span>}
           </div>
           <div className="crm-lead-actions mt-4">
-            {phone ? <a className="is-call" href={`tel:${phone}`} onClick={() => onCall?.(lead)}><Icon path={icons.call} />Call</a> : <span className="is-off">No phone</span>}
+            {phone ? <a className="is-call" href={`tel:${phone}`} onClick={() => onCall?.(lead)}><Icon path={icons.call} />Call <span className="crm-lead-phone-text">{phone}</span></a> : <span className="is-off">No phone</span>}
             {whatsapp && <a className="is-whatsapp" href={whatsapp} rel="noreferrer" target="_blank"><Icon path={icons.whatsapp} />WhatsApp</a>}
             {lead.email && <a href={`mailto:${lead.email}`}><Icon path={icons.mail} />Email</a>}
             {phone && <button onClick={copyPhone} type="button"><Icon path={icons.copy} />{copied ? 'Copied!' : 'Copy no.'}</button>}

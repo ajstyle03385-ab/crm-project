@@ -1044,3 +1044,10 @@ html:not([data-theme='dark']) .crm-theme aside.fixed nav a:not([aria-current='pa
 .crm-theme .crm-lock-pager button.is-active { color: #1b2440; background: linear-gradient(135deg, #f0d898, #c9a24a); box-shadow: none; }
 .crm-theme .crm-lock-pager button:disabled { opacity: .35; cursor: not-allowed; }
 @media (max-width: 639px) { .crm-theme .crm-lock-pager > span { order: -1; width: 100%; } .crm-theme .crm-lock-pager > button { flex: 1; } }
+
+/* Phone numbers shown next to Call buttons, so laptop users can dial them by hand. */
+.crm-theme .crm-phone-number { font-size: 14px; font-weight: 800; letter-spacing: .02em; color: #1b2440; font-variant-numeric: tabular-nums; user-select: all; }
+[data-theme='dark'] .crm-theme .crm-phone-number { color: #f0d898; }
+.crm-theme .crm-contact-buttons .crm-phone-number { align-self: center; margin-right: 4px; }
+.crm-theme .crm-lead-phone-text { font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .02em; user-select: all; }
+.crm-theme .crm-contact-buttons { flex-wrap: wrap; align-items: center; }
