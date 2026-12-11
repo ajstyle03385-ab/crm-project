@@ -9,9 +9,22 @@ import LeadDateRangeFilters from '../components/LeadDateRangeFilters'
 import { useBranding } from '../../../context/BrandingContext'
 import { exportTimezone } from '../leadExport'
 import { isFinishedLead, isScheduledLead, canCloseSale } from '../workflow'
+import LeadContactButtons from '../components/LeadContactButtons'
+import { leadInitials, statusTone, timeAgo } from '../leadDisplay'
 
 const statuses = ['No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost / Closed']
-const emptyFilters = { status: '', assistant: '', project: '', minUpdates: '', sort: '', query: '', from: '', to: '' }
+const emptyFilters = { status: '', assistant: '', project: '', minUpdates: '', sort: '', query: '', from: '', to: '', staleDays: '' }
+const quickViews = [
+  { label: 'All updated', filters: {} },
+  { label: 'Needs attention (7+ days quiet)', filters: { staleDays: '7' }, tone: 'rose' },
+  { label: 'No answer', filters: { status: 'No Answer' } },
+  { label: 'Follow-up', filters: { status: 'Follow-up' } },
+  { label: 'Qualified', filters: { status: 'Qualified' } },
+  { label: 'Negotiation', filters: { status: 'Negotiation' } },
+  { label: 'Sale closed', filters: { status: 'Sale Closed' } },
+  { label: 'Lost / closed', filters: { status: 'Lost / Closed' } },
+]
+const STALE_DAYS = 7
 const updateOptions = [2, 3, 5, 10]
 const formatDate = (value) => value && Number.isFinite(new Date(value).getTime()) ? new Date(value).toLocaleString() : 'Not recorded'
 
@@ -53,10 +66,17 @@ function LeadActivityPage({ onLeadUpdated }) {
           <h2 className="text-2xl font-bold text-stone-950">Lead Activity</h2>
           <p className="mt-1 text-sm text-stone-500">Review updated leads, call attempts and outcomes. New untouched inquiries stay in Leads.</p>
         </div>
-        <span className="w-fit shrink-0 rounded-full bg-amber-100 px-3 py-2 text-xs font-bold text-amber-800" role="status">{loading ? 'Loading...' : `${pagination.total} updated leads`}</span>
+        <span className="crm-status crm-status--gold w-fit shrink-0" role="status">{loading ? 'Loading...' : `${pagination.total} lead${pagination.total === 1 ? '' : 's'}`}</span>
       </div>
 
-      <div className="mt-5 grid gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-4">
+      <div aria-label="Quick views" className="crm-quick-views mt-5">
+        {quickViews.map((view) => {
+          const active = (view.filters.status || '') === filters.status && (view.filters.staleDays || '') === filters.staleDays
+          return <button aria-pressed={active} className={`${active ? 'is-active' : ''} ${view.tone === 'rose' ? 'is-alert' : ''}`} key={view.label} onClick={() => setFilters((current) => ({ ...current, status: '', staleDays: '', ...view.filters }))} type="button">{view.label}</button>
+        })}
+      </div>
+
+      <div className="mt-3 grid gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-4">
         <label className="text-xs font-bold text-stone-600">Status
           <select className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-3 py-3 text-sm font-normal outline-none focus:border-amber-500" onChange={(event) => updateFilter('status', event.target.value)} value={filters.status}>
             <option value="">All Updated</option>
@@ -98,8 +118,8 @@ function LeadActivityPage({ onLeadUpdated }) {
       <AdminLeadBulkActions selection={bulkSelection} loading={loading} leadCount={leads.length} />
       {loading ? <p className="mt-6 text-sm text-stone-500">Loading lead activity...</p> : filteredLeads.length === 0 ? (
         <div className="mt-6 rounded-2xl border border-dashed border-stone-300 bg-white px-6 py-16 text-center">
-          <p className="text-lg font-bold text-stone-950">{hasFilters ? 'No leads match these filters' : 'No lead activity yet'}</p>
-          <p className="mt-2 text-sm text-stone-500">{hasFilters ? 'Try another status, assistant, project or search term.' : 'Updated leads appear here with their latest notes and next steps.'}</p>
+          <p className="text-lg font-bold text-stone-950">{filters.staleDays && Object.values({ ...filters, staleDays: '' }).every((value) => !value) ? 'No quiet leads 🎉' : hasFilters ? 'No leads match these filters' : 'No lead activity yet'}</p>
+          <p className="mt-2 text-sm text-stone-500">{filters.staleDays ? 'Every open lead has been updated in the last 7 days.' : hasFilters ? 'Try another status, assistant, project or search term.' : 'Updated leads appear here with their latest notes and next steps.'}</p>
           {hasFilters && <button className="mt-4 rounded-xl bg-stone-950 px-4 py-3 text-sm font-bold text-white" onClick={() => setFilters(emptyFilters)} type="button">Show all updated leads</button>}
         </div>
       ) : <div className="mt-6 space-y-4">
@@ -108,38 +128,52 @@ function LeadActivityPage({ onLeadUpdated }) {
           const finished = isFinishedLead(lead)
           const lost = ['Lost', 'Closed'].includes(lead.status)
           const lastActivity = lead.interactionHistory?.at(-1)
-          const tone = lead.status === 'Sale Closed' ? 'bg-emerald-100 text-emerald-800' : lost ? 'bg-rose-100 text-rose-800' : lead.status === 'No Answer' ? 'bg-sky-100 text-sky-800' : lead.status === 'Call Disconnected' ? 'bg-violet-100 text-violet-800' : 'bg-amber-100 text-amber-800'
+          const tone = statusTone(lead.status)
+          const lastTouched = lead.updatedAt || lead.lastContactAt || lead.createdAt
+          const quiet = !finished && Date.now() - new Date(lastTouched).getTime() > STALE_DAYS * 86400000
+          const late = scheduled && new Date(lead.followUpAt) < new Date()
           return (
-            <article className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm" key={lead.id}>
-              <header className="flex flex-col gap-4 border-b border-stone-100 bg-stone-50 p-5 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><input aria-label={`Select ${lead.name}`} type="checkbox" checked={bulkSelection.selectedIds.includes(lead.id)} onChange={(event) => bulkSelection.toggle(lead.id, event.target.checked)} /><h3 className="break-words text-lg font-bold text-stone-950">{lead.name}</h3><span className={`rounded-full px-3 py-1 text-xs font-bold ${tone}`}>{lead.status}</span>{lead.updateCount > 0 && <span className={`rounded-full px-3 py-1 text-xs font-bold ${lead.updateCount >= 3 ? 'bg-stone-900 text-white' : 'bg-stone-200 text-stone-700'}`} title="Saved calls, emails and notes on this lead">{lead.updateCount} {lead.updateCount === 1 ? 'update' : 'updates'}</span>}</div>
-                  <p className="mt-1 break-words text-xs font-semibold text-stone-600">{lead.projectName} · {lead.phone || lead.email || 'No contact details'}</p>
-                  <p className="mt-2 text-xs text-stone-500">Assigned assistant: <b className="text-stone-700">{lead.assignedTo ? assistantNames[lead.assignedTo] || 'Assistant unavailable' : 'Unassigned'}</b></p>
-                  {lead.updatedByNames?.length > 0 && <p className="mt-1 text-xs text-stone-500">Worked on by: <b className="text-stone-700">{lead.updatedByNames.join(', ')}</b></p>}
-                  <p className="mt-1 text-xs text-stone-500">Updated: {formatDate(lead.updatedAt || lead.lastContactAt || lead.createdAt)}</p>
+            <article className={`crm-activity-card ${quiet ? 'is-quiet' : ''}`} key={lead.id}>
+              <header className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
+                <div className="flex min-w-0 items-start gap-3">
+                  <input aria-label={`Select ${lead.name}`} className="mt-3 h-4 w-4 shrink-0" type="checkbox" checked={bulkSelection.selectedIds.includes(lead.id)} onChange={(event) => bulkSelection.toggle(lead.id, event.target.checked)} />
+                  <button aria-label={`Open ${lead.name}`} className="shrink-0" onClick={() => { setLeadMode('full'); setReopening(false); setSelectedLead(lead) }} type="button"><span aria-hidden="true" className={`crm-avatar crm-avatar--${tone}`}>{leadInitials(lead.name)}</span></button>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button className="break-words text-left text-lg font-bold text-stone-950 hover:text-amber-700" onClick={() => { setLeadMode('full'); setReopening(false); setSelectedLead(lead) }} type="button">{lead.name}</button>
+                      <span className={`crm-status crm-status--${tone}`}>{lead.status}</span>
+                      {lead.updateCount > 0 && <span className="crm-status crm-status--stone" title="Saved calls, emails and notes on this lead">{lead.updateCount} {lead.updateCount === 1 ? 'update' : 'updates'}</span>}
+                      {quiet && <span className="crm-status crm-status--rose" title={`No update for more than ${STALE_DAYS} days`}>Quiet {timeAgo(lastTouched).replace(' ago', '')}</span>}
+                    </div>
+                    <p className="mt-1 break-words text-xs font-semibold text-stone-500">{lead.projectName} · {lead.phone || lead.email || 'No contact details'}</p>
+                    <p className="mt-1 text-xs text-stone-500">
+                      <b className="text-stone-700">{lead.assignedTo ? assistantNames[lead.assignedTo] || 'Assistant unavailable' : 'Unassigned'}</b>
+                      {lead.updatedByNames?.length > 0 && <> · worked on by {lead.updatedByNames.join(', ')}</>}
+                      {' · '}<span title={formatDate(lastTouched)}>updated {timeAgo(lastTouched)}</span>
+                    </p>
+                  </div>
                 </div>
-                <div className="flex shrink-0 flex-wrap gap-2">
-                  {lead.status === 'Lost' && <button className="rounded-xl bg-amber-400 px-4 py-3 text-xs font-bold text-stone-950" onClick={() => { setLeadMode('full'); setReopening(true); setSelectedLead(lead) }} type="button">Reopen Lead</button>}
-                  {canCloseSale(lead) && <button className="rounded-xl bg-emerald-600 px-4 py-3 text-xs font-bold text-white" onClick={() => { setLeadMode('sale'); setReopening(false); setSelectedLead(lead) }} type="button">Close Sale</button>}
-                  <button className="w-fit rounded-xl bg-stone-950 px-4 py-3 text-xs font-bold text-white" onClick={() => { setLeadMode('full'); setReopening(false); setSelectedLead(lead) }} type="button">Open complete lead</button>
+                <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+                  <LeadContactButtons lead={lead} />
+                  {lead.status === 'Lost' ? <button className="crm-small-primary" onClick={() => { setLeadMode('full'); setReopening(true); setSelectedLead(lead) }} type="button">Reopen</button>
+                    : !finished && <button className="crm-small-primary" onClick={() => { setLeadMode('update'); setReopening(false); setSelectedLead(lead) }} type="button">Update</button>}
+                  {canCloseSale(lead) && <button className="crm-small-sale" onClick={() => { setLeadMode('sale'); setReopening(false); setSelectedLead(lead) }} type="button">Close sale</button>}
                 </div>
               </header>
-              <div className="grid gap-4 p-5 lg:grid-cols-2">
-                <div className="rounded-xl bg-stone-50 p-4">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">Last conversation / call attempt</p>
-                  <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-stone-700">{lead.lastContactNote || lastActivity?.note || 'No conversation note saved.'}</p>
-                  {lastActivity && <p className="mt-3 text-xs text-stone-500">{lastActivity.updatedByName || 'Team'} · {formatDate(lastActivity.contactedAt)}</p>}
+              <div className="grid gap-3 px-4 pb-4 sm:px-5 sm:pb-5 lg:grid-cols-2">
+                <div className="crm-activity-box">
+                  <p className="crm-activity-box-title">Last conversation</p>
+                  <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6 text-stone-800">{lead.lastContactNote || lastActivity?.note || 'No conversation note saved.'}</p>
+                  {lastActivity && <p className="mt-2 text-xs text-stone-500">{lastActivity.updatedByName || 'Team'} · {timeAgo(lastActivity.contactedAt)}</p>}
                 </div>
-                <div className={`rounded-xl border p-4 ${lost ? 'border-rose-100 bg-rose-50' : lead.status === 'Sale Closed' ? 'border-emerald-100 bg-emerald-50' : 'border-amber-100 bg-amber-50'}`}>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-stone-600">{lost ? 'Recorded outcome' : lead.status === 'Sale Closed' ? 'Sale closed' : 'Next follow-up'}</p>
+                <div className={`crm-activity-box ${lost ? 'is-lost' : lead.status === 'Sale Closed' ? 'is-sale' : late ? 'is-late' : scheduled ? 'is-next' : ''}`}>
+                  <p className="crm-activity-box-title">{lost ? 'Why it was lost' : lead.status === 'Sale Closed' ? 'Sale closed' : late ? 'Follow-up overdue' : 'Next follow-up'}</p>
                   {scheduled ? <>
-                    <p className="mt-2 text-sm font-bold text-stone-900">{formatDate(lead.followUpAt)}</p>
-                    <p className="mt-1 text-xs font-bold text-amber-800">{new Date(lead.followUpAt) < new Date() ? 'Overdue' : 'Scheduled'} · {lead.task || 'Contact Lead'}</p>
-                    <p className="mt-2 whitespace-pre-wrap break-words text-sm text-stone-700">{lead.followUpNote || 'See the latest conversation for the next step.'}</p>
+                    <p className="mt-1.5 text-sm font-bold text-stone-900">{new Date(lead.followUpAt).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} <span className="font-semibold text-stone-500">· {timeAgo(lead.followUpAt)}</span></p>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-sm text-stone-700">{lead.followUpNote || lead.task || 'See the latest conversation for the next step.'}</p>
                   </> : <>
-                    <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-stone-700">{lost ? lead.closeReason || lead.lastContactNote || 'No outcome note saved.' : lead.status === 'Sale Closed' ? `${lead.saleProperty || 'Property'}${lead.saleAmount ? ` · ${lead.saleAmount}` : ''}` : 'No follow-up scheduled. Open the lead to record the next step.'}</p>
-                    {finished && <p className="mt-2 text-xs text-stone-500">This lead is not in active Follow-ups.</p>}
+                    <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6 text-stone-700">{lost ? lead.closeReason || lead.lastContactNote || 'No outcome note saved.' : lead.status === 'Sale Closed' ? `${lead.saleProperty || 'Property'}${lead.saleAmount ? ` · ${lead.saleAmount}` : ''}` : 'No follow-up scheduled. Use Update to set the next call.'}</p>
+                    {finished && !lost && lead.status !== 'Sale Closed' && <p className="mt-2 text-xs text-stone-500">This lead is not in active Follow-ups.</p>}
                   </>}
                 </div>
               </div>
@@ -148,7 +182,7 @@ function LeadActivityPage({ onLeadUpdated }) {
         })}
       </div>}
       <LeadPagination pagination={pagination} onPageChange={setPage} loading={loading} />
-      <LeadDetailsModal lead={selectedLead} mode={leadMode} initialStatus={reopening ? 'Contacted' : ''} onClose={() => setSelectedLead(null)} onUpdated={updateLead} onArchived={(id) => {
+      <LeadDetailsModal key={`${selectedLead?.id || ''}:${leadMode}`} lead={selectedLead} mode={leadMode} onRequestUpdate={() => setLeadMode('update')} initialStatus={reopening ? 'Contacted' : ''} onClose={() => setSelectedLead(null)} onUpdated={updateLead} onArchived={(id) => {
         const archived = leads.find((lead) => lead.id === id)
         refresh()
         setSelectedLead(null)

@@ -594,14 +594,14 @@ function AdminDashboard({ user, onLogout, onUserUpdated }) {
               <p className="crm-hero-sub">Here is your business today across {dashboardProjects.length} project{dashboardProjects.length === 1 ? '' : 's'}.</p>
               <div className="crm-hero-stats">
                 <button onClick={() => navigate(`/leads?date=${todayKey}`)} type="button"><b>{newLeadsToday}</b><span>New today</span></button>
-                <button onClick={() => navigate('/follow-ups')} type="button"><b>{followUpsDueToday}</b><span>Follow-ups due</span></button>
-                <button className={overdueFollowUpCount ? 'is-alert' : ''} onClick={() => navigate('/follow-ups')} type="button"><b>{overdueFollowUpCount}</b><span>Overdue</span></button>
+                <button onClick={() => navigate('/follow-ups?due=today')} type="button"><b>{followUpsDueToday}</b><span>Follow-ups due</span></button>
+                <button className={overdueFollowUpCount ? 'is-alert' : ''} onClick={() => navigate('/follow-ups?due=overdue')} type="button"><b>{overdueFollowUpCount}</b><span>Overdue</span></button>
                 <button onClick={() => navigate('/reports')} type="button"><b>{overallCloseRate}%</b><span>Close rate</span></button>
               </div>
             </div>
             <div className="crm-hero-actions">
               <button className="crm-hero-primary" onClick={() => setNewLeadOpen(true)} type="button"><Icon name="plus" className="h-4 w-4" /> Add new lead</button>
-              <button onClick={() => navigate('/follow-ups')} type="button"><Icon name="calendar" className="h-4 w-4" /> Today’s follow-ups</button>
+              <button onClick={() => navigate('/follow-ups?due=today')} type="button"><Icon name="calendar" className="h-4 w-4" /> Today’s follow-ups</button>
               <button onClick={() => navigate('/reports')} type="button"><Icon name="chart" className="h-4 w-4" /> Reports</button>
             </div>
           </section>

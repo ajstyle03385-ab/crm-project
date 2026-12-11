@@ -67,6 +67,7 @@ export const getLeads = ({ compact = true } = {}) => request(`/leads?compact=${c
 export const getLead = (id, options) => request(`/leads/${id}/details`, options)
 export const getLeadPage = (params, options) => request(`/leads/page?${new URLSearchParams(params)}`, options)
 export const getLeadListOptions = () => request('/leads/options')
+export const getFollowUpSummary = (params, options) => request(`/leads/follow-ups/summary?${new URLSearchParams(params)}`, options)
 export async function getLeadsForExport(params) {
   const leads = []
   let page = 1

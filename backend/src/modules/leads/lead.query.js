@@ -28,7 +28,34 @@ function calendarRange(query, field) {
   return [{ [field]: bounds }, { $expr: { $and: comparisons } }]
 }
 
-function buildLeadFilter(query = {}) {
+const activeStatusFilter = { $nin: ['New', 'Closed', 'Sale Closed', 'Lost'] }
+
+function validTimezone(query) {
+  const timezone = String(query.timezone || 'UTC')
+  try { new Intl.DateTimeFormat('en', { timeZone: timezone }) } catch { throw invalid('Invalid timezone') }
+  return timezone
+}
+
+// Calendar day (YYYY-MM-DD) of `date` in the CRM's timezone.
+function localDayKey(date, timezone) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
+}
+
+// Follow-up urgency: overdue (time passed), today (any time today) or upcoming (tomorrow onwards).
+function dueClauses(query, now) {
+  if (!query.due) return []
+  const timezone = validTimezone(query)
+  const today = localDayKey(now, timezone)
+  if (query.due === 'overdue') return [{ followUpAt: { $lt: now } }]
+  if (query.due === 'today') return calendarRange({ from: today, to: today, timezone }, 'followUpAt')
+  if (query.due === 'upcoming') {
+    const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)
+    return calendarRange({ from: tomorrow, timezone }, 'followUpAt')
+  }
+  throw invalid('Invalid due filter')
+}
+
+function buildLeadFilter(query = {}, now = new Date()) {
   const clauses = [{ archivedAt: null }]
   if (query.view === 'activity') clauses.push(activityFilter)
   if (query.view === 'followUps') clauses.push({ status: { $nin: ['New', 'Closed', 'Sale Closed', 'Lost'] }, followUpAt: { $type: 'date' } })
@@ -38,6 +65,13 @@ function buildLeadFilter(query = {}) {
   if (query.view === 'lost') clauses.push({ status: { $in: ['Lost', 'Closed'] } })
   const dateField = ['createdAt', 'updatedAt', 'followUpAt'].includes(query.dateField) ? query.dateField : query.view === 'followUps' ? 'followUpAt' : query.view === 'activity' ? 'updatedAt' : 'createdAt'
   clauses.push(...calendarRange(query, dateField))
+  clauses.push(...dueClauses(query, now))
+  if (query.staleDays) {
+    const days = Math.trunc(Number(query.staleDays))
+    if (!(days >= 1 && days <= 365)) throw invalid('Invalid stale filter')
+    // Open leads nobody has touched for `days` days.
+    clauses.push({ status: activeStatusFilter, updatedAt: { $lt: new Date(+now - days * 86400000) } })
+  }
   if (query.status) clauses.push({ status: query.status === 'Lost / Closed' ? { $in: ['Lost', 'Closed'] } : String(query.status) })
   if (query.source) clauses.push({ source: String(query.source) })
   if (query.minUpdates) {
@@ -195,6 +229,28 @@ async function attachUpdateStats(leads) {
 async function listLeadPage(request, response, next) {
   try { return response.json({ success: true, ...await readLeadPage(request.query) }) } catch (error) { return next(error) }
 }
+// Counts for the Follow-ups page and how many overdue follow-ups each assistant has.
+async function readFollowUpSummary(query = {}, scope = {}, now = new Date()) {
+  const base = { view: 'followUps', timezone: query.timezone, assistant: query.assistant, project: query.project }
+  const count = (due) => Lead.countDocuments({ $and: [buildLeadFilter({ ...base, due }, now), scope] })
+  const [overdue, today, upcoming, total, byAssistant] = await Promise.all([
+    count('overdue'), count('today'), count('upcoming'), count(''),
+    Lead.aggregate([
+      { $match: Lead.find().cast(Lead, { $and: [buildLeadFilter({ ...base, due: 'overdue' }, now), scope] }) },
+      { $group: { _id: '$assignedTo', overdue: { $sum: 1 }, oldest: { $min: '$followUpAt' } } },
+      { $sort: { overdue: -1 } },
+    ]),
+  ])
+  return {
+    counts: { overdue, today, upcoming, total },
+    overdueByAssistant: byAssistant.map((item) => ({ assistantId: item._id ? String(item._id) : null, overdue: item.overdue, oldest: item.oldest })),
+  }
+}
+
+async function followUpSummary(request, response, next) {
+  try { return response.json({ success: true, ...await readFollowUpSummary(request.query) }) } catch (error) { return next(error) }
+}
+
 async function leadListOptions(_request, response, next) {
   try { return response.json({ success: true, sources: (await Lead.distinct('source', { archivedAt: null })).filter(Boolean).sort() }) } catch (error) { return next(error) }
 }
@@ -207,4 +263,4 @@ async function getLead(request, response, next) {
   } catch (error) { return next(error) }
 }
 
-module.exports = { activityFilter, compactProjection, serializeCompactLead, hydrateMissingPhones, buildLeadFilter, readLeadPage, listLeadPage, leadListOptions, getLead }
+module.exports = { followUpSummary, readFollowUpSummary, localDayKey, activityFilter, compactProjection, serializeCompactLead, hydrateMissingPhones, buildLeadFilter, readLeadPage, listLeadPage, leadListOptions, getLead }
