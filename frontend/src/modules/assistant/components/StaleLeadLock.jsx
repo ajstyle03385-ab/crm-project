@@ -1,4 +1,5 @@
 import { resolveLeadPhone } from '../../leads/workflow'
+import PhoneCopy from '../../leads/components/PhoneCopy'
 import { leadInitials, statusTone, timeAgo, whatsappLink } from '../../leads/leadDisplay'
 
 const lastWork = (lead) => lead.lastContactAt || lead.assignedAt || lead.createdAt
@@ -60,16 +61,16 @@ export default function StaleLeadLock({ leads, days, startCount, total = leads.l
             const whatsapp = whatsappLink(phone)
             return (
               <li className="crm-lock-item" key={lead.id}>
-                <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => onOpen(lead, 'details')} type="button">
+                <div className="crm-lock-info flex min-w-0 flex-1 items-center gap-3">
                   <span aria-hidden="true" className={`crm-avatar crm-avatar--${statusTone(lead.status)}`}>{leadInitials(lead.name)}</span>
                   <span className="min-w-0">
-                    <span className="block truncate text-base font-bold text-stone-950">{lead.name}</span>
-                    {phone && <span className="crm-phone-number block">{phone}</span>}
+                    <button className="block max-w-full truncate text-left text-base font-bold text-stone-950 hover:underline" onClick={() => onOpen(lead, 'details')} type="button">{lead.name}</button>
+                    <PhoneCopy phone={phone} />
                     <span className="block truncate text-xs font-semibold text-stone-500">{lead.projectName} · {lead.status}</span>
                     <span className="block text-xs font-bold text-rose-700">No work {timeAgo(lastWork(lead)).replace(' ago', '')}{lead.rescheduleCount > 2 ? ` · rescheduled ${lead.rescheduleCount}×` : ''}</span>
                   </span>
-                </button>
-                <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                </div>
+                <div className="crm-lock-actions flex shrink-0 flex-wrap justify-end gap-2">
                   {phone && <a aria-label={`Call ${lead.name}`} className="crm-lock-call" href={`tel:${phone}`} onClick={() => onCall?.(lead)}>Call</a>}
                   {whatsapp && <a aria-label={`WhatsApp ${lead.name}`} className="crm-lock-whatsapp" href={whatsapp} rel="noreferrer" target="_blank">WhatsApp</a>}
                   <button className="crm-lock-update" onClick={() => onOpen(lead, 'update')} type="button">Update</button>

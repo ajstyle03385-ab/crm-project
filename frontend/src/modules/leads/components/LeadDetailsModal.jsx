@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import PhoneCopy from './PhoneCopy'
 import { archiveLead, assignLead, getAssistants, getLead, getAssignedLead, updateAssignedLeadActivity, updateLeadActivity } from '../../../services/crmApi'
 
 import LeadInformation from './LeadInformation'
@@ -254,6 +255,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
               <div className="min-w-0 [overflow-wrap:anywhere]">
                 <p className="crm-lead-eyebrow">{eyebrow}</p>
                 <h2 className="text-xl font-extrabold leading-tight text-white sm:text-2xl" id="lead-details-title">{lead.name}</h2>
+                <PhoneCopy className="mt-1" phone={phone} />
               </div>
             </div>
             <button aria-label="Close lead dialog" className="crm-lead-close" onClick={onClose} type="button">×</button>
@@ -265,7 +267,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
             {lead.rating > 0 && <span className="crm-lead-chip">{'★'.repeat(lead.rating)}</span>}
           </div>
           <div className="crm-lead-actions mt-4">
-            {phone ? <a className="is-call" href={`tel:${phone}`} onClick={() => onCall?.(lead)}><Icon path={icons.call} />Call <span className="crm-lead-phone-text">{phone}</span></a> : <span className="is-off">No phone</span>}
+            {phone ? <a className="is-call" href={`tel:${phone}`} onClick={() => onCall?.(lead)}><Icon path={icons.call} />Call</a> : <span className="is-off">No phone</span>}
             {whatsapp && <a className="is-whatsapp" href={whatsapp} rel="noreferrer" target="_blank"><Icon path={icons.whatsapp} />WhatsApp</a>}
             {lead.email && <a href={`mailto:${lead.email}`}><Icon path={icons.mail} />Email</a>}
             {phone && <button onClick={copyPhone} type="button"><Icon path={icons.copy} />{copied ? 'Copied!' : 'Copy no.'}</button>}

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import ThemeToggle from '../../../Components/ThemeToggle'
 import { getAssignedLeadIndex, getAssignedLeadPage, getAssistantSettings, getStaleAssignedLeads, updateAssignedLeadTask } from '../../../services/crmApi'
 import StaleLeadLock from '../components/StaleLeadLock'
+import PhoneCopy from '../../leads/components/PhoneCopy'
 import { useBranding } from '../../../context/BrandingContext'
 import BrandLogo from '../../../Components/BrandLogo'
 import LeadDetailsModal from '../../leads/components/LeadDetailsModal'
@@ -519,15 +520,15 @@ function AssistantDashboard({ user, onLogout }) {
                 const phone = resolveLeadPhone(lead)
                 return (
                   <li className={late ? 'is-overdue' : ''} key={lead.id}>
-                    <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => openLead(lead)} type="button">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
                       <span aria-hidden="true" className={`crm-avatar crm-avatar--${late ? 'rose' : 'blue'}`}>{leadInitials(lead.name)}</span>
                       <span className="min-w-0">
-                        <span className="block truncate font-bold text-stone-950">{lead.name}</span>
-                        {phone && <span className="crm-phone-number block">{phone}</span>}
+                        <button className="block max-w-full truncate text-left font-bold text-stone-950 hover:underline" onClick={() => openLead(lead)} type="button">{lead.name}</button>
+                        <PhoneCopy phone={phone} />
                         <span className={`block truncate text-xs font-semibold ${late ? 'text-rose-700' : 'text-blue-700'}`}>{late ? `Overdue · ${new Date(lead.followUpAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : `Today · ${new Date(lead.followUpAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`} · {lead.projectName}</span>
                         {lead.followUpNote && <span className="block truncate text-xs text-stone-500">Note: {lead.followUpNote}</span>}
                       </span>
-                    </button>
+                    </div>
                     <div className="flex shrink-0 gap-2">
                       {phone && <a aria-label={`Call ${lead.name}`} className="assistant-call" href={`tel:${phone}`} onClick={() => remindAfterCall(lead)}>Call</a>}
                       <button className="assistant-update" onClick={() => openLead(lead, 'update')} type="button">Update</button>

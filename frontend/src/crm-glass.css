@@ -1024,10 +1024,10 @@ html:not([data-theme='dark']) .crm-theme aside.fixed nav a:not([aria-current='pa
 .crm-theme .crm-lock-whatsapp { background: #1fa855; }
 .crm-theme .crm-lock-update { color: #1b2440; background: linear-gradient(135deg, #f0d898, #c9a24a); }
 .crm-theme .crm-discipline-flag { display: inline-flex; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #b3203f; background: rgb(200 44 82 / 10%); }
-.crm-theme .crm-lock-item > button:first-child { flex: 1 1 220px; }
+.crm-theme .crm-lock-item > .crm-lock-info { flex: 1 1 220px; }
 @media (max-width: 639px) {
-  .crm-theme .crm-lock-item > div { width: 100%; justify-content: stretch; }
-  .crm-theme .crm-lock-item > div > * { flex: 1; justify-content: center; }
+  .crm-theme .crm-lock-item > .crm-lock-actions { width: 100%; justify-content: stretch; }
+  .crm-theme .crm-lock-item > .crm-lock-actions > * { flex: 1; justify-content: center; }
 }
 .crm-theme .crm-lock-waiting { padding: 16px 18px; border-radius: 22px; background: linear-gradient(125deg, rgb(226 194 120 / 26%), rgb(47 178 122 / 16%)); box-shadow: inset 0 0 0 1px rgb(226 194 120 / 40%), 0 12px 30px -18px rgb(226 194 120 / 70%); }
 .crm-theme .crm-lock-waiting-count { display: grid; place-items: center; flex-shrink: 0; min-width: 54px; height: 54px; padding: 0 10px; border-radius: 18px; font-size: 26px; font-weight: 800; color: #1b2440; background: linear-gradient(135deg, #f5e2ae, #c9a24a); box-shadow: 0 8px 20px -8px rgb(201 162 74 / 90%); }
@@ -1051,3 +1051,10 @@ html:not([data-theme='dark']) .crm-theme aside.fixed nav a:not([aria-current='pa
 .crm-theme .crm-contact-buttons .crm-phone-number { align-self: center; margin-right: 4px; }
 .crm-theme .crm-lead-phone-text { font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .02em; user-select: all; }
 .crm-theme .crm-contact-buttons { flex-wrap: wrap; align-items: center; }
+
+.crm-theme .crm-phone-copy { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.crm-theme .crm-phone-copy-btn { padding: 2px 8px; border-radius: 8px; font-size: 11px; font-weight: 800; color: #1b2440; background: rgb(201 162 74 / 18%); box-shadow: inset 0 0 0 1px rgb(201 162 74 / 45%); }
+.crm-theme .crm-phone-copy-btn:hover { background: rgb(201 162 74 / 32%); }
+[data-theme='dark'] .crm-theme .crm-phone-copy-btn { color: #f0d898; }
+.crm-theme .crm-lead-head .crm-phone-number { font-size: 17px; color: #f0d898; }
+.crm-theme .crm-lead-head .crm-phone-copy-btn { color: #f0d898; background: rgb(255 255 255 / 10%); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 22%); }
