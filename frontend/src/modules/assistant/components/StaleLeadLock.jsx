@@ -4,7 +4,10 @@ import { leadInitials, statusTone, timeAgo, whatsappLink } from '../../leads/lea
 const lastWork = (lead) => lead.lastContactAt || lead.assignedAt || lead.createdAt
 
 // Full-screen gate: the assistant must update ignored leads before using the workspace.
-export default function StaleLeadLock({ leads, days, startCount, userName, onOpen, onCall, onLogout }) {
+export default function StaleLeadLock({ leads, days, startCount, userName, waitingLeads = [], onOpen, onCall, onLogout }) {
+  const staleIds = new Set(leads.map((lead) => lead.id))
+  const waiting = waitingLeads.filter((lead) => !staleIds.has(lead.id))
+  const waitingToday = waiting.filter((lead) => new Date(lead.createdAt).toDateString() === new Date().toDateString()).length
   const done = Math.max(0, startCount - leads.length)
   const progress = startCount ? Math.round((done / startCount) * 100) : 0
   return (
@@ -19,6 +22,27 @@ export default function StaleLeadLock({ leads, days, startCount, userName, onOpe
             <div className="crm-lock-progress mt-1.5"><span style={{ width: `${progress}%` }} /></div>
           </div>}
         </section>
+
+        {waiting.length > 0 && <section className="crm-lock-waiting mt-4" aria-label="New leads waiting">
+          <div className="flex items-center gap-3">
+            <span className="crm-lock-waiting-count">{waiting.length}</span>
+            <div className="min-w-0">
+              <p className="text-base font-extrabold text-white">🔥 {waiting.length} new lead{waiting.length === 1 ? ' is' : 's are'} waiting for you</p>
+              <p className="text-xs font-semibold text-white/75">{waitingToday ? `${waitingToday} arrived today · ` : ''}Fresh buyers — finish the list below to unlock and call them first.</p>
+            </div>
+          </div>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-3" aria-hidden="true">
+            {waiting.slice(0, 3).map((lead) => (
+              <li className="crm-lock-teaser" key={lead.id}>
+                <span className="crm-lock-teaser-name">{lead.name}</span>
+                <span className="block truncate text-xs font-semibold text-white/80">{lead.projectName}</span>
+                <span className="block truncate text-xs text-[#e2c27a]">{[lead.budget, lead.propertyType].filter(Boolean).join(' · ') || timeAgo(lead.createdAt)}</span>
+                <span className="crm-lock-teaser-tag">🔒 Locked</span>
+              </li>
+            ))}
+          </ul>
+          {waiting.length > 3 && <p className="mt-2 text-xs font-bold text-white/70">+ {waiting.length - 3} more waiting</p>}
+        </section>}
 
         <ul className="mt-4 grid gap-3">
           {leads.map((lead) => {

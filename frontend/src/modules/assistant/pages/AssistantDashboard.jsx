@@ -807,7 +807,7 @@ function AssistantDashboard({ user, onLogout }) {
         <button className="bg-amber-400 text-sm font-bold text-stone-950" type="button" onClick={() => setAddLeadOpen(true)}>+ Add lead</button>
       </nav>
       {bulkLeads && <BulkLeadStatusModal leads={bulkLeads} defaultCommission={crmSettings.defaultCommissionPercent} onClose={() => setBulkLeads(null)} onUpdated={handleBulkUpdated} />}
-      {locked && <StaleLeadLock days={staleLock.days} leads={staleLock.leads} onCall={remindAfterCall} onLogout={onLogout} onOpen={(lead, mode) => { setLeadDialogMode(mode); setSelectedLead(lead) }} startCount={staleLock.startCount} userName={user?.name?.split(' ')[0]} />}
+      {locked && <StaleLeadLock days={staleLock.days} leads={staleLock.leads} waitingLeads={[...newLeads].sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt))} onCall={remindAfterCall} onLogout={onLogout} onOpen={(lead, mode) => { setLeadDialogMode(mode); setSelectedLead(lead) }} startCount={staleLock.startCount} userName={user?.name?.split(' ')[0]} />}
       <LeadDetailsModal key={`${selectedLead?.id || ''}:${leadDialogMode}`} assistantMode defaultCommission={crmSettings.defaultCommissionPercent} mode={leadDialogMode} lead={selectedLead} onClose={() => { setSelectedLead(null); setLeadDialogMode('details') }} onUpdated={updated} onRequestUpdate={() => setLeadDialogMode('update')} onCall={remindAfterCall} />
       {callReminderLead && !(selectedLead?.id === callReminderLead.id && leadDialogMode === 'update') && (
         <section className="assistant-call-reminder fixed bottom-4 left-4 right-4 z-[60] rounded-2xl border border-amber-200 bg-white p-4 shadow-2xl sm:left-auto sm:w-96" aria-label="Call update reminder">
