@@ -27,7 +27,7 @@ function getTransporter() {
 
 async function sendEmail({ to, subject, html, text, idempotencyKey = randomUUID() }) {
   const smtp = getTransporter()
-  const from = String(process.env.EMAIL_FROM || (smtp ? `Nexora CRM <${smtp.user}>` : '')).trim().replace(/^<([^<>\s]+@[^<>\s]+)>$/, '$1')
+  const from = String(process.env.EMAIL_FROM || (smtp ? `NGC CRM <${smtp.user}>` : '')).trim().replace(/^<([^<>\s]+@[^<>\s]+)>$/, '$1')
 
   const apiKey = String(process.env.RESEND_API_KEY || '').trim()
   // Prefer HTTPS when configured: hosting providers can block SMTP ports.

@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { getPublicSettings } from '../services/crmApi'
 
 const defaults = {
-  companyName: 'Nexora Estates',
+  companyName: 'NGC',
   companyPhone: '',
   companyEmail: '',
   companyAddress: '',

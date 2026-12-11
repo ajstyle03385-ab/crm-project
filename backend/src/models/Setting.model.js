@@ -2,7 +2,8 @@ const mongoose = require('mongoose')
 
 const settingSchema = new mongoose.Schema({
   key: { type: String, unique: true, default: 'crm' },
-  companyName: { type: String, trim: true, default: 'Nexora Estates' },
+  companyName: { type: String, trim: true, default: 'NGC' },
+  brandRenamedNgc: { type: Boolean, default: false },
   companyPhone: { type: String, trim: true, default: '' },
   companyEmail: { type: String, trim: true, lowercase: true, default: '' },
   companyAddress: { type: String, trim: true, default: '' },
