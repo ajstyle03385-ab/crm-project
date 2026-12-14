@@ -22,9 +22,27 @@ function currentAppVersion() {
   return deployedVersion
 }
 
-function recordAppVersion(userId, header) {
+function readVersion(header) {
   const sent = String(header || '').trim()
-  const version = scriptPattern.test(sent) ? sent.match(scriptPattern)[0] : sent === 'dev' ? 'dev' : 'old'
+  return scriptPattern.test(sent) ? sent.match(scriptPattern)[0] : sent === 'dev' ? 'dev' : 'old'
+}
+
+// An outdated tab gets no data, so it shows no new leads until it is reloaded.
+// Builds from before version tracking ("old") cannot reload themselves: they are
+// refused at once. Newer builds reload on their own within a minute, so they get
+// a grace period after a deploy and someone typing a note does not lose it.
+const serverStartedAt = Date.now()
+const UPDATE_GRACE = 20 * 60 * 1000
+
+function isOutdatedVersion(header, { latest = currentAppVersion(), now = Date.now(), startedAt = serverStartedAt } = {}) {
+  const version = readVersion(header)
+  if (!latest || version === 'dev' || version === latest) return false
+  if (version === 'old') return true
+  return now - startedAt > UPDATE_GRACE
+}
+
+function recordAppVersion(userId, header) {
+  const version = readVersion(header)
   const previous = lastWrites.get(String(userId))
   const now = Date.now()
   if (previous && previous.version === version && now - previous.at < WRITE_EVERY) return
@@ -33,4 +51,4 @@ function recordAppVersion(userId, header) {
     .catch((error) => console.error('App version record failed:', error.message))
 }
 
-module.exports = { currentAppVersion, recordAppVersion }
+module.exports = { currentAppVersion, recordAppVersion, isOutdatedVersion }

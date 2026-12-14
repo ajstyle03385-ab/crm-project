@@ -17,3 +17,17 @@ test('server records which app build a request came from', () => {
     User.updateOne = original
   }
 })
+
+test('outdated app builds are refused; new builds get a grace period after a deploy', () => {
+  const { isOutdatedVersion } = require('../src/config/appVersion')
+  const latest = '/assets/index-New111.js'
+  const startedAt = 1_000_000
+  const soon = { latest, startedAt, now: startedAt + 5 * 60 * 1000 }
+  const later = { latest, startedAt, now: startedAt + 60 * 60 * 1000 }
+  assert.equal(isOutdatedVersion(undefined, soon), true, 'builds without the header are refused at once')
+  assert.equal(isOutdatedVersion('/assets/index-Old000.js', soon), false, 'a recent build may finish its work')
+  assert.equal(isOutdatedVersion('/assets/index-Old000.js', later), true)
+  assert.equal(isOutdatedVersion(latest, later), false)
+  assert.equal(isOutdatedVersion('dev', later), false)
+  assert.equal(isOutdatedVersion(undefined, { ...later, latest: '' }), false, 'unknown deployed build blocks nobody')
+})

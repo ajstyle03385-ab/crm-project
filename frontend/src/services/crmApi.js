@@ -6,6 +6,35 @@ let appVersion
 const appVersionHeader = () => (appVersion ||= currentScript() || 'dev')
 const API_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || (/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) ? `${window.location.protocol}//${window.location.hostname}:5000/api` : `${window.location.origin}/api`)
 
+// The server refuses an outdated build; load the new one (at most once a minute,
+// so a stale cache can never cause a reload loop).
+function showUpdateBanner() {
+  if (document.getElementById('crm-update-banner')) return
+  const banner = document.createElement('div')
+  banner.id = 'crm-update-banner'
+  banner.setAttribute('role', 'alert')
+  banner.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99999;display:flex;gap:12px;align-items:center;max-width:calc(100% - 24px);padding:12px 16px;border-radius:12px;background:#b42318;color:#fff;font:600 14px/1.4 system-ui,sans-serif;box-shadow:0 10px 30px rgb(0 0 0 / 25%)'
+  banner.textContent = '🔄 Please refresh to get the new version of NGC CRM.'
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = 'Refresh now'
+  button.style.cssText = 'flex:none;padding:6px 12px;border:0;border-radius:8px;background:#fff;color:#b42318;font:inherit;cursor:pointer'
+  button.onclick = () => window.location.reload()
+  banner.append(button)
+  document.body.append(banner)
+}
+
+function reloadForUpdate() {
+  try {
+    const last = Number(sessionStorage.getItem('crm-update-reload') || 0)
+    if (Date.now() - last < 60 * 1000) { showUpdateBanner(); return }
+    sessionStorage.setItem('crm-update-reload', String(Date.now()))
+  } catch {
+    // Without storage we still reload once.
+  }
+  window.location.reload()
+}
+
 const pendingReads = new Map()
 function request(path, options = {}) {
   const isRead = !options.method || options.method === 'GET'
@@ -36,6 +65,7 @@ async function sendRequest(path, { publicRequest = false, ...options } = {}) {
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
     if (response.status === 401 && !publicRequest) handleUnauthorized(path)
+    if (response.status === 426 && data.code === 'APP_UPDATE_REQUIRED') reloadForUpdate()
     const error = new Error(data.message || 'Request failed')
     error.code = data.code || ''
     error.details = data.details || null
