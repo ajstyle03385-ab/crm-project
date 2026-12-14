@@ -43,3 +43,32 @@ export function timeAgo(value, now = Date.now()) {
   else return (shortDate ||= new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })).format(time)
   return diff < 0 ? `in ${text}` : `${text} ago`
 }
+
+// Ad tracking values (UTMs, click IDs) the landing pages save with a lead.
+// They are not the client's answers, so they are kept out of the form list
+// and summarised as one "Ad source" line instead.
+const trackingKeys = new Set(['utmsource', 'utmmedium', 'utmcampaign', 'utmcontent', 'utmterm', 'utmid', 'fbclid', 'gclid', 'ttclid', 'msclkid', 'wbraid', 'gbraid', 'fbp', 'fbc', 'adid', 'adsetid', 'campaignid', 'placement', 'sitesourcename'])
+const normalKey = (key) => String(key).toLowerCase().replace(/[^a-z0-9]/g, '')
+
+export function isTrackingField(key) {
+  return trackingKeys.has(normalKey(key))
+}
+
+const metaPlatforms = { fb: 'Facebook', facebook: 'Facebook', ig: 'Instagram', instagram: 'Instagram', an: 'Audience Network', msg: 'Messenger', messenger: 'Messenger', th: 'Threads', threads: 'Threads', wa: 'WhatsApp' }
+
+export function adSource(customFields = {}) {
+  const fields = {}
+  for (const [key, value] of Object.entries(customFields || {})) {
+    if (isTrackingField(key) && String(value ?? '').trim()) fields[normalKey(key)] = String(value).trim()
+  }
+  const source = (fields.utmsource || '').toLowerCase()
+  const platform = metaPlatforms[source] || (fields.gclid ? 'Google' : fields.ttclid ? 'TikTok' : fields.utmsource || (fields.fbclid ? 'Facebook / Instagram' : ''))
+  const paid = /paid|cpc|cpm|ads?$/i.test(fields.utmmedium || '') || Boolean(fields.fbclid || fields.gclid || fields.ttclid)
+  if (!platform) return null
+  return {
+    label: `${metaPlatforms[source] || fields.fbclid ? 'Meta ad' : paid ? 'Paid ad' : 'Link'} · ${platform}`,
+    campaign: fields.utmcampaign || fields.campaignid || '',
+    adSet: fields.utmterm || fields.adsetid || '',
+    ad: fields.utmcontent || fields.adid || '',
+  }
+}

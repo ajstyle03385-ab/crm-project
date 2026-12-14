@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { isScheduledLead, resolveLeadPhone } from '../workflow'
-import { statusTone, timeAgo } from '../leadDisplay'
+import { adSource, isTrackingField, statusTone, timeAgo } from '../leadDisplay'
 
 function DetailItem({ label, value }) {
   if (value === null || value === undefined || String(value).trim() === '') return null
@@ -48,7 +48,7 @@ export function formAnswerList(lead) {
     const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, '')
     const answerText = readableAnswer(value)
     if (answerText === '') return false
-    if (hiddenCustomFields.has(normalizedKey) || normalizedKey.includes('projectslug')) return false
+    if (hiddenCustomFields.has(normalizedKey) || normalizedKey.includes('projectslug') || isTrackingField(key)) return false
     if (answerText === readableAnswer(displayedFields[normalizedKey])) return false
     if (lead.budget && (normalizedKey.includes('budget') || key.includes('بجٹ')) && answerText === readableAnswer(lead.budget)) return false
     if (lead.propertyType && (normalizedKey.includes('villa') || normalizedKey.includes('property') || key.includes('ولا')) && answerText === readableAnswer(lead.propertyType)) return false
@@ -63,7 +63,7 @@ export function formAnswerList(lead) {
 export function LeadBrief({ lead }) {
   const [formOpen, setFormOpen] = useState(lead.status === 'New')
   const answers = formAnswerList(lead)
-  const basics = [['Message', lead.message], ['Budget', lead.budget], ['Property type', lead.propertyType], ['Email', lead.email], ['Source', lead.source]].filter(([, value]) => String(value || '').trim())
+  const basics = [['Message', lead.message], ['Budget', lead.budget], ['Property type', lead.propertyType], ['Email', lead.email], ['Source', lead.source], ['Ad source', adSource(lead.customFields)?.label]].filter(([, value]) => String(value || '').trim())
   const rows = [...basics, ...answers]
   const history = [...(lead.interactionHistory || [])].reverse().slice(0, 3)
   return (
@@ -130,6 +130,7 @@ function LeadInformation({ lead, assistantMode = false }) {
         <DetailItem label="Budget" value={lead.budget} />
         <DetailItem label="Property type" value={lead.propertyType} />
         <DetailItem label="Source" value={lead.source} />
+        <AdSourceItem lead={lead} />
         <DetailItem label="Received" value={`${new Date(lead.createdAt).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} (${timeAgo(lead.createdAt)})`} />
         <DetailItem label="Current task" value={lead.task} />
         <DetailItem label="Rating" value={lead.rating ? `${'★'.repeat(lead.rating)}${'☆'.repeat(5 - lead.rating)}` : ''} />
@@ -179,6 +180,22 @@ function LeadInformation({ lead, assistantMode = false }) {
       </ul>
     </Section>}
     </>
+  )
+}
+
+// Where the click came from, without the long tracking codes.
+function AdSourceItem({ lead }) {
+  const ad = adSource(lead.customFields)
+  if (!ad) return null
+  const ids = [['Campaign ID', ad.campaign], ['Ad set ID', ad.adSet], ['Ad ID', ad.ad]].filter(([, value]) => value)
+  return (
+    <div className="crm-info-row">
+      <dt>Ad source</dt>
+      <dd>
+        {ad.label}
+        {ids.length > 0 && <details className="mt-1 text-xs text-stone-500"><summary className="cursor-pointer font-semibold">Ad IDs</summary>{ids.map(([label, value]) => <p className="mt-1 [overflow-wrap:anywhere]" key={label}>{label}: {value}</p>)}</details>}
+      </dd>
+    </div>
   )
 }
 

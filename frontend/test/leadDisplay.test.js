@@ -26,3 +26,15 @@ test('status tones and initials', () => {
   assert.equal(statusTone('Unknown'), 'stone')
   assert.equal(leadInitials('ali raza khan'), 'AR')
 })
+
+test('ad tracking fields are recognised and summarised as one ad source', async () => {
+  const { adSource, isTrackingField } = await import('../src/modules/leads/leadDisplay.js')
+  assert.equal(isTrackingField('utm_source'), true)
+  assert.equal(isTrackingField('Fbclid'), true)
+  assert.equal(isTrackingField('Buying timeline'), false)
+  assert.deepEqual(adSource({ utm_source: 'an', utm_medium: 'paid', utm_campaign: '111', utm_term: '222', utm_content: '333', fbclid: 'IwY2x', 'Buying timeline': 'This month' }), {
+    label: 'Meta ad · Audience Network', campaign: '111', adSet: '222', ad: '333',
+  })
+  assert.equal(adSource({ utm_source: 'ig' }).label, 'Meta ad · Instagram')
+  assert.equal(adSource({ 'Buying timeline': 'This month' }), null)
+})
