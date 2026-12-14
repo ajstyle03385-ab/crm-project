@@ -1,7 +1,7 @@
 import { leadQueueLabel, resolveLeadPhone } from '../../leads/workflow'
 import { timeAgo } from '../../leads/leadDisplay'
 import { useEffect, useState } from 'react'
-import { createAssistant, deleteAssistant, getAssistants, getAssistantPerformance, updateAssistant, unassignAssistantLeads } from '../../../services/crmApi'
+import { createAssistant, deleteAssistant, getAssistants, getAssistantPerformance, refreshOldAppVersions, updateAssistant, unassignAssistantLeads } from '../../../services/crmApi'
 
 const emptyForm = { name: '', username: '', email: '', phone: '', password: '' }
 
@@ -41,6 +41,17 @@ function formatActivityTime(value) {
 function TeamPage() {
   const [users, setUsers] = useState([])
   const [latestVersion, setLatestVersion] = useState('')
+  const [refreshState, setRefreshState] = useState({ sending: false, text: '' })
+  const sendRefresh = async () => {
+    setRefreshState({ sending: true, text: '' })
+    try {
+      const result = await refreshOldAppVersions()
+      const parts = [result.reached.length ? `Refresh sent to ${result.reached.join(', ')}.` : '', result.unreachable.length ? `No notification device for ${result.unreachable.join(', ')} — ask them to press Ctrl + Shift + R once.` : '']
+      setRefreshState({ sending: false, text: result.targeted ? parts.filter(Boolean).join(' ') : 'Everyone is already on the latest version.' })
+    } catch (requestError) {
+      setRefreshState({ sending: false, text: requestError.message })
+    }
+  }
   const [form, setForm] = useState(emptyForm)
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -261,6 +272,11 @@ function TeamPage() {
             <p className={`font-bold ${old.length ? 'text-rose-800' : 'text-emerald-800'}`}>App version: {latest} of {active.length} active assistant{active.length === 1 ? '' : 's'} on the latest version</p>
             {old.length > 0 && <p className="mt-1 text-rose-700">Old version: <b>{old.map((item) => item.user.name).join(', ')}</b>. Their app reloads by itself when idle; if it does not, ask them to press Ctrl + Shift + R (Mac: Cmd + Shift + R).</p>}
             {unknown.length > 0 && <p className="mt-1 text-stone-600">Not seen yet: {unknown.map((item) => item.user.name).join(', ')} (shows after they next open the CRM).</p>}
+            {(old.length > 0 || unknown.length > 0) && <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button className="rounded-xl bg-stone-950 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50" disabled={refreshState.sending} onClick={sendRefresh} type="button">{refreshState.sending ? 'Sending…' : '🔄 Send refresh to old versions'}</button>
+              <span className="text-xs text-stone-600">Sends a "CRM updated — tap to refresh" notification. Their open CRM usually reloads by itself when it arrives; tapping it always loads the new version.</span>
+            </div>}
+            {refreshState.text && <p className="mt-2 text-sm font-semibold text-stone-800" role="status">{refreshState.text}</p>}
           </div>
         )
       })()}

@@ -108,6 +108,7 @@ export const updateLeadActivity = (leadId, activity) => request(`/leads/${leadId
   body: JSON.stringify(activity),
 })
 export const getAssistants = ({ activity = false } = {}) => request(activity ? '/users' : '/users?view=options')
+export const refreshOldAppVersions = () => request('/users/refresh-old-versions', { method: 'POST' })
 export const getAssistantPerformance = (id) => request(`/users/${id}/performance`)
 export const unassignAssistantLeads = (assistantId) => request(`/users/${assistantId}/unassign-leads`, { method: 'POST' })
 export const createAssistant = (assistant) => request('/users', {
