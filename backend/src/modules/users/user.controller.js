@@ -1,4 +1,5 @@
 const bcrypt = require('bcryptjs')
+const { currentAppVersion } = require('../../config/appVersion')
 const User = require('../../models/User.model')
 const Lead = require('../../models/Lead.model')
 const SecurityEvent = require('../../models/SecurityEvent.model')
@@ -9,7 +10,7 @@ const { revokeUserSessions } = require('../notifications/notification.hub')
 async function listAssistants(request, response, next) {
   try {
     const users = await User.find({ role: 'agent' }).sort({ createdAt: -1 })
-    if (request.query?.view === 'options' || !users.length) return response.json({ success: true, users })
+    if (request.query?.view === 'options' || !users.length) return response.json({ success: true, users, currentAppVersion: currentAppVersion() })
     const userIds = users.map((user) => user._id)
     const sevenDaysAgo = new Date(Date.now() - (7 * 24 * 60 * 60 * 1000))
     const [leadActivity, lastLogins] = await Promise.all([
@@ -49,7 +50,7 @@ async function listAssistants(request, response, next) {
         totalUpdates: activity?.totalUpdates || 0,
       }
     })
-    return response.json({ success: true, users: enrichedUsers })
+    return response.json({ success: true, users: enrichedUsers, currentAppVersion: currentAppVersion() })
   } catch (error) {
     return next(error)
   }

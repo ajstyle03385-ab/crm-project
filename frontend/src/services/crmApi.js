@@ -1,4 +1,9 @@
 import { checkRequestSession, handleUnauthorized } from './session'
+import { currentScript } from '../utils/versionReload'
+
+// Tells the server which app build this tab runs (shown to admins on the Team page).
+let appVersion
+const appVersionHeader = () => (appVersion ||= currentScript() || 'dev')
 const API_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || (/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) ? `${window.location.protocol}//${window.location.hostname}:5000/api` : `${window.location.origin}/api`)
 
 const pendingReads = new Map()
@@ -23,6 +28,7 @@ async function sendRequest(path, { publicRequest = false, ...options } = {}) {
     cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
+      ...(publicRequest ? {} : { 'X-App-Version': appVersionHeader() }),
       ...options.headers,
     },
     ...options,

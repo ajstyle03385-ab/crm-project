@@ -1,4 +1,5 @@
 import { leadQueueLabel, resolveLeadPhone } from '../../leads/workflow'
+import { timeAgo } from '../../leads/leadDisplay'
 import { useEffect, useState } from 'react'
 import { createAssistant, deleteAssistant, getAssistants, getAssistantPerformance, updateAssistant, unassignAssistantLeads } from '../../../services/crmApi'
 
@@ -24,12 +25,22 @@ function activityDetails(user) {
   return { label: 'Inactive recently', tone: 'bg-amber-100 text-amber-800' }
 }
 
+// Is this assistant running the newest app build?
+function versionDetails(user, latest) {
+  if (!user.appSeenAt) return { label: 'Not seen since tracking began', tone: 'text-stone-500', state: 'unknown' }
+  const seen = `seen ${timeAgo(user.appSeenAt)}`
+  if (user.appVersion === 'dev') return { label: `Test build · ${seen}`, tone: 'text-stone-500', state: 'unknown' }
+  if (latest && user.appVersion === latest) return { label: `✓ Latest · ${seen}`, tone: 'text-emerald-700', state: 'latest' }
+  return { label: `⚠ Old version · ${seen}`, tone: 'text-rose-700', state: 'old' }
+}
+
 function formatActivityTime(value) {
   return value ? new Date(value).toLocaleString() : 'Never'
 }
 
 function TeamPage() {
   const [users, setUsers] = useState([])
+  const [latestVersion, setLatestVersion] = useState('')
   const [form, setForm] = useState(emptyForm)
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -47,7 +58,7 @@ function TeamPage() {
     let active = true
     // Show accounts immediately; historical activity must not block the team cards.
     getAssistants().then((result) => {
-      if (active) { setUsers(result.users); setLoading(false) }
+      if (active) { setUsers(result.users); setLatestVersion(result.currentAppVersion || ''); setLoading(false) }
       return getAssistants({ activity: true })
     }).then((result) => { if (active) setUsers((current) => current.map((user) => {
       const activity = result.users.find((item) => item.id === user.id)
@@ -238,6 +249,22 @@ function TeamPage() {
         </div>
       )}
 
+      {(() => {
+        const active = users.filter((user) => user.isActive)
+        const states = active.map((user) => ({ user, ...versionDetails(user, latestVersion) }))
+        const old = states.filter((item) => item.state === 'old')
+        const latest = states.filter((item) => item.state === 'latest').length
+        const unknown = states.filter((item) => item.state === 'unknown')
+        if (!active.length) return null
+        return (
+          <div className={`mt-6 rounded-2xl border p-4 text-sm ${old.length ? 'border-rose-200 bg-rose-50' : 'border-emerald-200 bg-emerald-50'}`} role="status">
+            <p className={`font-bold ${old.length ? 'text-rose-800' : 'text-emerald-800'}`}>App version: {latest} of {active.length} active assistant{active.length === 1 ? '' : 's'} on the latest version</p>
+            {old.length > 0 && <p className="mt-1 text-rose-700">Old version: <b>{old.map((item) => item.user.name).join(', ')}</b>. Their app reloads by itself when idle; if it does not, ask them to press Ctrl + Shift + R (Mac: Cmd + Shift + R).</p>}
+            {unknown.length > 0 && <p className="mt-1 text-stone-600">Not seen yet: {unknown.map((item) => item.user.name).join(', ')} (shows after they next open the CRM).</p>}
+          </div>
+        )
+      })()}
+
       <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {users.map((user) => {
           const activity = activityDetails(user)
@@ -291,6 +318,10 @@ function TeamPage() {
                 <div>
                   <p className="text-[10px] font-bold uppercase text-stone-400">7-day updates</p>
                   <p className="mt-1 font-black text-stone-900">{user.updatesLast7Days || 0}</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-[10px] font-bold uppercase text-stone-400">App version</p>
+                  {(() => { const version = versionDetails(user, latestVersion); return <p className={`mt-1 font-semibold ${version.tone}`}>{version.label}</p> })()}
                 </div>
               </div>
 

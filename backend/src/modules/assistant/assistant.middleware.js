@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken')
 const User = require('../../models/User.model')
+const { recordAppVersion } = require('../../config/appVersion')
 
 async function requireAssistant(request, response, next) {
   const token = request.cookies.crm_assistant_token
@@ -11,6 +12,7 @@ async function requireAssistant(request, response, next) {
       return response.status(401).json({ success: false, message: 'Assistant session is no longer valid' })
     }
     request.assistant = { id: assistant.id, name: assistant.name, username: assistant.username, role: assistant.role }
+    recordAppVersion(assistant.id, request.get('x-app-version'))
     return next()
   } catch {
     return response.status(401).json({ success: false, message: 'Invalid or expired assistant session' })

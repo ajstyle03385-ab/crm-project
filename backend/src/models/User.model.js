@@ -17,6 +17,8 @@ const userSchema = new mongoose.Schema({
   },
   isActive: { type: Boolean, default: true },
   tokenVersion: { type: Number, default: 1 },
+  appVersion: { type: String, default: '' },
+  appSeenAt: { type: Date, default: null },
 }, {
   timestamps: true,
   versionKey: false,

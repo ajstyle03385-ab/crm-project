@@ -6,7 +6,7 @@ const CHECK_EVERY = 60 * 1000
 const RETRY_SAFE_EVERY = 5 * 1000
 const scriptPattern = /\/assets\/index-[\w-]+\.js/
 
-const currentScript = () => {
+export const currentScript = () => {
   const script = [...document.querySelectorAll('script[src]')].find((item) => scriptPattern.test(item.getAttribute('src') || ''))
   return script ? script.getAttribute('src').match(scriptPattern)[0] : ''
 }
