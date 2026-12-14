@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { createProject, deleteProject as deleteProjectApi, getProjects } from '../../../services/crmApi'
+import { createProject, deleteProject as deleteProjectApi, getProjectAdStatus, getProjects } from '../../../services/crmApi'
 import ProjectCRMEditor from '../components/ProjectCRMEditor'
 import LeadSourceConnector from '../components/LeadSourceConnector'
 import ProjectArtwork from '../components/ProjectArtwork'
+import MetaAdStatus from '../components/MetaAdStatus'
 
 const emptyForm = {
   name: '',
@@ -25,6 +26,7 @@ function ProjectsPage({ onProjectsChanged }) {
   const [createdLink, setCreatedLink] = useState('')
   const [editingProject, setEditingProject] = useState(null)
   const [connectingProject, setConnectingProject] = useState(null)
+  const [adStatus, setAdStatus] = useState(null)
 
   useEffect(() => {
     getProjects()
@@ -32,6 +34,18 @@ function ProjectsPage({ onProjectsChanged }) {
       .catch((requestError) => setError(requestError.message))
       .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    const load = () => getProjectAdStatus()
+      .then((data) => { if (!cancelled) setAdStatus(Object.fromEntries(data.projects.map((item) => [item.projectId, item]))) })
+      .catch(() => { if (!cancelled) setAdStatus((current) => current || {}) })
+    load()
+    const timer = setInterval(load, 5 * 60 * 1000)
+    return () => { cancelled = true; clearInterval(timer) }
+  }, [])
+
+  const adCounts = adStatus ? Object.values(adStatus).reduce((counts, item) => ({ ...counts, [item.state]: (counts[item.state] || 0) + 1 }), {}) : null
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -108,6 +122,7 @@ function ProjectsPage({ onProjectsChanged }) {
       {!loading && <div className="project-overview" aria-label="Portfolio overview">
         <div><span className="project-metric-icon" aria-hidden="true">◈</span><div><span className="project-metric-value">{projects.length}</span><span className="project-metric-label">Total projects</span></div></div>
         <div><span className="project-metric-dot" aria-hidden="true" /><div><span className="project-metric-value">{projects.filter((project) => project.status === 'active').length}</span><span className="project-metric-label">Active projects</span></div></div>
+        {adCounts && <div><span className="project-metric-dot is-meta" aria-hidden="true" /><div><span className="project-metric-value">{adCounts.running || 0}</span><span className="project-metric-label">Meta ads running{adCounts.stopped ? ` · ${adCounts.stopped} likely stopped` : ''}{adCounts.slow ? ` · ${adCounts.slow} slow` : ''}</span></div></div>}
         <p>Each project has its own inquiry form and lead connections.</p>
       </div>}
 
@@ -180,6 +195,7 @@ function ProjectsPage({ onProjectsChanged }) {
                 </div>
                 <h3 className="project-card-title">{project.name}</h3>
                 <p className="mt-1 text-xs font-medium text-amber-700">{project.type} · {project.location}</p>
+                <MetaAdStatus loading={!adStatus} status={adStatus?.[project.id]} />
                 {project.description && <p className="project-card-description">{project.description}</p>}
                 <div className="project-property-tags">
                   {(project.propertyOptions?.length ? project.propertyOptions : defaultPropertyOptions).map((option) => (

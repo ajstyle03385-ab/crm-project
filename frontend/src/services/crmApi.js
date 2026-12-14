@@ -45,6 +45,7 @@ async function sendRequest(path, { publicRequest = false, ...options } = {}) {
 }
 
 export const getProjects = () => request('/projects')
+export const getProjectAdStatus = () => request('/projects/ad-status')
 export const getProject = (slug) => request(`/projects/${slug}`)
 export const getPublicProject = (slug) => request(`/projects/${encodeURIComponent(slug)}`, { publicRequest: true })
 export const getProjectIntegration = (projectId) => request(`/projects/${projectId}/integration`)

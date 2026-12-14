@@ -1083,3 +1083,28 @@ html:not([data-theme='dark']) .crm-theme aside.fixed nav a:not([aria-current='pa
 .crm-theme .crm-lead-brief-form dt { font-size: 11px; font-weight: 700; color: #78716c; }
 .crm-theme .crm-lead-brief-form dd { margin: 0; font-size: 14px; font-weight: 600; color: #1c1917; white-space: pre-wrap; overflow-wrap: anywhere; }
 [data-theme='dark'] .crm-theme .crm-lead-brief-form dd { color: #f5f5f4; }
+
+/* Meta ad status on project cards */
+.crm-theme .project-metric-dot.is-meta { background: #1877f2; box-shadow: 0 0 0 5px rgb(24 119 242 / 12%); }
+.crm-theme .meta-ad-status { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid #e7e2d8; background: #faf8f4; font-size: 12px; color: #57534e; }
+.crm-theme .meta-ad-status p { margin: 3px 0 0; }
+.crm-theme .meta-ad-status-head { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #1c1917; }
+.crm-theme .meta-ad-status-head i { width: 9px; height: 9px; border-radius: 50%; background: #a8a29e; flex: none; }
+.crm-theme .meta-ad-status-counts { display: flex; flex-wrap: wrap; gap: 12px; }
+.crm-theme .meta-ad-status-counts b { color: #1c1917; }
+.crm-theme .meta-ad-status-error { color: #b42318; font-weight: 600; }
+.crm-theme .meta-ad-status.is-loading { color: #a8a29e; }
+.crm-theme .meta-ad-status.is-running { border-color: #b7e0cb; background: #edf7f1; }
+.crm-theme .meta-ad-status.is-running .meta-ad-status-head i { background: #23a26d; box-shadow: 0 0 0 0 rgb(35 162 109 / 45%); animation: metaAdPulse 1.8s ease-out infinite; }
+.crm-theme .meta-ad-status.is-slow { border-color: #f1d99b; background: #fdf6e3; }
+.crm-theme .meta-ad-status.is-slow .meta-ad-status-head i { background: #d99a0b; }
+.crm-theme .meta-ad-status.is-stopped { border-color: #f3c0bb; background: #fdf0ee; }
+.crm-theme .meta-ad-status.is-stopped .meta-ad-status-head i { background: #d92d20; }
+@keyframes metaAdPulse { to { box-shadow: 0 0 0 7px rgb(35 162 109 / 0%); } }
+@media (prefers-reduced-motion: reduce) { .crm-theme .meta-ad-status.is-running .meta-ad-status-head i { animation: none; } }
+[data-theme='dark'] .crm-theme .meta-ad-status { border-color: #3a3631; background: #24211d; color: #c4bdb3; }
+[data-theme='dark'] .crm-theme .meta-ad-status-head, [data-theme='dark'] .crm-theme .meta-ad-status-counts b { color: #f5f1ea; }
+[data-theme='dark'] .crm-theme .meta-ad-status.is-running { border-color: #2d5a45; background: #1c3329; }
+[data-theme='dark'] .crm-theme .meta-ad-status.is-slow { border-color: #5c4a1c; background: #33291a; }
+[data-theme='dark'] .crm-theme .meta-ad-status.is-stopped { border-color: #6b2c26; background: #3a1f1c; }
+[data-theme='dark'] .crm-theme .meta-ad-status-error { color: #ffa198; }
