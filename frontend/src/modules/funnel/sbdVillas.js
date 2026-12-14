@@ -5,14 +5,16 @@ const base = '/funnel/sbd-villas'
 export const villaDownPaymentPercent = 25
 export const villaInstalmentMonths = 36
 export const villaCornerPremiumPercent = 10
+export const villaFullPaymentDiscountPercent = 10
 
 // Official plan: 25% down payment, the balance in 36 equal monthly instalments;
-// corner / boulevard park-facing villas +10%.
+// corner / boulevard park-facing villas +10%. Paying in full at once: 10% discount on the final price.
 export function villaPlan(price, { corner = false } = {}) {
   const total = price * (corner ? 1 + villaCornerPremiumPercent / 100 : 1)
   const down = total * villaDownPaymentPercent / 100
   const monthly = (total - down) / villaInstalmentMonths
-  return { total, down, monthly, balance: total - down }
+  const fullPayment = total * (1 - villaFullPaymentDiscountPercent / 100)
+  return { total, down, monthly, balance: total - down, fullPayment, fullPaymentSaving: total - fullPayment }
 }
 
 // Amounts as on the payment plan: 2.40 Crore, 60 Lac, PKR 833,333.
@@ -102,6 +104,7 @@ const sbdVillas = {
   downPaymentPercent: villaDownPaymentPercent,
   instalmentMonths: villaInstalmentMonths,
   cornerPremiumPercent: villaCornerPremiumPercent,
+  fullPaymentDiscountPercent: villaFullPaymentDiscountPercent,
   villas,
 
   // Brand colours from the SBD Villas logo: slate navy and bronze.
@@ -118,7 +121,7 @@ const sbdVillas = {
   copy: {
     heroTitle: 'Own a modern villa in',
     heroTitleAccent: 'DHA Multan',
-    heroSubtitle: 'A gated community of only 305 villas. Book with 25% down payment — the rest in 36 easy monthly instalments.',
+    heroSubtitle: 'A gated community of only 305 villas. Book with 25% down payment — the rest in 36 easy monthly instalments. Pay in full and get 10% discount.',
     heroStats: [
       { value: '25%', label: 'Down payment' },
       { value: '36', label: 'Monthly instalments' },
@@ -149,7 +152,8 @@ const sbdVillas = {
       ['Villa', `${item.short} · ${item.beds} bed · ${item.coveredSqft.toLocaleString('en-US')} sq ft`],
       ['Price', `PKR ${crore(item.price)}`],
       ['Corner / park facing', `PKR ${crore(corner.total)} (+${villaCornerPremiumPercent}%)`],
-      full ? ['Payment', 'Full payment'] : null,
+      full ? [`Full payment (${villaFullPaymentDiscountPercent}% discount)`, `PKR ${crore(item.plan.fullPayment)}`] : null,
+      full ? ['You save', `PKR ${lacOrCrore(item.plan.fullPaymentSaving)}`] : null,
       !full ? [`Down payment (${villaDownPaymentPercent}%)`, `PKR ${lacOrCrore(item.plan.down)}`] : null,
       !full ? ['Monthly instalment', `${pkrExact(item.plan.monthly)} × ${villaInstalmentMonths}`] : null,
       ['Ready now', answers.budget],
@@ -163,7 +167,7 @@ const sbdVillas = {
     if (step === 'payment') return sbdVillas.purposeInsights[answers.purpose]
     if (step === 'budget' && item) {
       return /full payment/i.test(answers.payment || '')
-        ? `The ${item.short} villa is PKR ${crore(item.price)} in full (corner / park facing +${villaCornerPremiumPercent}%).`
+        ? `Pay in full and get ${villaFullPaymentDiscountPercent}% discount: the ${item.short} villa for PKR ${crore(item.plan.fullPayment)} instead of ${crore(item.price)}.`
         : `To book a ${item.short} villa you need PKR ${lacOrCrore(item.plan.down)} — then ${pkrExact(item.plan.monthly)} a month for ${villaInstalmentMonths} months.`
     }
     if (step === 'timeline' && item) return `Only ${item.count} ${item.short} villas in the whole community — corner and park-facing ones go first.`
@@ -203,11 +207,11 @@ const sbdVillas = {
       byInterest: {
         ...Object.fromEntries(villas.map((item) => [item.key, [
           { value: '25% down + 36 monthly instalments', hint: `PKR ${lacOrCrore(item.plan.down)} now, then ${pkrExact(item.plan.monthly)} a month` },
-          { value: 'Full payment at once', hint: `PKR ${crore(item.price)} in one go` },
+          { value: 'Full payment at once', hint: `${villaFullPaymentDiscountPercent}% discount — PKR ${crore(item.plan.fullPayment)} instead of ${crore(item.price)}` },
         ]])),
         default: [
           { value: '25% down + 36 monthly instalments', hint: 'The official payment plan' },
-          { value: 'Full payment at once' },
+          { value: 'Full payment at once', hint: `${villaFullPaymentDiscountPercent}% discount on the full price` },
         ],
       },
     },
@@ -220,7 +224,7 @@ const sbdVillas = {
           { value: `Less than ${lacOrCrore(item.plan.down)}`, hint: `Below the ${villaDownPaymentPercent}% down payment — we will suggest options` },
           { value: `${lacOrCrore(item.plan.down)} (down payment ready)`, hint: `Covers the ${villaDownPaymentPercent}% booking for a ${item.short} villa` },
           { value: 'More than the down payment', hint: 'Room for a corner / park-facing villa' },
-          { value: `Full amount (${crore(item.price)} +)`, hint: 'Ready to pay in full' },
+          { value: `Full amount (${crore(item.plan.fullPayment)} +)`, hint: `Ready to pay in full — with the ${villaFullPaymentDiscountPercent}% discount` },
         ]])),
         default: ['Less than 60 Lac', '60 Lac – 1.2 Crore', 'More than 1.2 Crore', 'Full amount ready'],
       },
@@ -268,7 +272,8 @@ const sbdVillas = {
   ],
 
   faqs: [
-    { q: 'What is the payment plan?', a: 'Pay 25% as down payment to book. The balance is paid in 36 equal monthly instalments. Full payment at once is also welcome.' },
+    { q: 'What is the payment plan?', a: 'Pay 25% as down payment to book. The balance is paid in 36 equal monthly instalments. Or pay the full amount at once and get a 10% discount.' },
+    { q: 'Is there a discount for full payment?', a: 'Yes. Pay the full amount at once and get 10% discount: 6 Marla PKR 2.16 Crore, 9 Marla PKR 3.60 Crore, 12 Marla PKR 4.05 Crore.' },
     { q: 'What are the prices?', a: '6 Marla: PKR 2.40 Crore (60 Lac down, PKR 500,000 a month). 9 Marla: PKR 4.00 Crore (1 Crore down, PKR 833,333 a month). 12 Marla: PKR 4.50 Crore (1.125 Crore down, PKR 937,500 a month).' },
     { q: 'Are corner and park-facing villas priced differently?', a: 'Yes. Corner and boulevard park-facing villas carry 10% extra charges in every category.' },
     { q: 'How big are the villas?', a: '6 Marla: 30 × 45 plot, 3 bedrooms, 2,448 sq ft covered. 9 Marla: 37.5 × 54 plot, 5 bedrooms, 3,399 sq ft covered. 12 Marla: 45 × 60 plot, 5 bedrooms, 4,029 sq ft covered.' },

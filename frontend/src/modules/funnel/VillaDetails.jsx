@@ -33,7 +33,8 @@ function VillaCard({ villa, funnel, onStart, onPlans }) {
           <div className="rounded-xl bg-f-accent/10 p-3"><dt className="text-xs text-stone-500">Book with {funnel.downPaymentPercent}%</dt><dd className="font-bold text-f-accent-dark">PKR {lacOrCrore(villa.plan.down)}</dd></div>
           <div className="rounded-xl bg-stone-100 p-3"><dt className="text-xs text-stone-500">Monthly × {funnel.instalmentMonths}</dt><dd className="font-bold text-f-ink">{pkrExact(villa.plan.monthly)}</dd></div>
         </dl>
-        <p className="mt-3 text-xs text-stone-500">Corner / park facing: PKR {crore(corner.total)}</p>
+        <p className="mt-3 rounded-xl border border-dashed border-f-accent/50 px-3 py-2 text-sm text-stone-700"><b className="text-f-accent-dark">{funnel.fullPaymentDiscountPercent}% discount</b> on full payment: <b className="text-f-ink">PKR {crore(villa.plan.fullPayment)}</b></p>
+        <p className="mt-2 text-xs text-stone-500">Corner / park facing: PKR {crore(corner.total)}</p>
         <ul className="mt-5 space-y-2 text-sm text-stone-700">{villa.points.map((point) => <li className="flex gap-2.5" key={point}><Check />{point}</li>)}</ul>
         <div className="mt-auto grid gap-2 pt-6">
           <button className={gold} onClick={() => onStart(villa.key)} type="button">Check {villa.short} availability</button>
@@ -57,13 +58,14 @@ function PaymentPlanTable({ funnel, onStart }) {
               <span className="rounded-lg bg-f-accent/10 p-2"><span className="block text-stone-500">Down payment</span><b className="text-f-accent-dark">{villa.plan.down.toLocaleString('en-US')}</b></span>
               <span className="rounded-lg bg-stone-100 p-2"><span className="block text-stone-500">Monthly × {funnel.instalmentMonths}</span><b className="text-stone-800">{Math.round(villa.plan.monthly).toLocaleString('en-US')}</b></span>
             </span>
+            <span className="mt-2 block text-xs text-stone-600">Full payment (−{funnel.fullPaymentDiscountPercent}%): <b className="text-emerald-700">{crore(villa.plan.fullPayment)}</b></span>
           </button>
         ))}
       </div>
       <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-f-ink text-[11px] uppercase tracking-[0.14em] text-f-accent-light">
-            <tr><th className="px-4 py-4 text-left">Category</th><th className={cell}>Price</th><th className={cell}>Down payment ({funnel.downPaymentPercent}%)</th><th className={cell}>Monthly × {funnel.instalmentMonths}</th><th className={cell}>Corner / park facing</th></tr>
+            <tr><th className="px-4 py-4 text-left">Category</th><th className={cell}>Price</th><th className={cell}>Down payment ({funnel.downPaymentPercent}%)</th><th className={cell}>Monthly × {funnel.instalmentMonths}</th><th className={cell}>Full payment (−{funnel.fullPaymentDiscountPercent}%)</th><th className={cell}>Corner / park facing</th></tr>
           </thead>
           <tbody className="divide-y divide-stone-100">
             {funnel.villas.map((villa) => (
@@ -72,16 +74,18 @@ function PaymentPlanTable({ funnel, onStart }) {
                 <td className={`${cell} font-serif text-lg text-f-ink`}>{crore(villa.price)}</td>
                 <td className={`${cell} font-bold text-f-accent-dark`}>{villa.plan.down.toLocaleString('en-US')}</td>
                 <td className={`${cell} font-bold text-f-ink`}>{Math.round(villa.plan.monthly).toLocaleString('en-US')}</td>
+                <td className={`${cell} font-bold text-emerald-700`}>{crore(villa.plan.fullPayment)}</td>
                 <td className={`${cell} text-stone-600`}>{crore(villaPlan(villa.price, { corner: true }).total)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <div className="grid gap-2 border-t border-stone-100 bg-f-cream p-5 text-sm text-stone-600 sm:grid-cols-3">
+      <div className="grid gap-2 border-t border-stone-100 bg-f-cream p-5 text-sm text-stone-600 sm:grid-cols-2 lg:grid-cols-4">
         <p><b className="text-f-ink">{funnel.downPaymentPercent}% down payment</b> to book your villa.</p>
         <p><b className="text-f-ink">Balance in {funnel.instalmentMonths} months</b>, equal monthly instalments.</p>
         <p><b className="text-f-ink">Corner / boulevard park facing +{funnel.cornerPremiumPercent}%</b> in every category.</p>
+        <p><b className="text-emerald-700">Full payment at once: {funnel.fullPaymentDiscountPercent}% discount.</b></p>
       </div>
     </div>
   )
@@ -109,16 +113,19 @@ function InstalmentCalculator({ funnel, onStart }) {
         <p className="mt-6 text-sm font-bold text-stone-800">3. How you pay</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button aria-pressed={!full} className={toggle(!full)} onClick={() => setFull(false)} type="button"><span className="block font-bold">Instalments</span><span className={!full ? 'text-f-accent-light' : 'text-stone-500'}>{funnel.downPaymentPercent}% + {funnel.instalmentMonths} months</span></button>
-          <button aria-pressed={full} className={toggle(full)} onClick={() => setFull(true)} type="button"><span className="block font-bold">Full payment</span><span className={full ? 'text-f-accent-light' : 'text-stone-500'}>In one go</span></button>
+          <button aria-pressed={full} className={toggle(full)} onClick={() => setFull(true)} type="button"><span className="block font-bold">Full payment</span><span className={full ? 'text-f-accent-light' : 'text-stone-500'}>{funnel.fullPaymentDiscountPercent}% discount</span></button>
         </div>
       </div>
       <div className="flex flex-col justify-between bg-f-ink p-6 text-white sm:p-8">
         <div>
           <p className={eyebrow}>{villa.short} villa{corner ? ' · corner / park facing' : ''}</p>
-          <p className="mt-2 font-serif text-5xl text-white">PKR {crore(plan.total)}</p>
-          {full ? (
-            <p className="mt-6 text-sm leading-6 text-stone-300">Pay the full amount in one go and own your {villa.short} villa outright.</p>
-          ) : (
+          {full ? <>
+            <p className="mt-2 text-lg text-stone-400 line-through">PKR {crore(plan.total)}</p>
+            <p className="font-serif text-5xl text-white">PKR {crore(plan.fullPayment)}</p>
+            <p className="mt-6 inline-flex rounded-full bg-emerald-500/15 px-3 py-1.5 text-sm font-bold text-emerald-300">You save PKR {lacOrCrore(plan.fullPaymentSaving)} — {funnel.fullPaymentDiscountPercent}% discount</p>
+            <p className="mt-4 text-sm leading-6 text-stone-300">Pay the full amount in one go and own your {villa.short} villa outright.</p>
+          </> : <p className="mt-2 font-serif text-5xl text-white">PKR {crore(plan.total)}</p>}
+          {full ? null : (
             <ol className="mt-6 space-y-0 text-sm">
               <li className="relative flex justify-between gap-3 border-l-2 border-f-accent pb-5 pl-5"><span className="absolute -left-[7px] top-0.5 h-3 w-3 rounded-full bg-f-accent" /><span className="text-stone-300">Today — {funnel.downPaymentPercent}% down payment</span><b className="text-f-accent-light">PKR {lacOrCrore(plan.down)}</b></li>
               <li className="relative flex justify-between gap-3 border-l-2 border-white/20 pb-5 pl-5"><span className="absolute -left-[7px] top-0.5 h-3 w-3 rounded-full bg-white/60" /><span className="text-stone-300">Month 1 – {funnel.instalmentMonths}</span><b>{pkrExact(plan.monthly)}/month</b></li>
@@ -286,7 +293,7 @@ export default function VillaDetails({ funnel, onStart }) {
         <img alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" loading="lazy" src={funnel.defaultImage} />
         <div className={`${container} relative`}>
           <h2 className="font-serif text-3xl sm:text-5xl">Book your villa with <span className="text-f-accent-light">{funnel.downPaymentPercent}%</span> today</h2>
-          <p className="mx-auto mt-4 max-w-xl text-stone-300">Only 305 villas in the whole community. Answer 5 quick questions and get your personal price & instalment plan.</p>
+          <p className="mx-auto mt-4 max-w-xl text-stone-300">Only 305 villas in the whole community. Pay in full and get {funnel.fullPaymentDiscountPercent}% discount. Answer 5 quick questions and get your personal price & instalment plan.</p>
           <button className={`mt-8 ${gold}`} onClick={() => onStart()} type="button">Get my villa plan</button>
         </div>
       </section>

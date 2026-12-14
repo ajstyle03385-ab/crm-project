@@ -166,3 +166,15 @@ test('both SBD funnels report to the SBD Meta Pixel', async () => {
   assert.equal(villas.metaPixelId, '1316393257338082')
   assert.equal(avenue.metaPixelId, '1316393257338082')
 })
+
+test('SBD Villas: full payment at once gets 10% discount; Commercial Avenue has none', async () => {
+  const { villas, villaPlan, crore } = await import('../src/modules/funnel/sbdVillas.js')
+  const { default: funnel } = await import('../src/modules/funnel/sbdVillas.js')
+  const { default: avenue } = await import('../src/modules/funnel/sbdCommercialAvenue.js')
+  assert.deepEqual(villas.map((villa) => crore(villa.plan.fullPayment)), ['2.16 Crore', '3.60 Crore', '4.05 Crore'])
+  assert.equal(Math.round(villaPlan(40000000, { corner: true }).fullPayment), 39600000)
+  const rows = Object.fromEntries(funnel.planRows({ interest: '9 Marla Villa', payment: 'Full payment at once', budget: 'x' }).filter(Boolean))
+  assert.equal(rows['Full payment (10% discount)'], 'PKR 3.60 Crore')
+  assert.equal(rows['You save'], 'PKR 40 Lac')
+  assert.equal(avenue.fullPaymentDiscountPercent, undefined)
+})
