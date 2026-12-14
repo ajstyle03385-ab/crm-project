@@ -94,7 +94,7 @@ const sbdVillas = {
   website: 'www.sbdvillas.org',
   mapQuery: 'DHA Multan',
   // Paste the Facebook (Meta) Pixel ID here to track ad conversions; empty = no pixel.
-  metaPixelId: '',
+  metaPixelId: '1316393257338082',
   logo: `${base}/logo-light.png`,
   logoOnLight: `${base}/logo.png`,
   defaultImage: `${base}/villa-12-marla.webp`,

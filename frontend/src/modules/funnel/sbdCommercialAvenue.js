@@ -11,7 +11,7 @@ const sbdCommercialAvenue = {
   address: 'SBD K-73 Main Boulevard, Iqbal Gate, DHA Multan',
   mapQuery: 'Iqbal Gate, DHA Multan',
   // Paste the Facebook (Meta) Pixel ID here to track ad conversions; empty = no pixel.
-  metaPixelId: '',
+  metaPixelId: '1316393257338082',
   logo: `${base}/logo.png`,
   defaultImage: `${base}/hero-angle.webp`,
   rates: [

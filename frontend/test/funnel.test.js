@@ -159,3 +159,10 @@ test('SBD Villas quiz: lowest "can arrange" answer is never Hot, "Just exploring
   assert.equal(rows['Monthly instalment'], 'PKR 500,000 × 36')
   assert.equal(rows['Corner / park facing'], 'PKR 2.64 Crore (+10%)')
 })
+
+test('both SBD funnels report to the SBD Meta Pixel', async () => {
+  const { default: villas } = await import('../src/modules/funnel/sbdVillas.js')
+  const { default: avenue } = await import('../src/modules/funnel/sbdCommercialAvenue.js')
+  assert.equal(villas.metaPixelId, '1316393257338082')
+  assert.equal(avenue.metaPixelId, '1316393257338082')
+})
