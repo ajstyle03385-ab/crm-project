@@ -34,6 +34,18 @@ textarea {
   font-family: inherit;
 }
 
+/* Landing-page funnel colours. The defaults are SBD Commercial Avenue's green and gold;
+   a funnel sets its own brand colours on its wrapper (see `theme` in the funnel config). */
+@theme {
+  --color-f-ink: #14261b;
+  --color-f-ink-2: #1f3d2b;
+  --color-f-accent: #c9a24a;
+  --color-f-accent-light: #e2c27a;
+  --color-f-accent-dark: #a8832f;
+  --color-f-cream: #fdfbf6;
+  --color-f-cream-2: #faf7ef;
+}
+
 /* Landing-page funnel: each question slides in. */
 @keyframes funnel-step-in {
   from { opacity: 0; transform: translateX(14px); }

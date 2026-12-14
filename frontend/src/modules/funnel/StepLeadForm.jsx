@@ -4,7 +4,8 @@ import TurnstileWidget from '../leads/components/TurnstileWidget'
 import { formatPkr, trackCustomPixel, trackQualifiedLead } from './adTracking'
 import { bookingRange, isCustomAnswer, unitTotals, normalizePhone, optionValue, optionsFor, qualityLabel, scoreLead } from './leadScore'
 
-const steps = ['interest', 'purpose', 'budget', 'payment', 'timeline', 'contact']
+// A funnel can set its own question order with `steps` in its config.
+const defaultSteps = ['interest', 'purpose', 'budget', 'payment', 'timeline', 'contact']
 // v2: the payment question was added, so progress saved by the older 5-step form is ignored.
 const progressKey = (slug) => `crm-funnel-progress:v2:${slug}`
 const pendingKey = (slug) => `crm-funnel-pending:${slug}`
@@ -21,13 +22,13 @@ function forget(key) { try { window.localStorage.removeItem(key) } catch { /* st
 
 function OptionButton({ selected, onClick, children, image, hint }) {
   return (
-    <button aria-pressed={selected} className={`group flex w-full items-center gap-3 rounded-2xl border-2 p-3 text-left transition active:scale-[0.98] ${selected ? 'border-[#c9a24a] bg-[#c9a24a]/10' : 'border-stone-200 bg-white hover:border-[#c9a24a]/60 hover:bg-[#faf7ef]'}`} onClick={onClick} type="button">
+    <button aria-pressed={selected} className={`group flex w-full items-center gap-3 rounded-2xl border-2 p-3 text-left transition active:scale-[0.98] ${selected ? 'border-f-accent bg-f-accent/10' : 'border-stone-200 bg-white hover:border-f-accent/60 hover:bg-f-cream-2'}`} onClick={onClick} type="button">
       {image && <img alt="" className="h-16 w-20 shrink-0 rounded-xl object-cover" src={image} />}
       <span className="min-w-0 flex-1 py-1">
-        <span className="block text-base font-bold leading-5 text-[#14261b]">{children}</span>
+        <span className="block text-base font-bold leading-5 text-f-ink">{children}</span>
         {hint && <span className="mt-1 block text-xs text-stone-500">{hint}</span>}
       </span>
-      <span aria-hidden="true" className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 text-sm font-black transition ${selected ? 'border-[#c9a24a] bg-[#c9a24a] text-[#14261b]' : 'border-stone-300 text-transparent group-hover:border-[#c9a24a]/60'}`}>✓</span>
+      <span aria-hidden="true" className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 text-sm font-black transition ${selected ? 'border-f-accent bg-f-accent text-f-ink' : 'border-stone-300 text-transparent group-hover:border-f-accent/60'}`}>✓</span>
     </button>
   )
 }
@@ -41,27 +42,29 @@ const otherPlaceholder = {
 }
 
 // "Other" lets the visitor type their own answer instead of picking from the list.
-function OtherAnswer({ field, value, selected, onSubmit }) {
+function OtherAnswer({ field, value, selected, onSubmit, placeholders }) {
   const [open, setOpen] = useState(selected)
   const [text, setText] = useState(selected ? value : '')
-  if (!open) return <button className="flex w-full items-center gap-2 rounded-2xl border-2 border-dashed border-stone-300 p-3.5 text-left text-sm font-semibold text-stone-600 transition hover:border-[#c9a24a] hover:text-[#14261b]" onClick={() => setOpen(true)} type="button"><span aria-hidden="true" className="text-lg leading-none">✎</span> Other — write your own</button>
+  if (!open) return <button className="flex w-full items-center gap-2 rounded-2xl border-2 border-dashed border-stone-300 p-3.5 text-left text-sm font-semibold text-stone-600 transition hover:border-f-accent hover:text-f-ink" onClick={() => setOpen(true)} type="button"><span aria-hidden="true" className="text-lg leading-none">✎</span> Other — write your own</button>
   const done = (event) => { event.preventDefault(); if (text.trim().length >= 2) onSubmit(text.trim().slice(0, 120)) }
   return (
-    <form className="rounded-2xl border-2 border-[#c9a24a] bg-[#c9a24a]/5 p-3" onSubmit={done}>
-      <label className="text-sm font-bold text-[#14261b]" htmlFor={`other-${field}`}>Write your own answer</label>
+    <form className="rounded-2xl border-2 border-f-accent bg-f-accent/5 p-3" onSubmit={done}>
+      <label className="text-sm font-bold text-f-ink" htmlFor={`other-${field}`}>Write your own answer</label>
       <div className="mt-2 flex gap-2">
-        <input autoFocus className="min-w-0 flex-1 rounded-xl border border-stone-300 bg-white px-3.5 py-3 text-base text-stone-950 outline-none focus:border-[#c9a24a] focus:ring-4 focus:ring-[#c9a24a]/15" id={`other-${field}`} maxLength={120} onChange={(event) => setText(event.target.value)} placeholder={otherPlaceholder[field] || 'Type here…'} value={text} />
-        <button className="shrink-0 rounded-xl bg-[#1f3d2b] px-4 font-bold text-white disabled:opacity-40" disabled={text.trim().length < 2} type="submit">Next</button>
+        <input autoFocus className="min-w-0 flex-1 rounded-xl border border-stone-300 bg-white px-3.5 py-3 text-base text-stone-950 outline-none focus:border-f-accent focus:ring-4 focus:ring-f-accent/15" id={`other-${field}`} maxLength={120} onChange={(event) => setText(event.target.value)} placeholder={placeholders?.[field] || otherPlaceholder[field] || 'Type here…'} value={text} />
+        <button className="shrink-0 rounded-xl bg-f-ink-2 px-4 font-bold text-white disabled:opacity-40" disabled={text.trim().length < 2} type="submit">Next</button>
       </div>
     </form>
   )
 }
 
 function Insight({ children }) {
-  return <p className="mb-4 flex gap-2.5 rounded-2xl bg-[#1f3d2b] p-3.5 text-sm leading-5 text-stone-100"><span aria-hidden="true" className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#c9a24a] text-[11px] font-black text-[#14261b]">✓</span><span>{children}</span></p>
+  return <p className="mb-4 flex gap-2.5 rounded-2xl bg-f-ink-2 p-3.5 text-sm leading-5 text-stone-100"><span aria-hidden="true" className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full bg-f-accent text-[11px] font-black text-f-ink">✓</span><span>{children}</span></p>
 }
 
 function PlanSummary({ funnel, answers }) {
+  // A funnel with its own pricing (e.g. fixed villa prices with instalments) builds the rows itself.
+  const custom = funnel.planRows?.(answers)
   const unit = funnel.units[answers.interest] || {}
   const listedBudget = optionsFor(funnel.questions.budget, answers.interest).some((option) => optionValue(option) === answers.budget)
   const payment = answers.payment || ''
@@ -75,12 +78,13 @@ function PlanSummary({ funnel, answers }) {
     ['Payment', payment],
     !paysInFull && listedBudget ? [`Booking (${funnel.downPaymentPercent}%)`, `approx. ${bookingRange(answers.budget, funnel.downPaymentPercent)}`] : null,
     !paysInFull ? [`Remaining ${funnel.possessionPercent}%`, 'At possession'] : null,
-  ].filter((row) => row && row[1])
+  ]
+  const shown = (custom || rows).filter((row) => row && row[1])
   return (
-    <div className="mb-5 overflow-hidden rounded-2xl border border-[#c9a24a]/40">
-      <p className="bg-[#14261b] px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.2em] text-[#e2c27a]">Your personalised plan</p>
-      <dl className="divide-y divide-stone-100 bg-[#fdfbf6] text-sm">
-        {rows.map(([label, value]) => <div className="flex justify-between gap-3 px-4 py-2.5" key={label}><dt className="text-stone-500">{label}</dt><dd className="text-right font-bold text-[#14261b]">{value}</dd></div>)}
+    <div className="mb-5 overflow-hidden rounded-2xl border border-f-accent/40">
+      <p className="bg-f-ink px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.2em] text-f-accent-light">Your personalised plan</p>
+      <dl className="divide-y divide-stone-100 bg-f-cream text-sm">
+        {shown.map(([label, value]) => <div className="flex justify-between gap-3 px-4 py-2.5" key={label}><dt className="text-stone-500">{label}</dt><dd className="text-right font-bold text-f-ink">{value}</dd></div>)}
       </dl>
     </div>
   )
@@ -88,6 +92,7 @@ function PlanSummary({ funnel, answers }) {
 
 export default function StepLeadForm({ funnel, projectSlug, adParams, security, preset, onProgress, onSubmitted }) {
   const questions = funnel.questions
+  const steps = funnel.steps || defaultSteps
   const [saved] = useState(() => readStored(progressKey(projectSlug)))
   const [step, setStep] = useState(saved?.step || 0)
   const [answers, setAnswers] = useState(saved?.answers || { interest: '', purpose: '', budget: '', payment: '', timeline: '' })
@@ -187,7 +192,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
       ...(contact.email.trim() ? { email: contact.email.trim().toLowerCase() } : {}),
       propertyType: answers.interest,
       budget: answers.budget,
-      message: `${qualityLabel[quality]} lead · ${answers.interest} · ${answers.purpose} · Budget ${answers.budget} · Pay: ${answers.payment} · Buying: ${answers.timeline}${contact.note.trim() ? ` · Note: ${contact.note.trim()}` : ''}`,
+      message: `${qualityLabel[quality]} lead · ${answers.interest} · ${answers.purpose} · ${funnel.copy?.budgetLabel || 'Budget'} ${answers.budget} · Pay: ${answers.payment} · Buying: ${answers.timeline}${contact.note.trim() ? ` · Note: ${contact.note.trim()}` : ''}`,
       'Lead quality': quality,
       Purpose: answers.purpose,
       'Payment preference': answers.payment,
@@ -198,7 +203,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
     })
   }
 
-  const input = 'mt-1.5 w-full rounded-xl border border-stone-300 bg-white px-4 py-3.5 text-base text-stone-950 outline-none transition placeholder:text-stone-400 focus:border-[#c9a24a] focus:ring-4 focus:ring-[#c9a24a]/15 disabled:bg-stone-50'
+  const input = 'mt-1.5 w-full rounded-xl border border-stone-300 bg-white px-4 py-3.5 text-base text-stone-950 outline-none transition placeholder:text-stone-400 focus:border-f-accent focus:ring-4 focus:ring-f-accent/15 disabled:bg-stone-50'
   const progress = Math.round(((step + 1) / steps.length) * 100)
   const question = questions[key]
   const unit = funnel.units[answers.interest]
@@ -207,7 +212,8 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
   const paymentInsight = /full payment/i.test(answers.payment) ? (totalRange ? `${answers.interest} total: ${totalRange}, depending on size (corner units +${funnel.cornerPremiumPercent}%).` : '')
     : /possession/i.test(answers.payment) ? `Pay ${funnel.downPaymentPercent}% to book; the remaining ${funnel.possessionPercent}% is due at possession.`
         : ''
-  const insight = key === 'purpose' ? unit?.highlight
+  const insight = funnel.insightFor ? funnel.insightFor(key, answers)
+    : key === 'purpose' ? unit?.highlight
     : key === 'budget' ? funnel.purposeInsights[answers.purpose]
       : key === 'payment' && answers.budget && !isCustomAnswer(questions.budget, answers.interest, answers.budget) ? `With a ${answers.budget} budget, your booking amount is approx. ${bookingRange(answers.budget, funnel.downPaymentPercent)} (${funnel.downPaymentPercent}%).`
         : key === 'timeline' ? paymentInsight
@@ -217,38 +223,38 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
   return (
     <div>
       <div className="flex h-8 items-center justify-between gap-3">
-        {step > 0 ? <button className="-ml-1.5 inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-sm font-semibold text-stone-500 hover:text-[#14261b] disabled:opacity-40" disabled={Boolean(pending)} onClick={back} type="button"><span aria-hidden="true">←</span> Back</button> : <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#a8832f]">Takes 30 seconds</span>}
+        {step > 0 ? <button className="-ml-1.5 inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-sm font-semibold text-stone-500 hover:text-f-ink disabled:opacity-40" disabled={Boolean(pending)} onClick={back} type="button"><span aria-hidden="true">←</span> Back</button> : <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-f-accent-dark">Takes 30 seconds</span>}
         <span className="text-xs font-semibold text-stone-500">{step < steps.length - 1 ? `Question ${step + 1} of ${steps.length - 1}` : 'Last step'}</span>
       </div>
       <div aria-label={`Step ${step + 1} of ${steps.length}`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress} className="mt-2 h-2 overflow-hidden rounded-full bg-stone-100" role="progressbar">
-        <div className="h-full rounded-full bg-gradient-to-r from-[#c9a24a] to-[#e2c27a] transition-all duration-500" style={{ width: `${progress}%` }} />
+        <div className="h-full rounded-full bg-gradient-to-r from-f-accent to-f-accent-light transition-all duration-500" style={{ width: `${progress}%` }} />
       </div>
 
       <div className="funnel-step-in mt-5" key={key}>
         {insight && <Insight>{insight}</Insight>}
         {key !== 'contact' ? <>
-          <h2 className="font-serif text-[1.65rem] leading-tight text-[#14261b] sm:text-3xl">{question.title}</h2>
+          <h2 className="font-serif text-[1.65rem] leading-tight text-f-ink sm:text-3xl">{question.title}</h2>
           {question.subtitle && <p className="mt-1.5 text-sm text-stone-500">{question.subtitle}</p>}
           <div className="mt-4 grid gap-2.5">
             {optionsFor(question, answers.interest).map((option) => {
               const value = optionValue(option)
               return <OptionButton hint={option.hint} image={option.image} key={value} onClick={() => choose(key, value)} selected={answers[key] === value}>{value}</OptionButton>
             })}
-            <OtherAnswer field={key} key={`${key}-other`} onSubmit={(text) => choose(key, text)} selected={isCustomAnswer(question, answers.interest, answers[key])} value={answers[key]} />
+            <OtherAnswer field={key} key={`${key}-other`} placeholders={funnel.otherPlaceholders} onSubmit={(text) => choose(key, text)} selected={isCustomAnswer(question, answers.interest, answers[key])} value={answers[key]} />
           </div>
         </> : (
           <form onSubmit={submit}>
             <PlanSummary answers={answers} funnel={funnel} />
-            <h2 className="font-serif text-[1.65rem] leading-tight text-[#14261b] sm:text-3xl">Where should we send your full plan?</h2>
-            <p className="mt-1.5 text-sm text-stone-500">Our consultant will call you with exact unit availability, floor plans and final pricing.</p>
+            <h2 className="font-serif text-[1.65rem] leading-tight text-f-ink sm:text-3xl">Where should we send your full plan?</h2>
+            <p className="mt-1.5 text-sm text-stone-500">{funnel.copy?.contactSubtitle || 'Our consultant will call you with exact unit availability, floor plans and final pricing.'}</p>
             <div className="mt-4 grid gap-3">
               <label className="text-sm font-semibold text-stone-700">Your name<input autoComplete="name" className={input} disabled={Boolean(pending)} maxLength={80} onChange={(event) => setContact((current) => ({ ...current, name: event.target.value }))} placeholder="Full name" ref={nameInput} required value={contact.name} /></label>
               <label className="text-sm font-semibold text-stone-700">Mobile number<input autoComplete="tel" className={input} disabled={Boolean(pending)} inputMode="tel" maxLength={20} onChange={(event) => setContact((current) => ({ ...current, phone: event.target.value }))} placeholder="03XX XXXXXXX" required type="tel" value={contact.phone} /></label>
               <label className="text-sm font-semibold text-stone-700">Email <span className="font-normal text-stone-400">(optional — we can send the brochure here)</span><input autoComplete="email" className={input} disabled={Boolean(pending)} inputMode="email" maxLength={120} onChange={(event) => setContact((current) => ({ ...current, email: event.target.value }))} placeholder="you@example.com" type="email" value={contact.email} /></label>
-              <label className="text-sm font-semibold text-stone-700">Anything else you want to tell us? <span className="font-normal text-stone-400">(optional)</span><textarea className={`${input} resize-none`} disabled={Boolean(pending)} maxLength={500} onChange={(event) => setContact((current) => ({ ...current, note: event.target.value }))} placeholder="e.g. I want a corner shop, or a 2-bed apartment on a higher floor" rows={2} value={contact.note} /></label>
+              <label className="text-sm font-semibold text-stone-700">Anything else you want to tell us? <span className="font-normal text-stone-400">(optional)</span><textarea className={`${input} resize-none`} disabled={Boolean(pending)} maxLength={500} onChange={(event) => setContact((current) => ({ ...current, note: event.target.value }))} placeholder={funnel.copy?.notePlaceholder || 'e.g. I want a corner shop, or a 2-bed apartment on a higher floor'} rows={2} value={contact.note} /></label>
               {!security.enabled && <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">Requests are briefly unavailable. Please try again in a few minutes.</p>}
               {error && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700" role="alert">{error}</p>}
-              <button className="rounded-xl bg-gradient-to-r from-[#c9a24a] to-[#e2c27a] px-5 py-4 text-base font-bold text-[#14261b] shadow-lg shadow-[#c9a24a]/30 transition hover:brightness-105 disabled:opacity-70" disabled={!security.enabled || busy} type="submit">{busy ? 'Sending…' : pending ? 'Try again' : 'Get My Price Plan'}</button>
+              <button className="rounded-xl bg-gradient-to-r from-f-accent to-f-accent-light px-5 py-4 text-base font-bold text-f-ink shadow-lg shadow-f-accent/30 transition hover:brightness-105 disabled:opacity-70" disabled={!security.enabled || busy} type="submit">{busy ? 'Sending…' : pending ? 'Try again' : funnel.copy?.cta || 'Get My Price Plan'}</button>
               <p className="text-center text-xs text-stone-500">🔒 Your details are private and only used to contact you about this project.</p>
             </div>
           </form>

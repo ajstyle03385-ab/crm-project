@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { formatPkr, priceBreakdown, readAdParams } from '../src/modules/funnel/adTracking.js'
-import { findProjectFunnel } from '../src/modules/funnel/sbdCommercialAvenue.js'
+import { findProjectFunnel } from '../src/modules/funnel/projectFunnels.js'
 
 test('ad click IDs and UTMs are captured; a new click replaces the old one', () => {
   assert.deepEqual(readAdParams('?utm_source=facebook&utm_campaign=sbd&x=1&fbclid=abc'), { utm_source: 'facebook', utm_campaign: 'sbd', fbclid: 'abc' })
@@ -24,7 +24,7 @@ test('funnel is matched to the SBD Commercial Avenue project by name or slug onl
   assert.ok(findProjectFunnel({ name: 'SBD Commercial Avenue', slug: 'x' }))
   assert.ok(findProjectFunnel({ name: 'Avenue', slug: 'sbd-commercial-avenue' }))
   assert.ok(findProjectFunnel({ name: 'SBD Commerical Avenue', slug: 'sbd-commerical-avenue' }))
-  assert.equal(findProjectFunnel({ name: 'SBD Villas', slug: 'sbd-villas' }), null)
+  assert.equal(findProjectFunnel({ name: 'SBD Villas', slug: 'sbd-villas' }).key, 'sbd-villas')
 })
 
 test('qualifying answers turn into Hot / Warm / Cold priority', async () => {
@@ -114,4 +114,48 @@ test('SBD funnel offers no instalment payment option', async () => {
   const { default: funnel } = await import('../src/modules/funnel/sbdCommercialAvenue.js')
   assert.equal(funnel.instalmentsAvailable, false)
   assert.deepEqual(funnel.questions.payment.options.map((option) => option.value), ['30% now, 70% at possession', 'Full payment at once'])
+})
+
+test('SBD Villas funnel is matched by name or link, never to other villa projects', () => {
+  assert.equal(findProjectFunnel({ slug: 'sbd-villas' }).key, 'sbd-villas')
+  assert.equal(findProjectFunnel({ name: 'SBD Villas', slug: 'sbd-villas-2' }).key, 'sbd-villas')
+  assert.equal(findProjectFunnel({ name: 'SBD Villa', slug: 'x' }).key, 'sbd-villas')
+  for (const [name, slug] of [['Serene Villas', 'serene-villas'], ['ATC Villas', 'atc-villas'], ['Rumanza View Villas', 'rumanza-view-villas']]) {
+    assert.equal(findProjectFunnel({ name, slug }), null, name)
+  }
+  assert.equal(findProjectFunnel({ name: 'SBD Commercial Avenue', slug: 'sbd-commercial-avenue' }).key, 'sbd-commercial-avenue')
+})
+
+test('SBD Villas prices match the official payment plan: 25% down, 36 months, +10% corner', async () => {
+  const { villas, villaPlan, crore, lacOrCrore, pkrExact } = await import('../src/modules/funnel/sbdVillas.js')
+  const plan = Object.fromEntries(villas.map((villa) => [villa.short, villa.plan]))
+  assert.deepEqual([plan['6 Marla'].down, Math.round(plan['6 Marla'].monthly)], [6000000, 500000])
+  assert.deepEqual([plan['9 Marla'].down, Math.round(plan['9 Marla'].monthly)], [10000000, 833333])
+  assert.deepEqual([plan['12 Marla'].down, Math.round(plan['12 Marla'].monthly)], [11250000, 937500])
+  assert.equal(Math.round(villaPlan(40000000, { corner: true }).total), 44000000)
+  assert.deepEqual(villas.map((villa) => crore(villa.price)), ['2.40 Crore', '4.00 Crore', '4.50 Crore'])
+  assert.deepEqual(villas.map((villa) => lacOrCrore(villa.plan.down)), ['60 Lac', '1 Crore', '1.125 Crore'])
+  assert.equal(pkrExact(833333.33), 'PKR 833,333')
+  assert.deepEqual(villas.map((villa) => villa.coveredSqft), [2448, 3399, 4029])
+  assert.equal(villas.reduce((sum, villa) => sum + villa.count, 0), 305)
+})
+
+test('SBD Villas quiz: lowest "can arrange" answer is never Hot, "Just exploring" is Cold', async () => {
+  const { scoreLead, optionsFor, optionValue } = await import('../src/modules/funnel/leadScore.js')
+  const { default: funnel } = await import('../src/modules/funnel/sbdVillas.js')
+  assert.deepEqual(funnel.steps, ['interest', 'purpose', 'payment', 'budget', 'timeline', 'contact'])
+  const budget = optionsFor(funnel.questions.budget, '9 Marla Villa').map(optionValue)
+  assert.equal(budget[0], 'Less than 1 Crore')
+  assert.equal(budget[1], '1 Crore (down payment ready)')
+  const timeline = funnel.questions.timeline.options
+  assert.equal(timeline.at(-1), 'Just exploring')
+  const count = timeline.length
+  assert.equal(scoreLead({ budgetIndex: 0, timelineIndex: 0, timelineCount: count }), 'Warm')
+  assert.equal(scoreLead({ budgetIndex: 1, timelineIndex: 0, timelineCount: count }), 'Hot')
+  assert.equal(scoreLead({ budgetIndex: 3, timelineIndex: count - 1, timelineCount: count }), 'Cold')
+  // The plan on the last step shows the villa's own figures.
+  const rows = Object.fromEntries(funnel.planRows({ interest: '6 Marla Villa', payment: '25% down + 36 monthly instalments', budget: budget[1] }).filter(Boolean))
+  assert.equal(rows['Down payment (25%)'], 'PKR 60 Lac')
+  assert.equal(rows['Monthly instalment'], 'PKR 500,000 × 36')
+  assert.equal(rows['Corner / park facing'], 'PKR 2.64 Crore (+10%)')
 })

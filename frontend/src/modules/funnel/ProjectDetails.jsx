@@ -97,7 +97,7 @@ function PriceCalculator({ funnel, onStart }) {
   )
 }
 
-function Lightbox({ images, index, onClose, onMove }) {
+export function Lightbox({ images, index, onClose, onMove }) {
   useEffect(() => {
     const onKey = (event) => {
       if (event.key === 'Escape') onClose()

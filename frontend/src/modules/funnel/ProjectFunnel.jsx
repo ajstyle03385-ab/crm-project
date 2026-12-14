@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { captureAdParams, loadMetaPixel } from './adTracking'
 import ProjectDetails from './ProjectDetails'
+import VillaDetails from './VillaDetails'
 import StepLeadForm from './StepLeadForm'
 
 // Ad quiz funnel: the visitor answers one question at a time, the picture and the message change
@@ -11,13 +12,13 @@ function ThankYou({ funnel, lead }) {
   const unit = funnel.units[lead.interest]
   return (
     <div className="funnel-step-in py-2 text-center" role="status">
-      <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#1f3d2b] text-3xl text-[#e2c27a]">✓</div>
-      <h2 className="mt-5 font-serif text-[1.75rem] leading-tight text-[#14261b]">Thank you, {lead.name.split(' ')[0]}!</h2>
-      <p className="mt-2 text-sm leading-6 text-stone-600">Your request is received. {lead.quality === 'Hot' ? 'You are on our priority list — ' : ''}our property consultant will call you on <b className="text-[#14261b]">{lead.phone}</b> shortly.</p>
-      <div className="mt-5 rounded-2xl bg-[#fdfbf6] p-4 text-left text-sm ring-1 ring-[#c9a24a]/30">
-        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#a8832f]">Keep your phone close</p>
-        <p className="mt-2 leading-6 text-stone-700">We will share the exact {lead.interest ? lead.interest.toLowerCase() : 'unit'} availability, floor plan and final price for a <b>{lead.budget}</b> budget.</p>
-        {unit?.points && <ul className="mt-3 grid gap-1.5 text-stone-600">{unit.points.map((point) => <li className="flex gap-2" key={point}><span aria-hidden="true" className="text-[#a8832f]">✓</span>{point}</li>)}</ul>}
+      <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-f-ink-2 text-3xl text-f-accent-light">✓</div>
+      <h2 className="mt-5 font-serif text-[1.75rem] leading-tight text-f-ink">Thank you, {lead.name.split(' ')[0]}!</h2>
+      <p className="mt-2 text-sm leading-6 text-stone-600">Your request is received. {lead.quality === 'Hot' ? 'You are on our priority list — ' : ''}our property consultant will call you on <b className="text-f-ink">{lead.phone}</b> shortly.</p>
+      <div className="mt-5 rounded-2xl bg-f-cream p-4 text-left text-sm ring-1 ring-f-accent/30">
+        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-f-accent-dark">Keep your phone close</p>
+        <p className="mt-2 leading-6 text-stone-700">{funnel.copy?.thankYouLine ? funnel.copy.thankYouLine(lead) : <>We will share the exact {lead.interest ? lead.interest.toLowerCase() : 'unit'} availability, floor plan and final price for a <b>{lead.budget}</b> budget.</>}</p>
+        {unit?.points && <ul className="mt-3 grid gap-1.5 text-stone-600">{unit.points.map((point) => <li className="flex gap-2" key={point}><span aria-hidden="true" className="text-f-accent-dark">✓</span>{point}</li>)}</ul>}
       </div>
     </div>
   )
@@ -46,7 +47,7 @@ export default function ProjectFunnel({ funnel, project, security }) {
 
   useEffect(() => {
     const previousTitle = document.title
-    document.title = `${funnel.name} — Get your price plan`
+    document.title = funnel.copy?.pageTitle || `${funnel.name} — Get your price plan`
     loadMetaPixel(funnel.metaPixelId)
     return () => { document.title = previousTitle }
   }, [funnel])
@@ -54,29 +55,32 @@ export default function ProjectFunnel({ funnel, project, security }) {
   const interest = submitted?.interest || answers.interest
   const unit = funnel.units[interest]
   const image = unit?.image || funnel.defaultImage
-  const images = [funnel.defaultImage, ...Object.values(funnel.units).map((item) => item.image)]
+  const images = [...new Set([funnel.defaultImage, ...Object.values(funnel.units).map((item) => item.image)])]
+  const copy = funnel.copy || {}
+  const Details = funnel.layout === 'villas' ? VillaDetails : ProjectDetails
 
   return (
-    <div className="bg-[#14261b]">
+    <div className="bg-f-ink" style={funnel.theme}>
     <section className="min-h-[100dvh] text-stone-800 lg:grid lg:grid-cols-[1fr_minmax(440px,520px)]" ref={quizRef}>
       {/* Visual side: the picture follows the visitor's answers. */}
       <div className="relative h-44 overflow-hidden sm:h-60 lg:sticky lg:top-0 lg:h-[100dvh]">
         {images.map((src) => (
           <img alt="" aria-hidden="true" className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${src === image ? 'opacity-100' : 'opacity-0'}`} fetchPriority={src === funnel.defaultImage ? 'high' : 'low'} key={src} src={src} />
         ))}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#14261b]/75 via-[#14261b]/20 to-[#14261b]/60 lg:bg-gradient-to-t lg:from-[#14261b]/95 lg:via-[#14261b]/30 lg:to-[#14261b]/60" />
+        <div className="absolute inset-0 bg-gradient-to-b from-f-ink/75 via-f-ink/20 to-f-ink/60 lg:bg-gradient-to-t lg:from-f-ink/95 lg:via-f-ink/30 lg:to-f-ink/60" />
         <div className="relative flex h-full flex-col justify-between p-4 sm:p-6 lg:p-12">
           <div className="flex items-center gap-2.5">
-            <img alt="" className="h-9 w-9 object-contain" src={funnel.logo} />
+            <img alt="" className={funnel.layout === 'villas' ? 'h-12 w-auto object-contain' : 'h-9 w-9 object-contain'} src={funnel.logo} />
             <div>
               <p className="font-serif text-base leading-tight text-white">{funnel.name}</p>
               <p className="text-[11px] text-stone-300">📍 {funnel.location}</p>
             </div>
           </div>
           <div className="hidden max-w-xl text-white lg:block">
-            <h1 className="font-serif text-5xl leading-[1.1]">{unit ? <>Your <span className="text-[#e2c27a]">{interest}</span> at {funnel.name}</> : <>Find your shop or apartment at <span className="text-[#e2c27a]">{funnel.name}</span></>}</h1>
-            <p className="mt-4 text-lg leading-8 text-stone-200">{unit?.highlight || `Book with just ${funnel.downPaymentPercent}% down payment — the remaining ${funnel.possessionPercent}% at possession.`}</p>
-            {unit?.points && <ul className="mt-5 grid gap-2 text-stone-200">{unit.points.map((point) => <li className="flex gap-2.5" key={point}><span aria-hidden="true" className="text-[#e2c27a]">✓</span>{point}</li>)}</ul>}
+            <h1 className="font-serif text-5xl leading-[1.1]">{unit ? <>Your <span className="text-f-accent-light">{interest}</span> at {funnel.name}</> : copy.heroTitle ? <>{copy.heroTitle} <span className="text-f-accent-light">{copy.heroTitleAccent}</span></> : <>Find your shop or apartment at <span className="text-f-accent-light">{funnel.name}</span></>}</h1>
+            <p className="mt-4 text-lg leading-8 text-stone-200">{unit?.highlight || copy.heroSubtitle || `Book with just ${funnel.downPaymentPercent}% down payment — the remaining ${funnel.possessionPercent}% at possession.`}</p>
+            {unit?.points && <ul className="mt-5 grid gap-2 text-stone-200">{unit.points.map((point) => <li className="flex gap-2.5" key={point}><span aria-hidden="true" className="text-f-accent-light">✓</span>{point}</li>)}</ul>}
+            {!unit && copy.heroStats && <dl className="mt-8 grid max-w-md grid-cols-3 divide-x divide-white/15 rounded-2xl border border-white/15 bg-white/5 py-4 backdrop-blur-sm">{copy.heroStats.map((stat) => <div className="flex flex-col px-4" key={stat.label}><dt className="text-[11px] uppercase tracking-[0.16em] text-stone-300">{stat.label}</dt><dd className="order-first font-serif text-3xl text-f-accent-light">{stat.value}</dd></div>)}</dl>}
           </div>
         </div>
       </div>
@@ -86,21 +90,21 @@ export default function ProjectFunnel({ funnel, project, security }) {
         <div className="mx-auto w-full max-w-md">
           {!submitted && !interest && (
             <div className="mb-5 lg:hidden">
-              <h1 className="font-serif text-[1.7rem] leading-tight text-[#14261b]">Get your personalised price plan</h1>
-              <p className="mt-1 text-sm text-stone-500">Only {funnel.downPaymentPercent}% to book · {funnel.possessionPercent}% at possession</p>
+              <h1 className="font-serif text-[1.7rem] leading-tight text-f-ink">{copy.mobileTitle || 'Get your personalised price plan'}</h1>
+              <p className="mt-1 text-sm text-stone-500">{copy.mobileTagline || `Only ${funnel.downPaymentPercent}% to book · ${funnel.possessionPercent}% at possession`}</p>
             </div>
           )}
           {submitted ? <ThankYou funnel={funnel} lead={submitted} /> : <StepLeadForm adParams={adParams} funnel={funnel} onProgress={setAnswers} onSubmitted={setSubmitted} preset={preset} projectSlug={project.slug} security={security} />}
-          <a className="mt-8 flex items-center justify-center gap-2 text-sm font-semibold text-stone-500 hover:text-[#14261b]" href="#prices">See prices, floor plans & gallery <span aria-hidden="true">↓</span></a>
+          <a className="mt-8 flex items-center justify-center gap-2 text-sm font-semibold text-stone-500 hover:text-f-ink" href="#prices">{copy.detailsLink || 'See prices, floor plans & gallery'} <span aria-hidden="true">↓</span></a>
         </div>
       </main>
     </section>
 
-    <ProjectDetails funnel={funnel} onStart={startQuiz} />
+    <Details funnel={funnel} onStart={startQuiz} />
 
     {!submitted && !quizVisible && (
-      <div className="funnel-step-in fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#14261b]/95 p-3 backdrop-blur lg:hidden">
-        <button className="w-full rounded-xl bg-gradient-to-r from-[#c9a24a] to-[#e2c27a] px-5 py-3.5 text-base font-bold text-[#14261b]" onClick={() => startQuiz()} type="button">Get My Price Plan</button>
+      <div className="funnel-step-in fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-f-ink/95 p-3 backdrop-blur lg:hidden">
+        <button className="w-full rounded-xl bg-gradient-to-r from-f-accent to-f-accent-light px-5 py-3.5 text-base font-bold text-f-ink" onClick={() => startQuiz()} type="button">{copy.stickyCta || 'Get My Price Plan'}</button>
       </div>
     )}
     </div>

@@ -177,6 +177,4 @@ const sbdCommercialAvenue = {
   ],
 }
 
-export const projectFunnels = [sbdCommercialAvenue]
-export const findProjectFunnel = (project) => projectFunnels.find((funnel) => funnel.matches(project)) || null
 export default sbdCommercialAvenue

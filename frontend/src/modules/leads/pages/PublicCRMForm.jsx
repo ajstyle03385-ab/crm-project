@@ -4,7 +4,7 @@ import { createPublicLead, getPublicProject, getPublicSettings } from '../../../
 import { useBranding } from '../../../context/BrandingContext'
 import TurnstileWidget from '../components/TurnstileWidget'
 import ProjectFunnel from '../../funnel/ProjectFunnel'
-import { findProjectFunnel } from '../../funnel/sbdCommercialAvenue'
+import { findProjectFunnel } from '../../funnel/projectFunnels'
 
 const emptyLead = {
   name: '',
