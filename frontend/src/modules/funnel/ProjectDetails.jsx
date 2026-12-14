@@ -13,7 +13,7 @@ function Check() {
 
 // The official payment plan applied to every unit size on the floor plans.
 function PaymentPlanTable({ funnel, onStart }) {
-  const rows = Object.entries(funnel.units).flatMap(([type, unit]) => unitTotals(unit).map((size) => ({ type, ...size, plan: priceBreakdown({ rate: unit.rate, size: size.sqft, downPaymentPercent: funnel.downPaymentPercent }) })))
+  const rows = Object.entries(funnel.units).flatMap(([type, unit]) => unitTotals(unit).map((size) => ({ type, ...size, fullOnly: Boolean(unit.fullPaymentOnly), plan: priceBreakdown({ rate: unit.rate, size: size.sqft, downPaymentPercent: funnel.downPaymentPercent }) })))
   const cell = 'px-4 py-3.5 text-right whitespace-nowrap'
   return (
     <div className="overflow-hidden rounded-3xl border border-[#c9a24a]/30 bg-white shadow-xl shadow-stone-900/5">
@@ -23,10 +23,10 @@ function PaymentPlanTable({ funnel, onStart }) {
           <button className="block w-full p-4 text-left" key={`${row.type}-${row.sqft}`} onClick={() => onStart(row.type)} type="button">
             <span className="flex items-baseline justify-between gap-3"><span className="font-bold text-[#14261b]">{row.type}</span><span className="shrink-0 whitespace-nowrap font-serif text-lg text-[#14261b]">{formatPkr(row.plan.total)}</span></span>
             <span className="block text-xs text-stone-500">{row.label} · approx. {row.sqft.toLocaleString('en-PK')} sq ft</span>
-            <span className="mt-2 grid grid-cols-2 gap-2 text-xs">
+            {row.fullOnly ? <span className="mt-2 block rounded-lg bg-[#1f3d2b]/5 p-2 text-xs font-bold text-[#1f3d2b]">Full payment only — one go</span> : <span className="mt-2 grid grid-cols-2 gap-2 text-xs">
               <span className="rounded-lg bg-[#c9a24a]/10 p-2"><span className="block text-stone-500">Book with {funnel.downPaymentPercent}%</span><b className="text-[#a8832f]">{formatPkr(row.plan.down)}</b></span>
               <span className="rounded-lg bg-stone-100 p-2"><span className="block text-stone-500">{funnel.possessionPercent}% later</span><b className="text-stone-800">{formatPkr(row.plan.atPossession)}</b></span>
-            </span>
+            </span>}
           </button>
         ))}
       </div>
@@ -42,8 +42,10 @@ function PaymentPlanTable({ funnel, onStart }) {
                 <tr className="hover:bg-[#faf7ef]" key={`${row.type}-${row.sqft}`}>
                   <td className="px-4 py-3.5"><button className="text-left" onClick={() => onStart(row.type)} type="button"><span className="block font-bold text-[#14261b]">{row.type}</span><span className="text-xs text-stone-500">{row.label} · approx. {row.sqft.toLocaleString('en-PK')} sq ft</span></button></td>
                   <td className={`${cell} font-bold text-[#14261b]`}>{formatPkr(plan.total)}</td>
-                  <td className={`${cell} font-bold text-[#a8832f]`}>{formatPkr(plan.down)}</td>
-                  <td className={`${cell} text-stone-700`}>{formatPkr(plan.atPossession)}</td>
+                  {row.fullOnly ? <td className="whitespace-nowrap px-4 py-3.5 text-center font-bold text-[#1f3d2b]" colSpan={2}>Full payment only — one go</td> : <>
+                    <td className={`${cell} font-bold text-[#a8832f]`}>{formatPkr(plan.down)}</td>
+                    <td className={`${cell} text-stone-700`}>{formatPkr(plan.atPossession)}</td>
+                  </>}
                 </tr>
               )
             })}
@@ -51,7 +53,7 @@ function PaymentPlanTable({ funnel, onStart }) {
         </table>
       </div>
       <div className="grid gap-2 border-t border-stone-100 bg-[#fdfbf6] p-5 text-sm text-stone-600 sm:grid-cols-2">
-        <p><b className="text-[#14261b]">Full payment</b> in one go is also welcome.</p>
+        <p><b className="text-[#14261b]">Shops: full payment only</b> (one go). Apartments: {funnel.downPaymentPercent}% to book, {funnel.possessionPercent}% at possession — or pay in full.</p>
         <p><b className="text-[#14261b]">Corner units +{funnel.cornerPremiumPercent}%.</b> Shop prices are on total area incl. mezzanine.</p>
       </div>
     </div>
@@ -83,10 +85,14 @@ function PriceCalculator({ funnel, onStart }) {
         <div>
           <p className={eyebrow}>Estimated price</p>
           <p className="mt-2 font-serif text-4xl text-white">{formatPkr(result.total)}</p>
-          <dl className="mt-6 space-y-3 text-sm">
-            <div className="flex justify-between gap-3 border-b border-white/10 pb-3"><dt className="text-stone-300">Book with {funnel.downPaymentPercent}% down payment</dt><dd className="font-bold text-[#e2c27a]">{formatPkr(result.down)}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-stone-300">{funnel.possessionPercent}% at possession</dt><dd className="font-bold">{formatPkr(result.atPossession)}</dd></div>
-          </dl>
+          {type.fullPaymentOnly ? (
+            <p className="mt-6 rounded-xl bg-white/5 p-4 text-sm leading-6 text-stone-200 ring-1 ring-white/10"><b className="text-[#e2c27a]">Full payment only — one go.</b> The {funnel.downPaymentPercent}% / {funnel.possessionPercent}% plan is for apartments.</p>
+          ) : (
+            <dl className="mt-6 space-y-3 text-sm">
+              <div className="flex justify-between gap-3 border-b border-white/10 pb-3"><dt className="text-stone-300">Book with {funnel.downPaymentPercent}% down payment</dt><dd className="font-bold text-[#e2c27a]">{formatPkr(result.down)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-stone-300">{funnel.possessionPercent}% at possession</dt><dd className="font-bold">{formatPkr(result.atPossession)}</dd></div>
+            </dl>
+          )}
         </div>
         <div>
           <button className="mt-7 w-full rounded-xl bg-[#c9a24a] px-5 py-4 font-bold text-[#14261b] transition hover:brightness-105" onClick={() => onStart(type.label)} type="button">Get exact price for this unit</button>
@@ -136,8 +142,8 @@ export default function ProjectDetails({ funnel, onStart }) {
       {/* Payment plan strip */}
       <section className="border-y border-[#c9a24a]/30 bg-[#1f3d2b] text-white">
         <div className={`${container} grid grid-cols-3 gap-4 py-6 text-center`}>
-          <p><span className="block font-serif text-2xl text-[#e2c27a] sm:text-3xl">{funnel.downPaymentPercent}%</span><span className="text-xs text-stone-300 sm:text-sm">Down payment to book</span></p>
-          <p><span className="block font-serif text-2xl text-[#e2c27a] sm:text-3xl">{funnel.possessionPercent}%</span><span className="text-xs text-stone-300 sm:text-sm">At possession</span></p>
+          <p><span className="block font-serif text-2xl text-[#e2c27a] sm:text-3xl">{funnel.downPaymentPercent}%</span><span className="text-xs text-stone-300 sm:text-sm">Apartments: down payment to book</span></p>
+          <p><span className="block font-serif text-2xl text-[#e2c27a] sm:text-3xl">{funnel.possessionPercent}%</span><span className="text-xs text-stone-300 sm:text-sm">Apartments: at possession</span></p>
           <p><span className="block font-serif text-2xl text-[#e2c27a] sm:text-3xl">DHA</span><span className="text-xs text-stone-300 sm:text-sm">Multan, Iqbal Gate</span></p>
         </div>
       </section>
@@ -145,7 +151,7 @@ export default function ProjectDetails({ funnel, onStart }) {
       {/* Rates */}
       <section className="py-14 sm:py-20" id="prices">
         <div className={container}>
-          <div className="max-w-2xl"><p className={eyebrow}>Rates & payment plan</p><h2 className={heading}>Transparent per-square-foot pricing</h2><p className="mt-4 text-stone-600">Corner units carry {funnel.cornerPremiumPercent}% extra charges.</p></div>
+          <div className="max-w-2xl"><p className={eyebrow}>Rates & payment plan</p><h2 className={heading}>Transparent per-square-foot pricing</h2><p className="mt-4 text-stone-600">Shops are sold on full payment (one go). Apartments: {funnel.downPaymentPercent}% to book, {funnel.possessionPercent}% at possession. Corner units carry {funnel.cornerPremiumPercent}% extra charges.</p></div>
           <div className="mt-10 grid gap-5 md:grid-cols-3">
             {funnel.rates.map((rate, index) => (
               <article className={`relative rounded-3xl border p-7 ${index === 0 ? 'border-[#1f3d2b] bg-[#14261b] text-white' : 'border-stone-200 bg-white'}`} key={rate.key}>
@@ -257,8 +263,8 @@ export default function ProjectDetails({ funnel, onStart }) {
       <section className="relative overflow-hidden bg-[#14261b] py-16 text-center text-white sm:py-20">
         <img alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" loading="lazy" src={funnel.shops.image} />
         <div className={`${container} relative`}>
-          <h2 className="font-serif text-3xl sm:text-5xl">Secure your unit with <span className="text-[#c9a24a]">{funnel.downPaymentPercent}%</span> today</h2>
-          <p className="mx-auto mt-4 max-w-xl text-stone-300">Answer 5 quick questions and get your personalised price plan.</p>
+          <h2 className="font-serif text-3xl sm:text-5xl">Secure your unit at <span className="text-[#c9a24a]">{funnel.name}</span> today</h2>
+          <p className="mx-auto mt-4 max-w-xl text-stone-300">Apartments from {funnel.downPaymentPercent}% down · Shops on full payment. Answer a few quick questions and get your personalised price plan.</p>
           <button className="mt-8 rounded-xl bg-[#c9a24a] px-8 py-4 font-bold text-[#14261b]" onClick={() => onStart()} type="button">Get my price plan</button>
         </div>
       </section>

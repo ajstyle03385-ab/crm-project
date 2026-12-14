@@ -15,14 +15,15 @@ const sbdCommercialAvenue = {
   logo: `${base}/logo.png`,
   defaultImage: `${base}/hero-angle.webp`,
   rates: [
-    { key: 'commercial', label: 'Commercial Shop', rate: 80000, note: 'Rate on total area incl. mezzanine', defaultSize: 1272 },
+    { key: 'commercial', label: 'Commercial Shop', rate: 80000, note: 'Rate on total area incl. mezzanine · full payment', defaultSize: 1272, fullPaymentOnly: true },
     { key: 'apartment', label: 'Apartment', rate: 20000, note: 'Luxury apartment, unfurnished', defaultSize: 1049 },
     { key: 'furnished', label: 'Furnished Apartment', rate: 25000, note: 'Move-in ready, fully furnished', defaultSize: 1049 },
   ],
   downPaymentPercent: 30,
   possessionPercent: 70,
   cornerPremiumPercent: 10,
-  // No instalment plan on this project: pay 30% to book and 70% at possession, or pay in full.
+  // No instalment plan on this project. Apartments: pay 30% to book and 70% at possession, or pay in full.
+  // Shops are sold on full payment only (fullPaymentOnly below): the 30 / 70 plan does not apply to them.
   instalmentsAvailable: false,
 
   // Per unit type: rate from the payment plan, the picture shown once chosen, and what we tell the visitor.
@@ -32,8 +33,10 @@ const sbdCommercialAvenue = {
       // Total area per the floor plans (ground floor + mezzanine), e.g. Shop-04 837.99 and Shop-05 1,272.14 sq ft.
       sizes: [{ label: 'Smaller shop', sqft: 838 }, { label: 'Typical shop', sqft: 1272 }],
       image: `${base}/front.webp`,
-      highlight: 'Double-height shops (25 ft) with mezzanine, right on Main Boulevard.',
-      points: ['Typical shop approx. 1,270 sq ft (800 ground + 470 mezzanine)', 'Attached washroom in every shop', 'Covered 7 ft arcade and basement parking'],
+      // Shops are sold on full payment only: the quiz skips the payment question and no 30 / 70 split is shown.
+      fullPaymentOnly: true,
+      highlight: 'Double-height shops (25 ft) with mezzanine, right on Main Boulevard. Sold on full payment.',
+      points: ['Full payment — one go', 'Typical shop approx. 1,270 sq ft (800 ground + 470 mezzanine)', 'Attached washroom in every shop', 'Covered 7 ft arcade and basement parking'],
     },
     Apartment: {
       rate: 20000,
@@ -56,7 +59,7 @@ const sbdCommercialAvenue = {
   purposeInsights: {
     'Run my own business': 'A 25 ft double-height shop front on Main Boulevard puts your brand in full view.',
     'To live in': 'Live at a DHA Multan address with basement parking and a rooftop gym.',
-    'Investment (value growth)': 'Book with only 30% now — the remaining 70% at possession.',
+    'Investment (value growth)': 'Own a unit on Main Boulevard, DHA Multan — apartments book with just 30% down.',
     'Rental income': 'Earn rent from a prime Main Boulevard address in DHA Multan.',
   },
 
@@ -81,6 +84,7 @@ const sbdCommercialAvenue = {
     budget: {
       title: 'What is your total budget?',
       subtitle: 'Book with 30% — the rest at possession.',
+      subtitleByInterest: { 'Commercial Shop': 'Shops are sold on full payment — choose the closest total.' },
       byInterest: {
         'Commercial Shop': [
           { value: 'Under 6.5 Crore' },
@@ -117,10 +121,16 @@ const sbdCommercialAvenue = {
     },
   },
 
+  copy: {
+    heroSubtitle: 'Apartments from just 30% down — the remaining 70% at possession. Shops on full payment.',
+    mobileTagline: 'Apartments: 30% to book · Shops: full payment',
+  },
+
   // Project details shown below the quiz.
   shops: {
     image: `${base}/front.webp`,
     points: [
+      'Sold on full payment — one go (the 30% / 70% plan is for apartments)',
       'Prime frontage on Main Boulevard, Iqbal Gate, DHA Multan',
       'Double-height shops (25 ft ceiling) with private mezzanine floor',
       'Typical shop approx. 1,270 sq ft: 800 sq ft ground floor + 470 sq ft mezzanine',
@@ -167,9 +177,10 @@ const sbdCommercialAvenue = {
     { key: 'rooftop', label: 'Rooftop', src: `${base}/plan-rooftop.jpg` },
   ],
   faqs: [
-    { q: 'Do you offer instalments?', a: 'No. Book with 30% and pay the remaining 70% at possession, or pay the full amount in one go.' },
+    { q: 'Do you offer instalments?', a: 'No. Shops are sold on full payment only. Apartments: book with 30% and pay the remaining 70% at possession, or pay the full amount in one go.' },
+    { q: 'Can I book a shop with 30%?', a: 'No. The 30% / 70% plan is for apartments only. Commercial shops are sold on full payment in one go.' },
     { q: 'Is the mezzanine included in the shop price?', a: 'The shop rate of PKR 80,000 per sq ft applies to the total area — ground floor plus mezzanine. A typical shop of approx. 1,270 sq ft comes to about PKR 10.2 Crore.' },
-    { q: 'How much do I pay to book a unit?', a: 'Book any unit with just 30% down payment. The remaining 70% is paid at possession.' },
+    { q: 'How much do I pay to book a unit?', a: 'Apartments: book with just 30% down payment and pay the remaining 70% at possession. Shops: full payment in one go.' },
     { q: 'What are the current rates?', a: 'Commercial shops are PKR 80,000 per sq ft, apartments PKR 20,000 per sq ft and furnished apartments PKR 25,000 per sq ft.' },
     { q: 'Are corner units priced differently?', a: 'Yes. Corner units carry 10% extra charges.' },
     { q: 'Where is the project located?', a: 'SBD K-73, Main Boulevard, Iqbal Gate, DHA Multan.' },

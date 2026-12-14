@@ -6,6 +6,8 @@ import { bookingRange, isCustomAnswer, unitTotals, normalizePhone, optionValue, 
 
 // A funnel can set its own question order with `steps` in its config.
 const defaultSteps = ['interest', 'purpose', 'budget', 'payment', 'timeline', 'contact']
+// The payment answer recorded for units that are sold on full payment only.
+const fullPaymentAnswer = 'Full payment at once'
 // v2: the payment question was added, so progress saved by the older 5-step form is ignored.
 const progressKey = (slug) => `crm-funnel-progress:v2:${slug}`
 const pendingKey = (slug) => `crm-funnel-pending:${slug}`
@@ -92,10 +94,12 @@ function PlanSummary({ funnel, answers }) {
 
 export default function StepLeadForm({ funnel, projectSlug, adParams, security, preset, onProgress, onSubmitted }) {
   const questions = funnel.questions
-  const steps = funnel.steps || defaultSteps
   const [saved] = useState(() => readStored(progressKey(projectSlug)))
   const [step, setStep] = useState(saved?.step || 0)
   const [answers, setAnswers] = useState(saved?.answers || { interest: '', purpose: '', budget: '', payment: '', timeline: '' })
+  const allSteps = funnel.steps || defaultSteps
+  // Units sold on full payment only (e.g. SBD Commercial shops) skip the payment question.
+  const steps = funnel.units[answers.interest]?.fullPaymentOnly ? allSteps.filter((item) => item !== 'payment') : allSteps
   const [contact, setContact] = useState({ name: '', phone: '', email: '', note: '', ...(saved?.contact || {}) })
   // A lead that could not be sent stays on this device until it reaches the CRM.
   const [pending, setPending] = useState(() => readStored(pendingKey(projectSlug), 30)?.payload || null)
@@ -115,7 +119,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
   useEffect(() => {
     if (!preset?.interest || pending) return
     window.clearTimeout(advanceTimer.current)
-    setAnswers((current) => current.interest === preset.interest ? current : { ...current, interest: preset.interest, purpose: '', budget: '' })
+    setAnswers((current) => current.interest === preset.interest ? current : { ...current, interest: preset.interest, purpose: '', budget: '', payment: funnel.units[preset.interest]?.fullPaymentOnly ? fullPaymentAnswer : funnel.units[current.interest]?.fullPaymentOnly ? '' : current.payment })
     setStep(1)
   }, [preset]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (steps[step] === 'contact' && !pending) window.setTimeout(() => nameInput.current?.focus({ preventScroll: true }), 300) }, [step]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -127,6 +131,10 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
     setAnswers((current) => {
       const next = { ...current, [field]: value }
       if (field === 'interest' && value !== current.interest) Object.assign(next, { purpose: '', budget: '' })
+      if (field === 'interest') {
+        if (funnel.units[value]?.fullPaymentOnly) next.payment = fullPaymentAnswer
+        else if (funnel.units[current.interest]?.fullPaymentOnly) next.payment = ''
+      }
       return next
     })
     // Tells Meta how far people get, so ads that bring quiz-starters but no leads can be spotted.
@@ -234,7 +242,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
         {insight && <Insight>{insight}</Insight>}
         {key !== 'contact' ? <>
           <h2 className="font-serif text-[1.65rem] leading-tight text-f-ink sm:text-3xl">{question.title}</h2>
-          {question.subtitle && <p className="mt-1.5 text-sm text-stone-500">{question.subtitle}</p>}
+          {(question.subtitleByInterest?.[answers.interest] || question.subtitle) && <p className="mt-1.5 text-sm text-stone-500">{question.subtitleByInterest?.[answers.interest] || question.subtitle}</p>}
           <div className="mt-4 grid gap-2.5">
             {optionsFor(question, answers.interest).map((option) => {
               const value = optionValue(option)

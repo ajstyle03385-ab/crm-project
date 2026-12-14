@@ -178,3 +178,14 @@ test('SBD Villas: full payment at once gets 10% discount; Commercial Avenue has 
   assert.equal(rows['You save'], 'PKR 40 Lac')
   assert.equal(avenue.fullPaymentDiscountPercent, undefined)
 })
+
+test('SBD Commercial shops are full payment only; apartments keep 30% / 70%', async () => {
+  const { default: avenue } = await import('../src/modules/funnel/sbdCommercialAvenue.js')
+  assert.equal(avenue.units['Commercial Shop'].fullPaymentOnly, true)
+  assert.equal(avenue.rates.find((rate) => rate.key === 'commercial').fullPaymentOnly, true)
+  assert.ok(!avenue.units.Apartment.fullPaymentOnly)
+  assert.ok(!avenue.units['Furnished Apartment'].fullPaymentOnly)
+  assert.equal(avenue.downPaymentPercent, 30)
+  assert.ok(!/30%/.test(avenue.questions.budget.subtitleByInterest['Commercial Shop']))
+  assert.ok(!/30%/.test(avenue.purposeInsights['Run my own business']))
+})
