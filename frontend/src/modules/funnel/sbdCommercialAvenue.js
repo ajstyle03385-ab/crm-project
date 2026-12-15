@@ -122,7 +122,7 @@ const sbdCommercialAvenue = {
   },
 
   copy: {
-    heroSubtitle: 'Apartments from just 30% down — the remaining 70% at possession. Shops on full payment.',
+    heroSubtitle: 'A B+G+7 building on Main Boulevard, DHA Multan. Apartments from just 30% down — the remaining 70% at possession. Shops on full payment.',
     mobileTagline: 'Apartments: 30% to book · Shops: full payment',
   },
 
@@ -132,6 +132,7 @@ const sbdCommercialAvenue = {
     points: [
       'Sold on full payment — one go (the 30% / 70% plan is for apartments)',
       'Prime frontage on Main Boulevard, Iqbal Gate, DHA Multan',
+      'B+G+7 building: basement, ground floor and 7 floors above',
       'Double-height shops (25 ft ceiling) with private mezzanine floor',
       'Typical shop approx. 1,270 sq ft: 800 sq ft ground floor + 470 sq ft mezzanine',
       'Attached washroom in every shop',
@@ -151,6 +152,7 @@ const sbdCommercialAvenue = {
     ],
   },
   amenities: [
+    { title: 'B+G+7 Building', text: 'Basement, ground floor and 7 floors above' },
     { title: 'Basement Parking', text: 'Dedicated parking level with ramp access' },
     { title: 'Rooftop Gym', text: 'Fitness area for residents on the roof' },
     { title: 'Rooftop Dining', text: 'Dining hall with kitchen and reception' },
