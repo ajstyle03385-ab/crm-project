@@ -53,6 +53,9 @@ test('phone numbers are cleaned so the team can call them; bad numbers are rejec
   assert.equal(normalizePhone('0300 12345'), null)
   assert.equal(normalizePhone('12345'), null)
   assert.equal(normalizePhone('03001234567890'), null)
+  for (const fake of ['+00000000', '+0000000000', '00000000000', '03000000000', '0300 0000000', '03111111111', '+1 111 1111111', '0312 3456789', '+92 300 0000000']) {
+    assert.equal(normalizePhone(fake), null, fake)
+  }
 })
 
 test('booking amount follows the chosen budget band', async () => {

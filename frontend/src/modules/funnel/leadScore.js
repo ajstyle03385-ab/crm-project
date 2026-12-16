@@ -24,15 +24,21 @@ export function optionsFor(question, interest) {
 
 // Normalises a phone number so the team gets a number they can actually call.
 // Pakistani mobiles become 03XXXXXXXXX; overseas numbers (+44…, 00971…) are kept in international form.
+// Junk nobody can call: one repeated digit, a 0000000 tail, 1234567 runs, too few real digits.
+function looksFake(digits) {
+  return /^(\d)\1+$/.test(digits) || digits.replace(/^0+/, '').length < 7 || /(\d)\1{6,}$/.test(digits) || /(?:123456789|987654321)/.test(digits)
+}
+
 export function normalizePhone(raw) {
   const value = String(raw || '').trim()
   const digits = value.replace(/\D/g, '')
+  if (looksFake(digits)) return null
   if (/^(?:0092|92)3\d{9}$/.test(digits)) return `0${digits.replace(/^(?:0092|92)/, '')}`
   if (/^03\d{9}$/.test(digits)) return digits
   if (/^3\d{9}$/.test(digits)) return `0${digits}`
   if (/^0(?:[1-9])\d{8,9}$/.test(digits) && !digits.startsWith('03')) return digits // PK landline with area code
   const international = value.startsWith('+') ? digits : digits.startsWith('00') ? digits.slice(2) : ''
-  if (international && !international.startsWith('92') && international.length >= 8 && international.length <= 15) return `+${international}`
+  if (international && /^[1-9]/.test(international) && !international.startsWith('92') && international.length >= 8 && international.length <= 15) return `+${international}`
   return null
 }
 

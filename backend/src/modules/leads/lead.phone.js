@@ -240,6 +240,19 @@ function isValidLeadPhone(value) {
   return digits.length >= 7 && digits.length <= 15
 }
 
+// Typed-in junk such as +00000000, 03000000000 or 1234567890 that nobody can call.
+function isFakePhone(value) {
+  const text = normalizeEasternDigits(scalarToString(value)).trim()
+  const digits = text.replace(/\D/g, '')
+  if (!digits) return false
+  if (/^(\d)\1+$/.test(digits)) return true
+  if (digits.replace(/^0+/, '').length < 7) return true
+  if (text.startsWith('+') && digits.startsWith('0')) return true
+  if (/(\d)\1{6,}$/.test(digits)) return true
+  if (/(?:0123456789|1234567890|123456789|987654321)/.test(digits)) return true
+  return false
+}
+
 function sanitizeLeadPhone(rawValue) {
   const raw = normalizeEasternDigits(scalarToString(rawValue))
   if (!raw) return ''
@@ -699,6 +712,7 @@ module.exports = {
   extractPropertyTypeFromBody,
   flattenIncomingPayload,
   getLastPhoneRepairReport,
+  isFakePhone,
   isValidLeadPhone,
   normalizeEasternDigits,
   normalizeFieldName,

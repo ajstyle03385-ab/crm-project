@@ -8,7 +8,7 @@ const { readLeads } = require('./lead.store')
 const { withLeadAssignment } = require('./lead.assignment')
 const { notifyNewLead, notifyLeadAssigned } = require('./lead.notification')
 const { broadcastLeadEvent } = require('../notifications/notification.hub')
-const { exactPhoneAliases, extractBudgetFromBody, extractPhoneFromBody, extractPropertyTypeFromBody, flattenIncomingPayload, normalizeFieldName } = require('./lead.phone')
+const { exactPhoneAliases, extractBudgetFromBody, extractPhoneFromBody, extractPropertyTypeFromBody, flattenIncomingPayload, isFakePhone, normalizeFieldName } = require('./lead.phone')
 const finishedStatuses = ['Closed', 'Sale Closed', 'Lost']
 const retryStatuses = ['No Answer', 'Call Disconnected']
 
@@ -99,6 +99,11 @@ async function createLead(request, response, next) {
         success: false,
         message: 'Please enter a valid phone number',
       })
+    }
+    // Forms people type into must give a real number. Meta and connected webhooks keep
+    // their lead regardless, so nothing they send is lost.
+    if (phone && !isMetaLead && !isConnectedWebhook && isFakePhone(phone)) {
+      return response.status(400).json({ success: false, message: 'Please enter your real mobile number, e.g. 0300 1234567' })
     }
 
     const project = request.integrationProject || (integrationToken
