@@ -44,3 +44,12 @@ test('similar lost reasons are grouped together', async () => {
   assert.deepEqual(groups.map((group) => [group.label, group.count, group.share]), [['Budget / price too high', 2, 50], ['Bought somewhere else', 1, 25], ['Other reasons', 1, 25]])
   assert.equal(groups[0].examples.length, 2)
 })
+
+test('lost reasons about dead or fake numbers are grouped as wrong number', async () => {
+  const { lostReasonCategory } = await import('../src/modules/reports/reportMath.js')
+  assert.equal(lostReasonCategory('NOT VALID NUMBER , NOT FOUND ON WHATSAPP'), 'Wrong number / fake lead')
+  assert.equal(lostReasonCategory('number powered off and its not registered on whats aap'), 'Wrong number / fake lead')
+  assert.equal(lostReasonCategory('number powered off since 3 days'), 'Not responding')
+  assert.equal(lostReasonCategory('called the client multiple times , not responding to call or messages'), 'Not responding')
+  assert.equal(lostReasonCategory('spoke to the client he is not interested'), 'Not interested')
+})
