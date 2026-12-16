@@ -1114,3 +1114,7 @@ html:not([data-theme='dark']) .crm-theme aside.fixed nav a:not([aria-current='pa
 [data-theme='dark'] .crm-theme .crm-lock-warning { border-color: #6b2c26; border-left-color: #f97066; background: #3a1f1c; color: #fecdca; }
 .crm-theme .crm-lock-pause { padding: 14px 16px; border: 1px dashed #d6cfc2; border-radius: 12px; background: #faf8f4; }
 [data-theme='dark'] .crm-theme .crm-lock-pause { border-color: #3a3631; background: #24211d; }
+.crm-theme .crm-lock-warning-list { margin-top: 10px; padding: 9px 14px; border: 0; border-radius: 10px; background: #b42318; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; }
+.crm-theme .crm-lock-warning-list:hover { background: #912018; }
+.crm-theme .crm-lock-close { flex: none; padding: 6px 12px; border: 1px solid rgb(255 255 255 / 30%); border-radius: 9px; background: rgb(255 255 255 / 10%); color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; }
+.crm-theme .crm-lock-close:hover { background: rgb(255 255 255 / 20%); }

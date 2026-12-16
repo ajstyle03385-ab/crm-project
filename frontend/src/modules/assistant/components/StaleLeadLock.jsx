@@ -81,9 +81,11 @@ function pageList(page, pages) {
   return sorted.flatMap((item, index) => (index && item - sorted[index - 1] > 1 ? ['gap' + item, item] : [item]))
 }
 
-export default function StaleLeadLock({ leads, days, startCount, total = leads.length, page = 1, pages = 1, pageSize = 20, onPage, userName, waitingLeads = [], waitingTotal, onOpen, onCall, onLogout }) {
+// With onClose it is the same list while the lock is paused: closable, with the relock date.
+export default function StaleLeadLock({ leads, days, startCount, total = leads.length, page = 1, pages = 1, pageSize = 20, onPage, userName, waitingLeads = [], waitingTotal, onOpen, onCall, onLogout, onClose, pausedUntil }) {
   const staleIds = new Set(leads.map((lead) => lead.id))
-  const waiting = waitingLeads.filter((lead) => !staleIds.has(lead.id))
+  const waiting = onClose ? [] : waitingLeads.filter((lead) => !staleIds.has(lead.id))
+  const relock = pausedUntil ? new Date(pausedUntil).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
   const waitingCount = Math.max(waiting.length, (waitingTotal ?? waiting.length) - leads.filter((lead) => lead.status === 'New').length)
   const startOfToday = new Date().setHours(0, 0, 0, 0)
   const waitingToday = waiting.filter((lead) => Date.parse(lead.createdAt) >= startOfToday).length
@@ -93,9 +95,12 @@ export default function StaleLeadLock({ leads, days, startCount, total = leads.l
     <div aria-labelledby="stale-lock-title" aria-modal="true" className="crm-lock fixed inset-0 z-40 overflow-y-auto" role="dialog">
       <div className="mx-auto max-w-3xl px-4 py-6 sm:py-10">
         <section className="crm-lock-head">
-          <p className="crm-lock-eyebrow">🔒 Workspace locked</p>
-          <h2 className="mt-2 text-2xl font-extrabold leading-tight text-white sm:text-3xl" id="stale-lock-title">{userName ? `${userName}, ` : ''}update these {total} lead{total === 1 ? '' : 's'} first</h2>
-          <p className="mt-2 text-sm leading-6 text-white/80">Nobody has worked on {total === 1 ? 'this lead' : 'these leads'} for {days}+ days. Call the client, then save what happened, schedule the next call, or record why it was lost. Your workspace opens as soon as the list is empty.</p>
+          <div className="flex items-start justify-between gap-3">
+            <p className="crm-lock-eyebrow">{onClose ? '⚠ Leads with no work' : '🔒 Workspace locked'}</p>
+            {onClose && <button aria-label="Close the list" className="crm-lock-close" onClick={onClose} type="button">✕ Close</button>}
+          </div>
+          <h2 className="mt-2 text-2xl font-extrabold leading-tight text-white sm:text-3xl" id="stale-lock-title">{userName ? `${userName}, ` : ''}update these {total} lead{total === 1 ? '' : 's'}{onClose ? '' : ' first'}</h2>
+          <p className="mt-2 text-sm leading-6 text-white/80">Nobody has worked on {total === 1 ? 'this lead' : 'these leads'} for {days}+ days. Call the client, then save what happened, schedule the next call, or record why it was lost. {onClose ? <>Your workspace will lock again on <b className="text-white">{relock}</b> if any are still here.</> : 'Your workspace opens as soon as the list is empty.'}</p>
           {startCount > 0 && <div className="mt-4">
             <div className="flex justify-between text-xs font-bold text-white/80"><span>{done} of {startCount} done</span><span>{progress}%</span></div>
             <div className="crm-lock-progress mt-1.5"><span style={{ width: `${progress}%` }} /></div>
@@ -136,7 +141,9 @@ export default function StaleLeadLock({ leads, days, startCount, total = leads.l
           </span>
           <button disabled={page >= pages} onClick={() => { onPage(page + 1); window.document.querySelector('.crm-lock')?.scrollTo(0, 0) }} type="button">Next ›</button>
         </nav>}
-        <p className="mt-6 text-center text-xs text-white/60">Marking a lead Lost needs a real reason. Your admin can see every update. <button className="font-bold text-white/80 underline" onClick={onLogout} type="button">Log out</button></p>
+        <p className="mt-6 text-center text-xs text-white/60">Marking a lead Lost needs a real reason. Your admin can see every update. {onClose
+          ? <button className="font-bold text-white/80 underline" onClick={onClose} type="button">Back to my workspace</button>
+          : <button className="font-bold text-white/80 underline" onClick={onLogout} type="button">Log out</button>}</p>
       </div>
     </div>
   )

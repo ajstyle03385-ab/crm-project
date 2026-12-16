@@ -74,13 +74,12 @@ async function listStaleLeads(request, response, next) {
     if (!enabled) return response.json({ success: true, enabled, days, leads: [], total: 0, page: 1, pages: 1 })
     const filter = staleLeadFilter({ assistantId: request.assistant.id, days })
     const total = await Lead.countDocuments(filter)
-    // Paused: no lock, only the count for a warning that it will lock again.
-    if (pausedUntil) return response.json({ success: true, enabled, days, pausedUntil, leads: [], total, page: 1, pages: 1, pageSize: STALE_PAGE_SIZE })
     const pages = Math.max(1, Math.ceil(total / STALE_PAGE_SIZE))
     const page = Math.min(pages, Math.max(1, Math.trunc(Number(request.query.page)) || 1))
     const leads = await Lead.find(filter, compactProjection).sort({ createdAt: 1, _id: 1 }).skip((page - 1) * STALE_PAGE_SIZE).limit(STALE_PAGE_SIZE).lean()
     await hydrateMissingPhones(leads)
-    return response.json({ success: true, enabled, days, leads: leads.map(serializeCompactLead), total, page, pages, pageSize: STALE_PAGE_SIZE })
+    // pausedUntil set: no lock, the list is only shown on request with a warning.
+    return response.json({ success: true, enabled, days, pausedUntil, leads: leads.map(serializeCompactLead), total, page, pages, pageSize: STALE_PAGE_SIZE })
   } catch (error) {
     return next(error)
   }
