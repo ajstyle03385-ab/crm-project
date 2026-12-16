@@ -51,7 +51,8 @@ export const leadQualityValue = { Hot: 100, Warm: 30, Cold: 5 }
 // event. In Ads Manager a Custom Conversion on "HotLead" lets a campaign optimise for serious buyers only.
 export function trackQualifiedLead({ funnelName, unitType, quality }) {
   const data = { content_name: funnelName, content_category: unitType, lead_quality: quality, value: leadQualityValue[quality] ?? 0, currency: 'PKR' }
-  trackPixel('Lead', data)
+  // "Just exploring" leads are not counted as a Lead, so ads are not rewarded for bringing them.
+  if (quality !== 'Cold') trackPixel('Lead', data)
   trackCustomPixel(`${quality}Lead`, data)
 }
 

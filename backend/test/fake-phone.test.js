@@ -10,3 +10,22 @@ test('typed-in junk phone numbers are recognised; real ones pass', () => {
     assert.equal(isFakePhone(real), false, real)
   }
 })
+
+test('mobile numbers with a prefix no network uses are refused', () => {
+  assert.equal(isFakePhone('03891234567'), true)
+  assert.equal(isFakePhone('+92 389 1234567'), true)
+  assert.equal(isFakePhone('03551234567'), false)
+  assert.equal(isFakePhone('03451234567'), false)
+  assert.equal(isFakePhone('+903363964565'), true)
+  assert.equal(isFakePhone('+393381234567'), false)
+})
+
+test('names lose emoji; junk names are recognised', () => {
+  const { cleanPersonName, isJunkName } = require('../src/modules/leads/lead.name')
+  assert.equal(cleanPersonName('Ali Raza 😎🔥'), 'Ali Raza')
+  assert.equal(cleanPersonName('👑 Hanian 👑'), 'Hanian')
+  assert.equal(cleanPersonName('یوسف ❤️'), 'یوسف')
+  assert.equal(cleanPersonName('😀😀'), '')
+  for (const junk of ['😀😀', 'test', 'Abc', 'a', 'xx', 'aaaa', '12345', 'Name']) assert.equal(isJunkName(junk), true, junk)
+  for (const real of ['Ali', 'Muhammad Usman', 'یوسف', "O'Brien", 'Hanian']) assert.equal(isJunkName(real), false, real)
+})

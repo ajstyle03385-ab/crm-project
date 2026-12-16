@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPublicLead } from '../../services/crmApi'
 import TurnstileWidget from '../leads/components/TurnstileWidget'
 import { formatPkr, trackCustomPixel, trackQualifiedLead } from './adTracking'
-import { bookingRange, isCustomAnswer, unitTotals, normalizePhone, optionValue, optionsFor, qualityLabel, scoreLead } from './leadScore'
+import { bookingRange, cleanName, displayPhone, isCustomAnswer, unitTotals, normalizePhone, optionValue, optionsFor, qualityLabel, scoreLead } from './leadScore'
 
 // A funnel can set its own question order with `steps` in its config.
 const defaultSteps = ['interest', 'purpose', 'budget', 'payment', 'timeline', 'contact']
@@ -186,16 +186,18 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
     event.preventDefault()
     setError('')
     if (pending) { setAutoSend(true); return }
-    if (contact.name.trim().length < 2) { setError('Please enter your name.'); return }
+    const name = cleanName(contact.name)
+    if (!name) { setError('Please enter your real name (letters only).'); return }
     const phone = normalizePhone(contact.phone)
-    if (!phone) { setError('Please check your mobile number, e.g. 0300 1234567 (overseas: +44 7700 900123).'); return }
+    if (!phone) { setError('Please enter your real mobile number, e.g. 0300 1234567 (overseas: +44 7700 900123). Our consultant will call this number.'); return }
     const email = contact.email.trim().toLowerCase()
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setError('Please check your email address, or leave it empty.'); return }
     const budgetOptions = optionsFor(questions.budget, answers.interest).map(optionValue)
-    const quality = scoreLead({ budgetIndex: budgetOptions.indexOf(answers.budget), timelineIndex: questions.timeline.options.indexOf(answers.timeline), timelineCount: questions.timeline.options.length })
+    const budgetIndex = budgetOptions.indexOf(answers.budget)
+    const quality = scoreLead({ budgetIndex, timelineIndex: questions.timeline.options.indexOf(answers.timeline), timelineCount: questions.timeline.options.length, belowPrice: Boolean(funnel.lowestBudgetBelowPrice) && budgetIndex === 0 })
     setAutoSend(true)
     setPending({
-      name: contact.name.trim(),
+      name,
       phone,
       ...(contact.email.trim() ? { email: contact.email.trim().toLowerCase() } : {}),
       propertyType: answers.interest,
@@ -257,7 +259,13 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
             <p className="mt-1.5 text-sm text-stone-500">{funnel.copy?.contactSubtitle || 'Our consultant will call you with exact unit availability, floor plans and final pricing.'}</p>
             <div className="mt-4 grid gap-3">
               <label className="text-sm font-semibold text-stone-700">Your name<input autoComplete="name" className={input} disabled={Boolean(pending)} maxLength={80} onChange={(event) => setContact((current) => ({ ...current, name: event.target.value }))} placeholder="Full name" ref={nameInput} required value={contact.name} /></label>
-              <label className="text-sm font-semibold text-stone-700">Mobile number<input autoComplete="tel" className={input} disabled={Boolean(pending)} inputMode="tel" maxLength={20} onChange={(event) => setContact((current) => ({ ...current, phone: event.target.value }))} placeholder="03XX XXXXXXX" required type="tel" value={contact.phone} /></label>
+              <label className="text-sm font-semibold text-stone-700">Mobile number<input autoComplete="tel" className={input} disabled={Boolean(pending)} inputMode="tel" maxLength={20} onChange={(event) => setContact((current) => ({ ...current, phone: event.target.value }))} placeholder="03XX XXXXXXX" required type="tel" value={contact.phone} />{(() => {
+                if (contact.phone.replace(/\D/g, '').length < 10) return null
+                const checked = normalizePhone(contact.phone)
+                return checked
+                  ? <span className="mt-1.5 block text-xs font-semibold text-emerald-700">✓ Our consultant will call you on <b>{displayPhone(checked)}</b> — please make sure it is correct.</span>
+                  : <span className="mt-1.5 block text-xs font-semibold text-rose-700">This does not look like a working mobile number. Please check it.</span>
+              })()}</label>
               <label className="text-sm font-semibold text-stone-700">Email <span className="font-normal text-stone-400">(optional — we can send the brochure here)</span><input autoComplete="email" className={input} disabled={Boolean(pending)} inputMode="email" maxLength={120} onChange={(event) => setContact((current) => ({ ...current, email: event.target.value }))} placeholder="you@example.com" type="email" value={contact.email} /></label>
               <label className="text-sm font-semibold text-stone-700">Anything else you want to tell us? <span className="font-normal text-stone-400">(optional)</span><textarea className={`${input} resize-none`} disabled={Boolean(pending)} maxLength={500} onChange={(event) => setContact((current) => ({ ...current, note: event.target.value }))} placeholder={funnel.copy?.notePlaceholder || 'e.g. I want a corner shop, or a 2-bed apartment on a higher floor'} rows={2} value={contact.note} /></label>
               {!security.enabled && <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">Requests are briefly unavailable. Please try again in a few minutes.</p>}

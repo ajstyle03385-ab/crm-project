@@ -250,6 +250,11 @@ function isFakePhone(value) {
   if (text.startsWith('+') && digits.startsWith('0')) return true
   if (/(\d)\1{6,}$/.test(digits)) return true
   if (/(?:0123456789|1234567890|123456789|987654321)/.test(digits)) return true
+  // Pakistani mobiles start 030–034 (or 0355); 035x–039x numbers do not exist.
+  const local = digits.replace(/^(?:0092|92)(?=3\d{9}$)/, '0')
+  if (/^03\d{9}$/.test(local) && !/^03(?:[0-4]|55)/.test(local)) return true
+  // A Pakistani mobile typed after +90, +91, +93… (those countries' mobiles never start with 3).
+  if (text.startsWith('+') && /^9[013-9](?:3[0-4]\d|355)\d{7}$/.test(digits)) return true
   return false
 }
 

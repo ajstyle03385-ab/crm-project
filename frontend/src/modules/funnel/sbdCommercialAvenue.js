@@ -63,14 +63,17 @@ const sbdCommercialAvenue = {
     'Rental income': 'Earn rent from a prime Main Boulevard address in DHA Multan.',
   },
 
+  // The first budget band is below the cheapest unit: those leads are scored Cold.
+  lowestBudgetBelowPrice: true,
+
   questions: {
     interest: {
       title: 'What are you looking for?',
       subtitle: 'Answer 5 quick questions to get your personalised price plan.',
       options: [
-        { value: 'Commercial Shop', hint: 'Double-height shop with mezzanine', image: `${base}/front.webp` },
-        { value: 'Apartment', hint: '1 Bed (≈ 1,050 sq ft) or 2 Bed (≈ 1,800 sq ft)', image: `${base}/lounge-2.webp` },
-        { value: 'Furnished Apartment', hint: '1 Bed or 2 Bed, move-in ready', image: `${base}/bedroom-1.webp` },
+        { value: 'Commercial Shop', hint: 'Double-height shop with mezzanine · from approx. 6.7 Crore, full payment', image: `${base}/front.webp` },
+        { value: 'Apartment', hint: '1 Bed (≈ 1,050 sq ft) or 2 Bed (≈ 1,800 sq ft) · from approx. 2.1 Crore', image: `${base}/lounge-2.webp` },
+        { value: 'Furnished Apartment', hint: '1 Bed or 2 Bed, move-in ready · from approx. 2.6 Crore', image: `${base}/bedroom-1.webp` },
       ],
     },
     purpose: {

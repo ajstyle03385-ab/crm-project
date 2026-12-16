@@ -34,6 +34,7 @@ test('qualifying answers turn into Hot / Warm / Cold priority', async () => {
   assert.equal(scoreLead({ budgetIndex: 0, timelineIndex: 0 }), 'Warm')
   assert.equal(scoreLead({ budgetIndex: 3, timelineIndex: 2 }), 'Warm')
   assert.equal(scoreLead({ budgetIndex: 3, timelineIndex: 3 }), 'Cold')
+  assert.equal(scoreLead({ budgetIndex: 0, timelineIndex: 0, belowPrice: true }), 'Cold', 'a budget under the cheapest unit cannot buy')
   const { default: funnel } = await import('../src/modules/funnel/sbdCommercialAvenue.js')
   assert.equal(optionsFor(funnel.questions.budget, 'Commercial Shop')[0].value, 'Under 6.5 Crore')
   assert.equal(optionsFor(funnel.questions.budget, 'Apartment')[0].value, 'Under 2 Crore')
@@ -87,6 +88,25 @@ test('Meta receives the lead grade as Lead value and a HotLead/WarmLead/ColdLead
   assert.deepEqual(calls.map((call) => call.slice(0, 2)), [['track', 'Lead'], ['trackCustom', 'HotLead']])
   assert.equal(calls[0][2].value, 100)
   assert.equal(calls[0][2].lead_quality, 'Hot')
+  calls.length = 0
+  globalThis.window = { fbq: (...args) => calls.push(args) }
+  trackQualifiedLead({ funnelName: 'SBD', unitType: 'Apartment', quality: 'Cold' })
+  delete globalThis.window
+  assert.deepEqual(calls.map((call) => call.slice(0, 2)), [['trackCustom', 'ColdLead']], 'Cold leads are not reported as a Lead')
+})
+
+test('funnel names drop emoji and refuse junk; mobiles need a real network prefix', async () => {
+  const { cleanName, normalizePhone, displayPhone } = await import('../src/modules/funnel/leadScore.js')
+  assert.equal(cleanName('Ali Raza 😎🔥'), 'Ali Raza')
+  assert.equal(cleanName('یوسف ❤️'), 'یوسف')
+  for (const junk of ['😀😀', 'test', 'abc', 'a', 'aaaa', '12345']) assert.equal(cleanName(junk), null, junk)
+  assert.equal(normalizePhone('0389 1234567'), null)
+  assert.equal(normalizePhone('+92 389 1234567'), null)
+  assert.equal(normalizePhone('0355 1234567'), '03551234567')
+  assert.equal(normalizePhone('+90 336 3964565'), null, 'Pakistani number with the Turkish code')
+  assert.equal(normalizePhone('+91 300 1234567'), null)
+  assert.equal(normalizePhone('+39 338 1234567'), '+393381234567', 'Italian mobiles start with 3 and stay valid')
+  assert.equal(displayPhone('03001234567'), '0300 1234567')
 })
 
 test('unit totals follow the payment plan rates and floor-plan areas', async () => {
