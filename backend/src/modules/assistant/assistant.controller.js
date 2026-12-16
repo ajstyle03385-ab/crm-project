@@ -70,10 +70,12 @@ const STALE_PAGE_SIZE = 20
 async function listStaleLeads(request, response, next) {
   try {
     const settings = await Setting.findOne({ key: 'crm' }).lean()
-    const { enabled, days } = lockSettings(settings)
+    const { enabled, days, pausedUntil } = lockSettings(settings)
     if (!enabled) return response.json({ success: true, enabled, days, leads: [], total: 0, page: 1, pages: 1 })
     const filter = staleLeadFilter({ assistantId: request.assistant.id, days })
     const total = await Lead.countDocuments(filter)
+    // Paused: no lock, only the count for a warning that it will lock again.
+    if (pausedUntil) return response.json({ success: true, enabled, days, pausedUntil, leads: [], total, page: 1, pages: 1, pageSize: STALE_PAGE_SIZE })
     const pages = Math.max(1, Math.ceil(total / STALE_PAGE_SIZE))
     const page = Math.min(pages, Math.max(1, Math.trunc(Number(request.query.page)) || 1))
     const leads = await Lead.find(filter, compactProjection).sort({ createdAt: 1, _id: 1 }).skip((page - 1) * STALE_PAGE_SIZE).limit(STALE_PAGE_SIZE).lean()
@@ -98,6 +100,7 @@ async function getAssistantSettings(_request, response, next) {
         requirePaymentStatus: settings?.requirePaymentStatus !== false,
         staleLockEnabled: lockSettings(settings).enabled,
         staleLockDays: lockSettings(settings).days,
+        staleLockPausedUntil: lockSettings(settings).pausedUntil,
       },
     })
   } catch (error) {

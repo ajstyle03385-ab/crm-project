@@ -51,9 +51,23 @@ function staleLeadFilter({ assistantId, days, now = new Date() }) {
   }
 }
 
-const lockSettings = (settings) => ({
-  enabled: settings?.staleLockEnabled !== false,
-  days: Math.min(60, Math.max(1, Math.trunc(Number(settings?.staleLockDays)) || 7)),
-})
+const lockSettings = (settings, now = new Date()) => {
+  const until = settings?.staleLockPausedUntil ? new Date(settings.staleLockPausedUntil) : null
+  const pausedUntil = until && until > now ? until : null
+  return {
+    enabled: settings?.staleLockEnabled !== false,
+    days: Math.min(60, Math.max(1, Math.trunc(Number(settings?.staleLockDays)) || 7)),
+    pausedUntil,
+  }
+}
 
-module.exports = { MAX_FOLLOW_UP_DAYS, MIN_LOST_REASON, MIN_NOTE, checkAssistantUpdate, isReschedule, isWeakReason, lockSettings, staleLeadFilter }
+// Admins may pause the lock for up to 30 days; anything else clears the pause.
+function readPauseUntil(value, now = new Date()) {
+  if (value === null || value === '' || value === undefined) return null
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime()) || date <= now) return null
+  const max = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
+  return date > max ? max : date
+}
+
+module.exports = { MAX_FOLLOW_UP_DAYS, MIN_LOST_REASON, MIN_NOTE, checkAssistantUpdate, isReschedule, isWeakReason, lockSettings, readPauseUntil, staleLeadFilter }

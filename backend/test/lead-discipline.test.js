@@ -42,6 +42,18 @@ test('stale filter ignores finished leads and future follow-ups', () => {
 })
 
 test('lock settings default to on, 7 days', () => {
-  assert.deepEqual(lockSettings(null), { enabled: true, days: 7 })
-  assert.deepEqual(lockSettings({ staleLockEnabled: false, staleLockDays: 200 }), { enabled: false, days: 60 })
+  assert.deepEqual(lockSettings(null), { enabled: true, days: 7, pausedUntil: null })
+  assert.deepEqual(lockSettings({ staleLockEnabled: false, staleLockDays: 200 }), { enabled: false, days: 60, pausedUntil: null })
+})
+
+test('the lead lock can be paused for a while, at most 30 days', () => {
+  const { lockSettings, readPauseUntil } = require('../src/modules/leads/lead.discipline')
+  const now = new Date('2026-12-15T10:00:00Z')
+  const later = new Date('2026-12-18T10:00:00Z')
+  assert.equal(lockSettings({ staleLockPausedUntil: later }, now).pausedUntil.getTime(), later.getTime())
+  assert.equal(lockSettings({ staleLockPausedUntil: new Date('2026-12-14T10:00:00Z') }, now).pausedUntil, null, 'a past pause means locked again')
+  assert.equal(readPauseUntil(null, now), null)
+  assert.equal(readPauseUntil('2026-12-01', now), null)
+  assert.equal(readPauseUntil(later.toISOString(), now).getTime(), later.getTime())
+  assert.equal(readPauseUntil('2027-06-01', now).getTime(), now.getTime() + 30 * 86400000)
 })

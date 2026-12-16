@@ -21,7 +21,7 @@ import DeviceNotificationPrompt from '../../../Components/DeviceNotificationProm
 import useLeadRealtimeNotification from '../../../hooks/useLeadRealtimeNotification'
 import LeadExportFilters from '../../leads/components/LeadExportFilters'
 import { exportLeadLists, exportTimezone, filterExportLeads, formatLeadExportDate, leadDatePreset, matchesLeadSearch } from '../../leads/leadExport'
-import { leadInitials, statusTone } from '../../leads/leadDisplay'
+import { leadInitials, statusTone, timeAgo } from '../../leads/leadDisplay'
 
 const taskOptions = ['Contact Lead', 'Call Back', 'Send Details', 'Site Visit', 'Meeting', 'Payment Follow-up', 'Documentation', 'No Task']
 const listLabels = { all: 'All Leads', new: 'New Leads', followUps: 'Follow-ups', pipeline: 'Pipeline', sales: 'Sales Closed', lost: 'Lost / Closed' }
@@ -84,14 +84,14 @@ function AssistantDashboard({ user, onLogout }) {
   const scrollRequestIdRef = useRef(0)
   const highlightTimerRef = useRef(null)
 
-  const [staleLock, setStaleLock] = useState({ leads: [], days: 7, total: 0, page: 1, pages: 1, pageSize: 20, startCount: 0 })
+  const [staleLock, setStaleLock] = useState({ leads: [], days: 7, total: 0, page: 1, pages: 1, pageSize: 20, startCount: 0, pausedUntil: null })
   const [stalePage, setStalePage] = useState(1)
   useEffect(() => {
     const controller = new AbortController()
     const load = () => getStaleAssignedLeads(stalePage, { signal: controller.signal }).then((result) => {
       const total = result.enabled ? Number(result.total ?? result.leads.length) : 0
       setStaleLock((current) => ({
-        leads: result.enabled ? result.leads : [], days: result.days, total,
+        leads: result.enabled ? result.leads : [], days: result.days, total, pausedUntil: result.pausedUntil || null,
         page: result.page || 1, pages: result.pages || 1, pageSize: result.pageSize || 20,
         startCount: total ? Math.max(current.startCount, total) : 0,
       }))
@@ -102,7 +102,8 @@ function AssistantDashboard({ user, onLogout }) {
     const interval = window.setInterval(load, 60000)
     return () => { controller.abort(); window.clearInterval(interval) }
   }, [leadRevision, stalePage])
-  const locked = staleLock.total > 0
+  const locked = staleLock.total > 0 && !staleLock.pausedUntil
+  const lockWarning = staleLock.total > 0 && staleLock.pausedUntil
 
   const dialogOpen = Boolean(addLeadOpen || selectedLead || bulkLeads || locked)
   useEffect(() => {
@@ -478,6 +479,10 @@ function AssistantDashboard({ user, onLogout }) {
       }} />
       {/* While locked the workspace is hidden anyway: skip building it so the lock stays fast. */}
       {!locked && <div className="mx-auto max-w-7xl p-4 sm:p-7">
+        {lockWarning && <div className="crm-lock-warning" role="alert">
+          <p className="font-bold">⚠ {staleLock.total} of your leads have had no work for {staleLock.days}+ days.</p>
+          <p className="mt-1">Update them soon — call the client and save a note or a follow-up. Your workspace will lock again on <b>{new Date(staleLock.pausedUntil).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b> ({timeAgo(staleLock.pausedUntil)}) if they are still not updated.</p>
+        </div>}
         <DeviceNotificationPrompt role="assistant" userId={user?.id} />
         {dailyLeadAlert && <section className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4" aria-label="Daily assigned lead summary">
           <div role="status"><p className="text-base font-bold text-amber-950">{dailyLeadAlert.title}</p><p className="mt-1 text-sm text-amber-800">New leads assigned to you.</p></div>

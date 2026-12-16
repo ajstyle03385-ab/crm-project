@@ -14,6 +14,40 @@ function SwitchField({ checked, description, label, onChange }) {
   )
 }
 
+// Unlock assistants for a few days: they only see a warning, then the lock returns.
+// Saves straight away, apart from the main form.
+function StaleLockPause({ pausedUntil, onChange }) {
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const until = pausedUntil && new Date(pausedUntil) > new Date() ? new Date(pausedUntil) : null
+  const save = async (days) => {
+    setBusy(true)
+    setNote('')
+    try {
+      const value = days ? new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString() : null
+      const result = await saveSettings({ staleLockPausedUntil: value })
+      onChange(result.settings?.staleLockPausedUntil ?? value)
+      setNote(days ? `Unlocked for ${days} day${days === 1 ? '' : 's'}.` : 'Lock is back on.')
+    } catch (requestError) {
+      setNote(requestError.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const when = until && until.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  return (
+    <div className="crm-lock-pause mt-5">
+      <p className="text-sm font-bold text-stone-900">{until ? `🔓 Unlocked until ${when}` : 'Unlock assistants for a few days'}</p>
+      <p className="mt-1 text-xs text-stone-500">While unlocked, assistants can work but see a warning: “Update your ignored leads, or your workspace will lock again on this date.”</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {[1, 3, 7].map((days) => <button className="crm-button-secondary" disabled={busy} key={days} onClick={() => save(days)} type="button">Unlock {days} day{days === 1 ? '' : 's'}</button>)}
+        {until && <button className="crm-button-secondary" disabled={busy} onClick={() => save(0)} type="button">Lock again now</button>}
+      </div>
+      {note && <p className="mt-2 text-xs font-semibold text-stone-600" role="status">{note}</p>}
+    </div>
+  )
+}
+
 function SettingsPage({ onSaved, user, onUserUpdated }) {
   const { updateBranding } = useBranding()
   const [form, setForm] = useState(null)
@@ -144,6 +178,7 @@ function SettingsPage({ onSaved, user, onUserUpdated }) {
           <SwitchField checked={form.staleLockEnabled !== false} description="When an assistant has open leads with no work for the set number of days (and no future follow-up), their workspace stays locked until those leads are updated." label="Lock workspace for ignored leads" onChange={(value) => update('staleLockEnabled', value)} />
           <label className="text-sm font-semibold text-stone-700">Lock after this many days without an update<input className="mt-2 w-full rounded-xl border border-stone-200 px-4 py-3 font-normal outline-none focus:border-amber-500" max="60" min="1" onChange={(event) => update('staleLockDays', Number(event.target.value))} type="number" value={form.staleLockDays ?? 7} /><span className="mt-1 block text-xs font-normal text-stone-400">Default 7. Always on for assistants: notes need 15+ letters, Lost needs a real reason (20+ letters), and follow-ups can be at most 30 days ahead.</span></label>
         </div>
+        <StaleLockPause pausedUntil={form.staleLockPausedUntil} onChange={(value) => setForm((current) => ({ ...current, staleLockPausedUntil: value }))} />
       </section>
 
       <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">

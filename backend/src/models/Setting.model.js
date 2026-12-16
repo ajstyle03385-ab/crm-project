@@ -30,6 +30,9 @@ const settingSchema = new mongoose.Schema({
   requirePaymentStatus: { type: Boolean, default: true },
   staleLockEnabled: { type: Boolean, default: true },
   staleLockDays: { type: Number, min: 1, max: 60, default: 7 },
+  // Lock paused until this time: assistants only see a warning to update their leads.
+  staleLockPausedUntil: { type: Date, default: null },
+  staleLockGrace202612: { type: Boolean, default: false },
   vapidPublicKey: { type: String, default: '' },
   vapidPrivateKey: { type: String, default: '', select: false },
 }, { timestamps: true, versionKey: false })

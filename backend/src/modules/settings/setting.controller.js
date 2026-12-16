@@ -1,10 +1,11 @@
 const Setting = require('../../models/Setting.model')
+const { readPauseUntil } = require('../leads/lead.discipline')
 
 const allowedFields = [
   'companyName', 'companyPhone', 'companyEmail', 'companyAddress', 'companyLogo', 'currency', 'timezone',
   'autoAssignment', 'maxOpenLeadsPerAssistant', 'defaultTask', 'followUpReminderHours',
   'notifyNewLead', 'notifyAdminNewLead', 'notifyFollowUpDue', 'notifyOverdue', 'notifySaleClosed',
-  'defaultCommissionPercent', 'requirePaymentStatus', 'staleLockEnabled', 'staleLockDays',
+  'defaultCommissionPercent', 'requirePaymentStatus', 'staleLockEnabled', 'staleLockDays', 'staleLockPausedUntil',
 ]
 
 const publicFields = 'companyName companyPhone companyEmail companyAddress companyLogo currency timezone'
@@ -50,6 +51,7 @@ async function updateSettings(request, response, next) {
     for (const field of allowedFields) {
       if (request.body[field] !== undefined) update[field] = request.body[field]
     }
+    if ('staleLockPausedUntil' in update) update.staleLockPausedUntil = readPauseUntil(update.staleLockPausedUntil)
     const settings = await Setting.findOneAndUpdate(
       { key: 'crm' },
       { $set: update, $setOnInsert: { key: 'crm' } },
