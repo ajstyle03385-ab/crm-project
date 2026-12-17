@@ -119,8 +119,6 @@ const sbdVillas = {
   },
 
   copy: {
-    belowBudgetTitle: 'You need the down payment ready to book',
-    belowBudgetText: () => `Booking a villa needs the ${villaDownPaymentPercent}% down payment. Our consultants call buyers who can arrange it — choose a higher amount if you can, or come back when it is ready.`,
     heroTitle: 'Own a modern villa in',
     heroTitleAccent: 'DHA Multan',
     heroSubtitle: 'A gated community of only 305 villas. Book with 25% down payment — the rest in 36 easy monthly instalments. Pay in full and get 10% discount.',
@@ -193,7 +191,7 @@ const sbdVillas = {
 
   // Payment comes before "how much can you arrange", so that answer can be read against the plan.
   steps: ['interest', 'purpose', 'payment', 'budget', 'timeline', 'contact'],
-  // "Less than the down payment" means the visitor cannot book yet: they are not asked for their number.
+  // "Less than the down payment" cannot book yet: such leads are scored Cold.
   lowestBudgetBelowPrice: true,
 
   questions: {

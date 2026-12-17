@@ -65,8 +65,6 @@ const sbdCommercialAvenue = {
 
   // The first budget band is below the cheapest unit: those leads are scored Cold.
   lowestBudgetBelowPrice: true,
-  // A shop budget too low for a shop is offered the apartments instead.
-  cheaperOption: { interest: 'Apartment', label: 'See Apartments — from approx. 2.1 Crore' },
 
   questions: {
     interest: {

@@ -13,8 +13,13 @@ function ThankYou({ funnel, lead }) {
   return (
     <div className="funnel-step-in py-2 text-center" role="status">
       <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-f-ink-2 text-3xl text-f-accent-light">✓</div>
+      {lead.alreadySent ? <>
+        <h2 className="mt-5 font-serif text-[1.75rem] leading-tight text-f-ink">You have already sent your details</h2>
+        <p className="mt-2 text-sm leading-6 text-stone-600">We already have your request{lead.name ? <>, <b className="text-f-ink">{lead.name.split(' ')[0]}</b></> : ''}. Please do not send it again — our property consultant will call you on <b className="text-f-ink">{lead.phone}</b>.</p>
+      </> : <>
       <h2 className="mt-5 font-serif text-[1.75rem] leading-tight text-f-ink">Thank you, {lead.name.split(' ')[0]}!</h2>
       <p className="mt-2 text-sm leading-6 text-stone-600">Your request is received. {lead.quality === 'Hot' ? 'You are on our priority list — ' : ''}our property consultant will call you on <b className="text-f-ink">{lead.phone}</b> shortly.</p>
+      </>}
       <div className="mt-5 rounded-2xl bg-f-cream p-4 text-left text-sm ring-1 ring-f-accent/30">
         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-f-accent-dark">Keep your phone close</p>
         <p className="mt-2 leading-6 text-stone-700">{funnel.copy?.thankYouLine ? funnel.copy.thankYouLine(lead) : <>We will share the exact {lead.interest ? lead.interest.toLowerCase() : 'unit'} availability, floor plan and final price for a <b>{lead.budget}</b> budget.</>}</p>
@@ -32,7 +37,7 @@ export default function ProjectFunnel({ funnel, project, security }) {
   const [submitted, setSubmittedState] = useState(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem(doneKey) || 'null')
-      return saved && Date.now() - saved.savedAt < 30 * 86400000 ? saved.lead : null
+      return saved && Date.now() - saved.savedAt < 30 * 86400000 ? { ...saved.lead, alreadySent: true } : null
     } catch { return null }
   })
   const setSubmitted = (lead) => {

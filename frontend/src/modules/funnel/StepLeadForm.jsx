@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPublicLead } from '../../services/crmApi'
 import TurnstileWidget from '../leads/components/TurnstileWidget'
 import { formatPkr, trackCustomPixel, trackQualifiedLead } from './adTracking'
-import { bookingRange, cleanAnswer, cleanName, displayPhone, isCustomAnswer, notQualifiedReason, unitTotals, normalizePhone, optionValue, optionsFor, qualityLabel, scoreLead } from './leadScore'
+import { bookingRange, cleanAnswer, cleanName, displayPhone, isCustomAnswer, unitTotals, normalizePhone, optionValue, optionsFor, qualityLabel, scoreLead } from './leadScore'
 
 // A funnel can set its own question order with `steps` in its config.
 const defaultSteps = ['interest', 'purpose', 'budget', 'payment', 'timeline', 'contact']
@@ -64,27 +64,6 @@ function Insight({ children }) {
   return <p className="mb-4 flex gap-2.5 rounded-2xl bg-f-ink-2 p-3.5 text-sm leading-5 text-stone-100"><span aria-hidden="true" className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full bg-f-accent text-[11px] font-black text-f-ink">✓</span><span>{children}</span></p>
 }
 
-// Shown instead of the next question when an answer rules the visitor out:
-// their number is never asked for, so no lead reaches the sales team.
-function NotQualified({ reason, funnel, answers, onChange, onSwitch }) {
-  const switchTo = reason === 'budget' && funnel.cheaperOption && funnel.cheaperOption.interest !== answers.interest ? funnel.cheaperOption : null
-  const title = reason === 'budget' ? (funnel.copy?.belowBudgetTitle || 'This budget is below our prices') : 'Come back when you are ready to buy'
-  const text = reason === 'budget'
-    ? (funnel.copy?.belowBudgetText?.(answers) || `The smallest ${answers.interest ? answers.interest.toLowerCase() : 'unit'} here costs more than ${answers.budget.replace(/^under\s*/i, '')}. Our consultants only call buyers whose budget fits.`)
-    : 'Our consultants call people who plan to buy within the next 6 months. When you are ready, come back and get your price plan.'
-  return (
-    <div className="funnel-step-in rounded-2xl border border-stone-200 bg-f-cream p-5 text-center" role="status">
-      <div aria-hidden="true" className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-f-ink-2 text-xl text-f-accent-light">i</div>
-      <h2 className="mt-4 font-serif text-2xl leading-tight text-f-ink">{title}</h2>
-      <p className="mt-2 text-sm leading-6 text-stone-600">{text}</p>
-      <div className="mt-5 grid gap-2.5">
-        {switchTo && <button className="rounded-xl bg-gradient-to-r from-f-accent to-f-accent-light px-5 py-3.5 text-base font-bold text-f-ink" onClick={() => onSwitch(switchTo.interest)} type="button">{switchTo.label}</button>}
-        <button className="rounded-xl border-2 border-stone-300 bg-white px-5 py-3 text-sm font-bold text-f-ink hover:border-f-accent" onClick={onChange} type="button">{reason === 'budget' ? '← Change my budget' : '← I am planning to buy — change my answer'}</button>
-      </div>
-    </div>
-  )
-}
-
 function PlanSummary({ funnel, answers }) {
   // A funnel with its own pricing (e.g. fixed villa prices with instalments) builds the rows itself.
   const custom = funnel.planRows?.(answers)
@@ -129,8 +108,6 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
   const [attempt, setAttempt] = useState(0)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
-  // Set when an answer rules the visitor out ('budget' | 'exploring'); see NotQualified.
-  const [gate, setGate] = useState(null)
   const [serious, setSerious] = useState(false)
   const advanceTimer = useRef(null)
   const nameInput = useRef(null)
@@ -164,25 +141,12 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
     // Tells Meta how far people get, so ads that bring quiz-starters but no leads can be spotted.
     trackCustomPixel('QuizAnswer', { content_name: funnel.name, question: field, step: steps.indexOf(field) + 1 })
     window.clearTimeout(advanceTimer.current)
-    const reason = ['budget', 'timeline'].includes(field) ? notQualifiedReason(funnel, { ...answers, [field]: value }) : null
-    if (reason) {
-      trackCustomPixel('NotQualified', { content_name: funnel.name, reason })
-      setGate(reason)
-      return
-    }
-    setGate(null)
     advanceTimer.current = window.setTimeout(() => setStep((current) => Math.min(current + 1, steps.length - 1)), 260)
   }
   const back = () => {
     window.clearTimeout(advanceTimer.current)
     setError('')
-    if (gate) { setGate(null); return }
     setStep((current) => Math.max(0, current - 1))
-  }
-  const switchInterest = (interest) => {
-    setGate(null)
-    setAnswers((current) => ({ ...current, interest, purpose: '', budget: '', payment: funnel.units[interest]?.fullPaymentOnly ? fullPaymentAnswer : '' }))
-    setStep(1)
   }
 
   const send = useCallback(async (payload) => {
@@ -191,12 +155,13 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
     setSending(true)
     setError('')
     try {
-      await createPublicLead(projectSlug, payload, token)
-      trackQualifiedLead({ funnelName: funnel.name, unitType: payload.propertyType, quality: payload['Lead quality'] })
+      const result = await createPublicLead(projectSlug, payload, token)
+      // Already sent before (same number or email, this project): no new lead, and no new Lead event for Meta.
+      if (!result?.duplicate) trackQualifiedLead({ funnelName: funnel.name, unitType: payload.propertyType, quality: payload['Lead quality'] })
       forget(pendingKey(projectSlug))
       forget(progressKey(projectSlug))
       setPending(null)
-      onSubmitted({ name: payload.name, phone: payload.phone, ...answers, quality: payload['Lead quality'] })
+      onSubmitted({ name: payload.name, phone: payload.phone, ...answers, quality: payload['Lead quality'], alreadySent: Boolean(result?.duplicate) })
     } catch (requestError) {
       store(pendingKey(projectSlug), { payload })
       setPending(payload)
@@ -227,8 +192,6 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
     event.preventDefault()
     setError('')
     if (pending) { setAutoSend(true); return }
-    const ruledOut = notQualifiedReason(funnel, answers)
-    if (ruledOut) { setGate(ruledOut); setStep(steps.indexOf(ruledOut === 'budget' ? 'budget' : 'timeline')); return }
     if (!serious) { setError('Please tick the box to confirm you are planning to buy.'); return }
     const name = cleanName(contact.name)
     if (!name) { setError('Please enter your real name (letters only).'); return }
@@ -291,8 +254,8 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
       </div>
 
       <div className="funnel-step-in mt-5" key={key}>
-        {!gate && insight && <Insight>{insight}</Insight>}
-        {gate && key !== 'contact' ? <NotQualified answers={answers} funnel={funnel} onChange={() => setGate(null)} onSwitch={switchInterest} reason={gate} /> : key !== 'contact' ? <>
+        {insight && <Insight>{insight}</Insight>}
+        {key !== 'contact' ? <>
           <h2 className="font-serif text-[1.65rem] leading-tight text-f-ink sm:text-3xl">{question.title}</h2>
           {(question.subtitleByInterest?.[answers.interest] || question.subtitle) && <p className="mt-1.5 text-sm text-stone-500">{question.subtitleByInterest?.[answers.interest] || question.subtitle}</p>}
           <div className="mt-4 grid gap-2.5">
