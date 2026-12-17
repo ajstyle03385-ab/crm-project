@@ -29,3 +29,10 @@ test('names lose emoji; junk names are recognised', () => {
   for (const junk of ['😀😀', 'test', 'Abc', 'a', 'xx', 'aaaa', '12345', 'Name']) assert.equal(isJunkName(junk), true, junk)
   for (const real of ['Ali', 'Muhammad Usman', 'یوسف', "O'Brien", 'Hanian']) assert.equal(isJunkName(real), false, real)
 })
+
+test('every way of writing one mobile is matched as the same lead', () => {
+  const { phoneVariants } = require('../src/modules/leads/lead.controller')
+  const variants = phoneVariants('+92 300 1234567')
+  for (const value of ['03001234567', '+923001234567', '923001234567', '0300 1234567']) assert.ok(variants.includes(value), value)
+  assert.deepEqual(phoneVariants(''), [])
+})

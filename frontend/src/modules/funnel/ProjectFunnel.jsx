@@ -26,7 +26,19 @@ function ThankYou({ funnel, lead }) {
 
 export default function ProjectFunnel({ funnel, project, security }) {
   const adParams = useMemo(() => captureAdParams(), [])
-  const [submitted, setSubmitted] = useState(null)
+  // Someone who already sent their details on this phone sees the thank-you again (30 days),
+  // instead of filling the form a second time.
+  const doneKey = `crm-funnel-done:${project.slug}`
+  const [submitted, setSubmittedState] = useState(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(doneKey) || 'null')
+      return saved && Date.now() - saved.savedAt < 30 * 86400000 ? saved.lead : null
+    } catch { return null }
+  })
+  const setSubmitted = (lead) => {
+    setSubmittedState(lead)
+    try { window.localStorage.setItem(doneKey, JSON.stringify({ lead, savedAt: Date.now() })) } catch { /* storage unavailable */ }
+  }
   const [answers, setAnswers] = useState({})
   const [preset, setPreset] = useState(null)
   const [quizVisible, setQuizVisible] = useState(true)

@@ -11,6 +11,17 @@ const { broadcastLeadEvent } = require('../notifications/notification.hub')
 const { exactPhoneAliases, extractBudgetFromBody, extractPhoneFromBody, extractPropertyTypeFromBody, flattenIncomingPayload, isFakePhone, normalizeFieldName } = require('./lead.phone')
 const { cleanPersonName, isJunkName } = require('./lead.name')
 const finishedStatuses = ['Closed', 'Sale Closed', 'Lost']
+const DUPLICATE_DAYS = 30
+
+// 0300 1234567, 03001234567, +923001234567 and 923001234567 are the same mobile.
+function phoneVariants(phone) {
+  const text = String(phone || '').trim()
+  if (!text) return []
+  const digits = text.replace(/\D/g, '')
+  const local = digits.match(/^(?:0092|92|0)?(3\d{9})$/)?.[1]
+  if (!local) return [text]
+  return [...new Set([text, `0${local}`, `+92${local}`, `92${local}`, `0092${local}`, `0${local.slice(0, 3)} ${local.slice(3)}`, `+92 ${local.slice(0, 3)} ${local.slice(3)}`])]
+}
 const retryStatuses = ['No Answer', 'Call Disconnected']
 
 function readIncomingField(body, aliases) {
@@ -131,11 +142,16 @@ async function createLead(request, response, next) {
       }
     }
     if ((integrationToken || request.externalIntegration || request.publicFormProjectSlug) && !isMetaLead) {
-      const duplicateSince = new Date(Date.now() - 2 * 60 * 1000)
-      const contactMatches = [...(email ? [{ email }] : []), ...(phone ? [{ phone }] : [])]
+      // The same person filling the form again (any number format) within 30 days does not
+      // make a new lead; the existing one only counts the repeat.
+      const duplicateSince = new Date(Date.now() - DUPLICATE_DAYS * 24 * 60 * 60 * 1000)
+      const contactMatches = [...(email ? [{ email }] : []), ...phoneVariants(phone).map((value) => ({ phone: value }))]
       if (contactMatches.length) {
-        const duplicate = await Lead.findOne({ projectId: project._id, createdAt: { $gte: duplicateSince }, $or: contactMatches })
-        if (duplicate) return response.status(200).json({ success: true, duplicate: true, message: 'This lead was already received', leadId: duplicate.id, assigned: Boolean(duplicate.assignedTo) })
+        const duplicate = await Lead.findOne({ projectId: project._id, createdAt: { $gte: duplicateSince }, $or: contactMatches }, null, { sort: { createdAt: -1 } })
+        if (duplicate) {
+          await Lead.updateOne({ _id: duplicate._id }, { $inc: { repeatSubmissions: 1 }, $set: { lastRepeatAt: new Date() } }, { timestamps: false })
+          return response.status(200).json({ success: true, duplicate: true, message: 'This lead was already received', leadId: duplicate.id, assigned: Boolean(duplicate.assignedTo) })
+        }
       }
     }
 
@@ -623,4 +639,5 @@ async function permanentlyDeleteLead(request, response, next) {
   }
 }
 
-module.exports = { archiveLead, assignLead, createLead, createPublicFormLead, publicFormSource, listArchivedLeads, listLeads, permanentlyDeleteLead, restoreLead, updateLeadStatus, updateLeadFollowUp, updateLeadActivity, updateLeadTask }
+module.exports = {
+  phoneVariants, archiveLead, assignLead, createLead, createPublicFormLead, publicFormSource, listArchivedLeads, listLeads, permanentlyDeleteLead, restoreLead, updateLeadStatus, updateLeadFollowUp, updateLeadActivity, updateLeadTask }

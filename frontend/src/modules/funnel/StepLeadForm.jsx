@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPublicLead } from '../../services/crmApi'
 import TurnstileWidget from '../leads/components/TurnstileWidget'
 import { formatPkr, trackCustomPixel, trackQualifiedLead } from './adTracking'
-import { bookingRange, cleanName, displayPhone, isCustomAnswer, notQualifiedReason, unitTotals, normalizePhone, optionValue, optionsFor, qualityLabel, scoreLead } from './leadScore'
+import { bookingRange, cleanAnswer, cleanName, displayPhone, isCustomAnswer, notQualifiedReason, unitTotals, normalizePhone, optionValue, optionsFor, qualityLabel, scoreLead } from './leadScore'
 
 // A funnel can set its own question order with `steps` in its config.
 const defaultSteps = ['interest', 'purpose', 'budget', 'payment', 'timeline', 'contact']
@@ -121,7 +121,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
   const allSteps = funnel.steps || defaultSteps
   // Units sold on full payment only (e.g. SBD Commercial shops) skip the payment question.
   const steps = funnel.units[answers.interest]?.fullPaymentOnly ? allSteps.filter((item) => item !== 'payment') : allSteps
-  const [contact, setContact] = useState({ name: '', phone: '', email: '', note: '', ...(saved?.contact || {}) })
+  const [contact, setContact] = useState({ name: '', phone: '', email: '', note: '', profession: '', city: '', ...(saved?.contact || {}) })
   // A lead that could not be sent stays on this device until it reaches the CRM.
   const [pending, setPending] = useState(() => readStored(pendingKey(projectSlug), 30)?.payload || null)
   const [autoSend, setAutoSend] = useState(true)
@@ -234,6 +234,10 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
     if (!name) { setError('Please enter your real name (letters only).'); return }
     const phone = normalizePhone(contact.phone)
     if (!phone) { setError('Please enter your real mobile number, e.g. 0300 1234567 (overseas: +44 7700 900123). Our consultant will call this number.'); return }
+    const profession = cleanAnswer(contact.profession)
+    if (!profession) { setError('Please write what you do, e.g. business owner, doctor, working abroad.'); return }
+    const city = cleanAnswer(contact.city)
+    if (!city) { setError('Please write the city you live in, e.g. Multan, Lahore, Dubai.'); return }
     const email = contact.email.trim().toLowerCase()
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setError('Please check your email address, or leave it empty.'); return }
     const budgetOptions = optionsFor(questions.budget, answers.interest).map(optionValue)
@@ -246,11 +250,13 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
       ...(contact.email.trim() ? { email: contact.email.trim().toLowerCase() } : {}),
       propertyType: answers.interest,
       budget: answers.budget,
-      message: `${qualityLabel[quality]} lead · ${answers.interest} · ${answers.purpose} · ${funnel.copy?.budgetLabel || 'Budget'} ${answers.budget} · Pay: ${answers.payment} · Buying: ${answers.timeline}${contact.note.trim() ? ` · Note: ${contact.note.trim()}` : ''}`,
+      message: `${qualityLabel[quality]} lead · ${answers.interest} · ${answers.purpose} · ${funnel.copy?.budgetLabel || 'Budget'} ${answers.budget} · Pay: ${answers.payment} · Buying: ${answers.timeline} · Works as: ${profession} · City: ${city}${contact.note.trim() ? ` · Note: ${contact.note.trim()}` : ''}`,
       'Lead quality': quality,
       Purpose: answers.purpose,
       'Payment preference': answers.payment,
       'Buying timeline': answers.timeline,
+      Profession: profession,
+      City: city,
       ...(contact.note.trim() ? { 'Visitor note': contact.note.trim().slice(0, 500) } : {}),
       pageurl: window.location.href.slice(0, 300),
       ...adParams,
@@ -310,6 +316,8 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
                   ? <span className="mt-1.5 block text-xs font-semibold text-emerald-700">✓ Our consultant will call you on <b>{displayPhone(checked)}</b> — please make sure it is correct.</span>
                   : <span className="mt-1.5 block text-xs font-semibold text-rose-700">This does not look like a working mobile number. Please check it.</span>
               })()}</label>
+              <label className="text-sm font-semibold text-stone-700">What do you do?<input autoComplete="organization-title" className={input} disabled={Boolean(pending)} maxLength={80} onChange={(event) => setContact((current) => ({ ...current, profession: event.target.value }))} placeholder="e.g. Business owner, doctor, working abroad" required value={contact.profession} /></label>
+              <label className="text-sm font-semibold text-stone-700">Which city do you live in?<input autoComplete="address-level2" className={input} disabled={Boolean(pending)} maxLength={60} onChange={(event) => setContact((current) => ({ ...current, city: event.target.value }))} placeholder="e.g. Multan, Lahore, Dubai" required value={contact.city} /></label>
               <label className="text-sm font-semibold text-stone-700">Email <span className="font-normal text-stone-400">(optional — we can send the brochure here)</span><input autoComplete="email" className={input} disabled={Boolean(pending)} inputMode="email" maxLength={120} onChange={(event) => setContact((current) => ({ ...current, email: event.target.value }))} placeholder="you@example.com" type="email" value={contact.email} /></label>
               <label className="text-sm font-semibold text-stone-700">Anything else you want to tell us? <span className="font-normal text-stone-400">(optional)</span><textarea className={`${input} resize-none`} disabled={Boolean(pending)} maxLength={500} onChange={(event) => setContact((current) => ({ ...current, note: event.target.value }))} placeholder={funnel.copy?.notePlaceholder || 'e.g. I want a corner shop, or a 2-bed apartment on a higher floor'} rows={2} value={contact.note} /></label>
               <label className="flex items-start gap-3 rounded-xl border border-stone-200 bg-f-cream p-3 text-sm leading-5 text-stone-700">

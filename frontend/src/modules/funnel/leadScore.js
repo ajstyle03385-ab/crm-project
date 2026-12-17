@@ -79,6 +79,23 @@ export function cleanName(raw) {
   return name
 }
 
+// A typed answer such as profession or city: emoji and symbols dropped; refused when it
+// has under 3 letters or is filler like "abc", "no", "kuch nahi". Needs reading and writing,
+// so a child or someone tapping by mistake cannot get past it.
+const fillerAnswers = new Set([...junkNames, 'kuch nahi', 'kuch nai', 'nahi', 'nai', 'kuch', 'koi nahi', 'nothing', 'job', 'work', 'kaam', 'city', 'shehar', 'pakistan', 'jobless', 'none of your business'])
+
+export function cleanAnswer(raw) {
+  const text = String(raw || '')
+    .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}]/gu, '').replace(/\u200D|\uFE0F|\u20E3/g, '')
+    .replace(/[^\p{L}\p{M}\p{N}\s.,'&/-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80)
+  const letters = text.replace(/[^\p{L}]/gu, '')
+  if (letters.length < 3 || /^(\p{L})\1+$/u.test(letters.toLowerCase()) || fillerAnswers.has(text.toLowerCase())) return null
+  return text
+}
+
 // "2 – 3 Crore" → [20000000, 30000000]; "Up to 2 Crore" → [0, 20000000]; "4 Crore +" → [40000000, null]
 export function parseBudgetBand(label) {
   const numbers = (String(label).match(/\d+(?:\.\d+)?/g) || []).map(Number)

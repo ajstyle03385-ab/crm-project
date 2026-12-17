@@ -16,6 +16,9 @@ const leadSchema = new mongoose.Schema({
   metaFormId: { type: String, trim: true, default: '', index: true },
   metaAdId: { type: String, trim: true, default: '' },
   metaCreatedAt: { type: Date, default: null },
+  // The same person sent the form again; no new lead was made.
+  repeatSubmissions: { type: Number, default: 0 },
+  lastRepeatAt: { type: Date, default: null },
   metaRecoverySource: { type: String, enum: ['', 'webhook', 'reconciliation'], default: '' },
   source: { type: String, default: 'CRM Form' },
   task: {

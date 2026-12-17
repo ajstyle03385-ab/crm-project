@@ -221,3 +221,11 @@ test('visitors who cannot buy are stopped before giving their number', async () 
   assert.equal(notQualifiedReason(commercial, { interest: 'Commercial Shop', budget: '9 – 11 Crore', timeline: 'This month' }), null)
   assert.equal(commercial.cheaperOption.interest, 'Apartment')
 })
+
+test('typed profession and city need real words, so taps by mistake or children cannot pass', async () => {
+  const { cleanAnswer } = await import('../src/modules/funnel/leadScore.js')
+  assert.equal(cleanAnswer('Business owner 💼'), 'Business owner')
+  assert.equal(cleanAnswer('Multan'), 'Multan')
+  assert.equal(cleanAnswer('ملتان'), 'ملتان')
+  for (const junk of ['', 'ab', '😀', 'aaaa', 'abc', 'kuch nahi', 'no', '1234', 'city']) assert.equal(cleanAnswer(junk), null, junk)
+})
