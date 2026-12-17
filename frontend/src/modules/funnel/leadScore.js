@@ -47,6 +47,16 @@ export function normalizePhone(raw) {
   return null
 }
 
+// Answers that rule a visitor out before they can send their number: a budget below
+// the cheapest unit (funnels with lowestBudgetBelowPrice), or "Just exploring".
+export function notQualifiedReason(funnel, answers) {
+  const questions = funnel.questions
+  if (answers.budget && funnel.lowestBudgetBelowPrice && optionsFor(questions.budget, answers.interest).map(optionValue).indexOf(answers.budget) === 0) return 'budget'
+  const timeline = questions.timeline?.options || []
+  if (answers.timeline && timeline.length > 1 && answers.timeline === timeline[timeline.length - 1]) return 'exploring'
+  return null
+}
+
 // 03001234567 → "0300 1234567", shown back to the visitor so a typo is noticed.
 export function displayPhone(phone) {
   return /^03\d{9}$/.test(phone || '') ? `${phone.slice(0, 4)} ${phone.slice(4)}` : phone || ''

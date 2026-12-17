@@ -212,3 +212,12 @@ test('SBD Commercial shops are full payment only; apartments keep 30% / 70%', as
   assert.ok(!/30%/.test(avenue.questions.budget.subtitleByInterest['Commercial Shop']))
   assert.ok(!/30%/.test(avenue.purposeInsights['Run my own business']))
 })
+
+test('visitors who cannot buy are stopped before giving their number', async () => {
+  const { notQualifiedReason } = await import('../src/modules/funnel/leadScore.js')
+  const { default: commercial } = await import('../src/modules/funnel/sbdCommercialAvenue.js')
+  assert.equal(notQualifiedReason(commercial, { interest: 'Commercial Shop', budget: 'Under 6.5 Crore' }), 'budget')
+  assert.equal(notQualifiedReason(commercial, { interest: 'Commercial Shop', budget: '9 – 11 Crore', timeline: 'Just exploring' }), 'exploring')
+  assert.equal(notQualifiedReason(commercial, { interest: 'Commercial Shop', budget: '9 – 11 Crore', timeline: 'This month' }), null)
+  assert.equal(commercial.cheaperOption.interest, 'Apartment')
+})
