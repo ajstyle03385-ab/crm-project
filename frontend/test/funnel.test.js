@@ -220,3 +220,9 @@ test('typed profession and city need real words, so taps by mistake or children 
   assert.equal(cleanAnswer('ملتان'), 'ملتان')
   for (const junk of ['', 'ab', '😀', 'aaaa', 'abc', 'kuch nahi', 'no', '1234', 'city']) assert.equal(cleanAnswer(junk), null, junk)
 })
+
+test('keyboard mashing is refused as profession or city; real places and jobs pass', async () => {
+  const { cleanAnswer } = await import('../src/modules/funnel/leadScore.js')
+  for (const fake of ['Afxgyfsy', 'Djxxgxx', 'asdfgh', 'sdfsdf', 'Zxcvb', 'dkfjgh']) assert.equal(cleanAnswer(fake), null, fake)
+  for (const real of ['Multan', 'Jhang', 'Layyah', 'Rahim Yar Khan', 'Dubai', 'UK', 'Business owner', 'Shopkeeper', 'Dukandar', 'Hajj tours', 'Textile business', 'Mujtaba traders']) assert.ok(cleanAnswer(real), real)
+})

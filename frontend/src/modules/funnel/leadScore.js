@@ -74,6 +74,21 @@ export function cleanName(raw) {
 // so a child or someone tapping by mistake cannot get past it.
 const fillerAnswers = new Set([...junkNames, 'kuch nahi', 'kuch nai', 'nahi', 'nai', 'kuch', 'koi nahi', 'nothing', 'job', 'work', 'kaam', 'city', 'shehar', 'pakistan', 'jobless', 'none of your business'])
 
+// Keyboard mashing such as "Afxgyfsy" or "Djxxgxx": too few vowels, letter pairs no
+// English or Roman Urdu word uses, or long consonant runs. Urdu script is not checked.
+const shortAnswers = new Set(['uk', 'us', 'usa', 'uae', 'ksa', 'dr', 'it', 'ca', 'cs'])
+
+export function looksLikeGibberish(word) {
+  const w = String(word || '').toLowerCase()
+  if (!/^[a-z]+$/.test(w) || w.length < 4) return false
+  const vowels = (w.match(/[aeiou]/g) || []).length
+  if (vowels / w.length < 0.2) return true
+  if (/(xx|qq|vv|ww|hh)/.test(w)) return true
+  if (/x[bdfgjkmnqrsvwxz]|[bdfgjkmnqrvwz]x|q[^u]|j[bcdfgkmnpqstvwxz]|[bcdfgkmnpqstvwxz]j(?!h)/.test(w) && !/^(?:mujtaba|ajmal|najm|rajput|fajr)/.test(w)) return true
+  if (/[bcdfgjklmnpqrstvwxz]{5,}/.test(w)) return true
+  return false
+}
+
 export function cleanAnswer(raw) {
   const text = String(raw || '')
     .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}]/gu, '').replace(/\u200D|\uFE0F|\u20E3/g, '')
@@ -82,7 +97,9 @@ export function cleanAnswer(raw) {
     .trim()
     .slice(0, 80)
   const letters = text.replace(/[^\p{L}]/gu, '')
+  if (shortAnswers.has(text.toLowerCase().replace(/[^a-z]/g, ''))) return text
   if (letters.length < 3 || /^(\p{L})\1+$/u.test(letters.toLowerCase()) || fillerAnswers.has(text.toLowerCase())) return null
+  if (text.split(/[\s.,'&/-]+/).some(looksLikeGibberish)) return null
   return text
 }
 
