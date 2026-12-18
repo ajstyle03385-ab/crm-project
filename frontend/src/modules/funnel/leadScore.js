@@ -99,7 +99,8 @@ export function cleanAnswer(raw) {
   const letters = text.replace(/[^\p{L}]/gu, '')
   if (shortAnswers.has(text.toLowerCase().replace(/[^a-z]/g, ''))) return text
   if (letters.length < 3 || /^(\p{L})\1+$/u.test(letters.toLowerCase()) || fillerAnswers.has(text.toLowerCase())) return null
-  if (text.split(/[\s.,'&/-]+/).some(looksLikeGibberish)) return null
+  // Short words in capitals are abbreviations (MBBS, PTCL, DGK), not mashing.
+  if (text.split(/[\s.,'&/()-]+/).some((word) => !/^[A-Z]{2,5}$/.test(word) && looksLikeGibberish(word))) return null
   return text
 }
 
