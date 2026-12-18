@@ -1,5 +1,6 @@
 import { resolveLeadPhone } from '../workflow'
 import { leadInitials, statusTone } from '../leadDisplay'
+import WeakLeadBadge from './WeakLeadBadge'
 
 function LeadTableRow({ lead, onOpen, selected = false, onSelect }) {
   const phone = resolveLeadPhone(lead)
@@ -13,7 +14,7 @@ function LeadTableRow({ lead, onOpen, selected = false, onSelect }) {
         <button className="flex items-center gap-3 text-left" onClick={() => onOpen(lead)} type="button">
           <span aria-hidden="true" className={`crm-avatar crm-avatar--${statusTone(lead.status)}`}>{leadInitials(lead.name)}</span>
           <span className="min-w-0">
-            <span className="block font-bold text-stone-900">{lead.name}</span>
+            <span className="block font-bold text-stone-900">{lead.name} <WeakLeadBadge reasons={lead.weakReasons} /></span>
             <span className="block text-xs text-stone-400">{lead.source || 'CRM Form'}</span>
           </span>
         </button>

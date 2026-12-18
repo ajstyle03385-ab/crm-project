@@ -5,6 +5,7 @@ import { archiveLead, assignLead, getAssistants, getLead, getAssignedLead, updat
 import LeadInformation, { LeadBrief } from './LeadInformation'
 import { finishedStatuses, resolveLeadPhone, retryStatuses } from '../workflow'
 import { leadInitials, statusTone, timeAgo, whatsappLink } from '../leadDisplay'
+import WeakLeadBadge from './WeakLeadBadge'
 
 const leadStatuses = [ 'No Answer', 'Call Disconnected', 'Already in Contact', 'Contacted', 'Follow-up', 'Qualified', 'Negotiation', 'Sale Closed', 'Lost']
 
@@ -256,6 +257,7 @@ function LeadDetailsModal({ mode = 'full', assistantMode = false, defaultCommiss
                 <p className="crm-lead-eyebrow">{eyebrow}</p>
                 <h2 className="text-xl font-extrabold leading-tight text-white sm:text-2xl" id="lead-details-title">{lead.name}</h2>
                 <PhoneCopy className="mt-1" phone={phone} />
+                <WeakLeadBadge full reasons={lead.weakReasons} />
               </div>
             </div>
             <button aria-label="Close lead dialog" className="crm-lead-close" onClick={onClose} type="button">×</button>

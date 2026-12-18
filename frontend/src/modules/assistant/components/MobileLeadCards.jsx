@@ -1,6 +1,7 @@
 import { canCloseSale, isScheduledLead, resolveLeadPhone, retryStatuses } from '../../leads/workflow'
 import { formatLeadExportDate } from '../../leads/leadExport'
 import { leadInitials, statusTone } from '../../leads/leadDisplay'
+import WeakLeadBadge from '../../leads/components/WeakLeadBadge'
 
 export default function MobileLeadCards({ leads, selectedIds, onSelect, onOpen, onCall, timezone, invalidRange, loading, onTask, taskOptions, searchQuery = '', onClearSearch, quickFilter = '', onShowAllFollowUps }) {
   if (!leads.length) return <div className="rounded-2xl border border-dashed border-stone-300 bg-white px-5 py-10 text-center lg:hidden">
@@ -48,6 +49,7 @@ export default function MobileLeadCards({ leads, selectedIds, onSelect, onOpen, 
             <span className="min-w-0">
               <span className="block text-lg font-bold leading-snug text-stone-950 [overflow-wrap:anywhere]">{lead.name}</span>
               <span className="block text-xs font-semibold text-stone-500 [overflow-wrap:anywhere]">{lead.projectName || 'General inquiry'}</span>
+              <WeakLeadBadge reasons={lead.weakReasons} />
             </span>
           </button>
           <label className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-stone-50">

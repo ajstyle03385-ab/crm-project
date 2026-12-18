@@ -18,6 +18,8 @@ const leadSchema = new mongoose.Schema({
   metaCreatedAt: { type: Date, default: null },
   // The same person sent the form again; no new lead was made.
   repeatSubmissions: { type: Number, default: 0 },
+  // Why this lead looks weak (Audience Network, Cold, filled too fast, sent again); empty = no sign.
+  weakReasons: { type: [String], default: [] },
   lastRepeatAt: { type: Date, default: null },
   metaRecoverySource: { type: String, enum: ['', 'webhook', 'reconciliation'], default: '' },
   source: { type: String, default: 'CRM Form' },

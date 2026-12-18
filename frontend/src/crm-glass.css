@@ -1118,3 +1118,8 @@ html:not([data-theme='dark']) .crm-theme aside.fixed nav a:not([aria-current='pa
 .crm-theme .crm-lock-warning-list:hover { background: #912018; }
 .crm-theme .crm-lock-close { flex: none; padding: 6px 12px; border: 1px solid rgb(255 255 255 / 30%); border-radius: 9px; background: rgb(255 255 255 / 10%); color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; }
 .crm-theme .crm-lock-close:hover { background: rgb(255 255 255 / 20%); }
+
+/* Weak lead mark */
+.crm-theme .crm-weak-badge { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 999px; background: #fef0c7; color: #93370d; font-size: 11px; font-weight: 700; line-height: 18px; white-space: nowrap; vertical-align: middle; }
+[data-theme='dark'] .crm-theme .crm-weak-badge { background: #4e3a12; color: #fec84b; }
+.crm-theme .crm-weak-box { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: rgb(254 240 199 / 95%); color: #7a2e0e; font-size: 12px; line-height: 1.5; }

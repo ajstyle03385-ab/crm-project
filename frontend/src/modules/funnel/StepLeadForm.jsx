@@ -95,6 +95,8 @@ function PlanSummary({ funnel, answers }) {
 export default function StepLeadForm({ funnel, projectSlug, adParams, security, preset, onProgress, onSubmitted }) {
   const questions = funnel.questions
   const [saved] = useState(() => readStored(progressKey(projectSlug)))
+  // When this visitor started the quiz; a whole form done in seconds is a sign of random tapping.
+  const [startedAt] = useState(() => saved?.startedAt || Date.now())
   const [step, setStep] = useState(saved?.step || 0)
   const [answers, setAnswers] = useState(saved?.answers || { interest: '', purpose: '', budget: '', payment: '', timeline: '' })
   const allSteps = funnel.steps || defaultSteps
@@ -125,7 +127,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
   }, [preset]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (steps[step] === 'contact' && !pending) window.setTimeout(() => nameInput.current?.focus({ preventScroll: true }), 300) }, [step]) // eslint-disable-line react-hooks/exhaustive-deps
   // Keep the visitor's progress so leaving and coming back continues where they stopped.
-  useEffect(() => { store(progressKey(projectSlug), { step, answers, contact }) }, [projectSlug, step, answers, contact])
+  useEffect(() => { store(progressKey(projectSlug), { step, answers, contact, startedAt }) }, [projectSlug, step, answers, contact, startedAt])
 
   const key = steps[step]
   const choose = (field, value) => {
@@ -222,6 +224,7 @@ export default function StepLeadForm({ funnel, projectSlug, adParams, security, 
       City: city,
       ...(contact.note.trim() ? { 'Visitor note': contact.note.trim().slice(0, 500) } : {}),
       pageurl: window.location.href.slice(0, 300),
+      fill_seconds: Math.round((Date.now() - startedAt) / 1000),
       ...adParams,
     })
   }

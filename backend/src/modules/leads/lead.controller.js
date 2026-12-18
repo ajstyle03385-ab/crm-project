@@ -10,6 +10,7 @@ const { notifyNewLead, notifyLeadAssigned } = require('./lead.notification')
 const { broadcastLeadEvent } = require('../notifications/notification.hub')
 const { exactPhoneAliases, extractBudgetFromBody, extractPhoneFromBody, extractPropertyTypeFromBody, flattenIncomingPayload, isFakePhone, normalizeFieldName } = require('./lead.phone')
 const { cleanPersonName, isJunkName } = require('./lead.name')
+const { REPEAT_REASON, weakLeadReasons } = require('./lead.quality')
 const finishedStatuses = ['Closed', 'Sale Closed', 'Lost']
 const DUPLICATE_DAYS = 30
 
@@ -149,7 +150,7 @@ async function createLead(request, response, next) {
       if (contactMatches.length) {
         const duplicate = await Lead.findOne({ projectId: project._id, createdAt: { $gte: duplicateSince }, $or: contactMatches }, null, { sort: { createdAt: -1 } })
         if (duplicate) {
-          await Lead.updateOne({ _id: duplicate._id }, { $inc: { repeatSubmissions: 1 }, $set: { lastRepeatAt: new Date() } }, { timestamps: false })
+          await Lead.updateOne({ _id: duplicate._id }, { $inc: { repeatSubmissions: 1 }, $set: { lastRepeatAt: new Date() }, $addToSet: { weakReasons: REPEAT_REASON } }, { timestamps: false })
           return response.status(200).json({ success: true, duplicate: true, message: 'This lead was already received', leadId: duplicate.id, assigned: Boolean(duplicate.assignedTo) })
         }
       }
@@ -198,6 +199,7 @@ async function createLead(request, response, next) {
         propertyType,
         message,
         customFields,
+        weakReasons: weakLeadReasons(customFields),
         metaLeadId: metaLeadId || undefined,
         metaPageId,
         metaFormId,

@@ -47,7 +47,7 @@ export function timeAgo(value, now = Date.now()) {
 // Ad tracking values (UTMs, click IDs) the landing pages save with a lead.
 // They are not the client's answers, so they are kept out of the form list
 // and summarised as one "Ad source" line instead.
-const trackingKeys = new Set(['utmsource', 'utmmedium', 'utmcampaign', 'utmcontent', 'utmterm', 'utmid', 'fbclid', 'gclid', 'ttclid', 'msclkid', 'wbraid', 'gbraid', 'fbp', 'fbc', 'adid', 'adsetid', 'campaignid', 'placement', 'sitesourcename'])
+const trackingKeys = new Set(['utmsource', 'utmmedium', 'utmcampaign', 'utmcontent', 'utmterm', 'utmid', 'fbclid', 'gclid', 'ttclid', 'msclkid', 'wbraid', 'gbraid', 'fbp', 'fbc', 'adid', 'adsetid', 'campaignid', 'placement', 'sitesourcename', 'fillseconds'])
 const normalKey = (key) => String(key).toLowerCase().replace(/[^a-z0-9]/g, '')
 
 export function isTrackingField(key) {
